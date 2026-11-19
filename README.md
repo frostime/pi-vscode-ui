@@ -160,6 +160,8 @@ Use `/` completion for Pi extension commands, prompt templates, skills, and Fros
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references.
 
+Open **Session actions → View system prompt** in an idle Pi session to read its assembled system prompt. Close the viewer to return to the chat.
+
 ### Conversation commands
 
 FrostPi answers a few slash commands itself; they take precedence over a Pi extension command or prompt template with the same name.
