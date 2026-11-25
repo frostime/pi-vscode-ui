@@ -156,6 +156,8 @@ Remote SSH, WSL, and Dev Container workspaces run FrostPi and Pi in the remote w
 
 Paste PNG, JPEG, or WebP images directly into the composer.
 
+File references inserted from the editor menu or `@` completion appear as tags in the input and sent messages. Hover for the full path, click the filename to edit it, or use × to remove it. FrostPi sends the complete path and selected line range, without inserting file contents. Ordinary backticked code stays plain.
+
 Use `/` completion for Pi extension commands, prompt templates, skills, and FrostPi-local actions.
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references.
