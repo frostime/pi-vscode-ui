@@ -113,7 +113,7 @@ describe("Pi session startup and conversation history", () => {
   it("honors Pi settings and projects a cache miss before the agent settles", async () => {
     const dir = await mkdtemp(join(tmpdir(), "frostpi-cache-miss-"));
     await mkdir(join(dir, ".pi"));
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: true }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: true } }));
     const fakePi = await writeCacheMissPi(dir);
     const configuration = runtimeConfiguration(fakePi, "pi");
     configuration.piArguments = ["--approve"];
@@ -140,7 +140,7 @@ describe("Pi session startup and conversation history", () => {
     await waitFor(() => runtime.view.status === "ready");
 
     await runtime.stop();
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: false }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: false } }));
     await runtime.start();
     await runtime.sendPrompt("Use tools again", []);
     await waitFor(() => runtime.view.status === "ready");
@@ -150,7 +150,7 @@ describe("Pi session startup and conversation history", () => {
     const noticeCountBeforeOmp = conversationNotices(runtime.view).filter((notice) => notice.text.startsWith("Cache miss:")).length;
     await runtime.stop();
     configuration.runtimeCompatibility = "oh-my-pi";
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: true }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: true } }));
     await runtime.start();
     await runtime.sendPrompt("Use tools with OMP compatibility", []);
     await waitFor(() => runtime.view.status === "ready");
