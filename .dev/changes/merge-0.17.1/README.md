@@ -1,6 +1,6 @@
 # merge-0.17.1
 
-> 本 change 遵循 `change-based-development` SKILL。
+> 本 change 遵循 `change-based-development`, `manage-merge-tasks` SKILL。
 > **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-25。
 
 协调 0.17.1 补丁版本的候选 PR 批次：按 PR 状态、合并顺序与互斥关系跟踪，直到本批全部落地后归档。
@@ -17,7 +17,7 @@
 |---|---|---|---|
 | #20 | 链接点击走 VS Code 确认对话框 + 右键复制 | pending review | 外部 PR，CI 绿。体量：8 files，+264/−4 |
 | #44 | 结束轮次在关闭 Worked 摘要时保持分段折叠 | pending review | 外部 PR，CI 绿。体量：9 files，+44/−11 |
-| #21 | `@` 提及按子串匹配（workspace listing） | pending review | 外部 PR，CI 绿。体量：9 files，+527/−38（新增独立模块） |
+| #21 | `@` 提及按子串匹配（workspace listing） | blocked：2 处需修（大小写前缀过滤、fallback 一次性查询触发全量索引），见 review 结论 | 外部 PR，CI 绿。体量：9 files，+527/−38（新增独立模块）。本次审查记录：[review/pr-21.md](review/pr-21.md) |
 | #22-前半 | 新增 `frostpi.closeSession` 命令（可绑键）。Rename 半已由 #13 解决，回复 issue 即可 | pending review | 自研。预估 3–4 files（package.json、registerCommands.ts、1 个测试），约 30 行 |
 | #32 + #31 | Enter 发送 / Ctrl+Enter 换行的键位选项（issue #32，PR #31 为参考实现） | blocked：待定实现来源与默认值 | issue + 外部 draft PR。#31 实际体量：21 files，+83/−16；自研预估 8–10 files |
 
