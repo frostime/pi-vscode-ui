@@ -15,13 +15,13 @@
 
 | 项 | 内容 | 状态 | 来源 |
 |---|---|---|---|
-| #20 | 链接点击走 VS Code 确认对话框 + 右键复制 | pending review | 外部 PR，CI 绿。体量：8 files，+264/−4 |
-| #44 | 结束轮次在关闭 Worked 摘要时保持分段折叠 | pending review | 外部 PR，CI 绿。体量：9 files，+44/−11 |
+| #20 | 链接点击走 VS Code 确认对话框 + 右键复制 | blocked：与 #29 同题（链接确认归属、图片策略），见 [review/pr-20-29.md](review/pr-20-29.md) | 外部 PR，CI 绿。体量：8 files，+265/−4 |
+| #44 | 结束轮次在关闭 Worked 摘要时保持分段折叠 | blocked：方向待定（折叠是否与轮次阶段无关、摘要内部那一格、改名另议），见 [review/pr-44.md](review/pr-44.md) | 外部 PR，CI 绿。体量：9 files，+44/−11 |
 | #21 | `@` 提及按子串匹配（workspace listing） | blocked：2 处需修（大小写前缀过滤、fallback 一次性查询触发全量索引），见 review 结论 | 外部 PR，CI 绿。体量：9 files，+527/−38（新增独立模块）。本次审查记录：[review/pr-21.md](review/pr-21.md) |
-| #22-前半 | 新增 `frostpi.closeSession` 命令（可绑键）。Rename 半已由 #13 解决，回复 issue 即可 | pending review | 自研。预估 3–4 files（package.json、registerCommands.ts、1 个测试），约 30 行 |
-| #32 + #31 | Enter 发送 / Ctrl+Enter 换行的键位选项（issue #32，PR #31 为参考实现） | blocked：待定实现来源与默认值 | issue + 外部 draft PR。#31 实际体量：21 files，+83/−16；自研预估 8–10 files |
+| #22-前半 | 新增 `frostpi.closeSession` 命令（可绑键）。Rename 半已由 #13 解决，回复 issue 即可 | 素材已备，待专项 session：命令标题、是否加入标签页菜单、测试策略待定，见 [review/issue-22.md](review/issue-22.md) | 自研。实际改动：`package.json` + `registerCommands.ts` + 两份 README + CHANGELOG；测试无现有基线 |
+| #32 + #31 | Enter 发送 / Ctrl+Enter 换行的键位选项（issue #32，PR #31 为参考实现） | 方向已定（以 #31 为基底、默认保持 Ctrl+Enter 发送）；审查素材见 [review/pr-31-32.md](review/pr-31-32.md)，待专项 session 处理 | issue + 外部 PR。#31 实际体量：23 files，+85/−18 |
 
-不在本批：#19、#25、#26、#27、#29、#30、#35、#36–#40、#23、#14 及其它，理由与批外冲突见备忘文件。
+不在本批：#19、#25、#26、#27、#29、#30、#35、#36–#40、#23、#14 及其它，理由与批外冲突见备忘文件。其中 #29 与 #20 同题，作为取舍对象一并审阅，见 [review/pr-20-29.md](review/pr-20-29.md)；仍不进入本批合并序列。
 
 ## 合并顺序（串行落地，review 可并行）
 
