@@ -12,11 +12,11 @@
 
 | 项 | 内容 | 状态与合入前检查 |
 |---|---|---|
-| #48 | 统一 Restart Pi Process 文案 | `ready to merge`：命令 ID 不变。补 CHANGELOG，跑常规验证。 |
-| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 方向已定，待实际 VS Code 验证；核对外链只打开一次、文件链接不滚顶、侧栏与会话标签页都能右键复制。URL 校验另作小项。见 [链接审查](review/pr-20-29.md)。 |
-| #50 | 跨平台测试夹具与测试配置 | `pending review`：确认夹具分别表达 `steer` 和 `followUp` 的投递语义，计数包括两者；核对额外 RPC 同步点是否有必要。作者的非 Windows 结果未独立复跑。 |
-| #51 | 中断的回复显示为 stopped | `pending review`：分别验证实时 `agent_settled.aborted` 和历史重放；尤其检查 provider 失败后、重试期间按 Stop 的表现。 |
-| #31 + issue #32 | 可选 Enter 发送 | 方向已定，待修改：以 #31 为基底，默认 Enter 换行、Ctrl/Cmd+Enter 发送；开启 Enter 发送后，Ctrl/Cmd+Enter 仍发送。见 [键位审查](review/pr-31-32.md)。 |
+| #48 | 统一 Restart Pi Process 文案 | 已合入本地 `quasi-main`（`e8a456e`），含 CHANGELOG。`pnpm check:vscode` 和 Desktop typecheck 通过。 |
+| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 方向已定，后续单独验证，不在当前阶段推进。见 [链接专项记录](review/pr-20-29.md)。 |
+| #50 | 跨平台测试夹具与测试配置 | 已按原提交合入本地 `quasi-main`（`6c6a490`）。`pnpm check:vscode`、Desktop 225 项测试和 Desktop typecheck 均通过。 |
+| #51 | 中断的回复显示为 stopped | 已按原实现合入本地 `quasi-main`（`9e2c0ef`），补 CHANGELOG 和投影 SPEC。`pnpm check:vscode` 与 Desktop typecheck 通过。 |
+| #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过。见[键位审查](review/pr-31-32.md)。 |
 | Issue #22（仅 Close） | 新增可绑定的 `frostpi.closeSession` | 可选自研：复用现有关闭逻辑，不加默认快捷键。Rename 已有；聊天搜索不在本批。见 [issue 记录](review/issue-22.md)。 |
 
 ## 本批不处理
@@ -35,6 +35,5 @@
 
 ## 合入与验证
 
-- 优先处理 #48 和 #20。其余候选独立过审后再安排，不设固定合并顺序。
-- #20 与当前 `quasi-main`（`fd8d687`）实测在 `CHANGELOG.md` 有文本冲突。#20 与 #22 的拟议实现都涉及命令注册，落地 #22 时按届时基线检查。#31 改设置定义后重跑 `node apps/pi-client/scripts/generate-setting-defaults.mjs`。
+- [合入计划](merge-0.17.1.PLAN.md) 记录当前阶段的推进顺序、责任人和验收条件。候选独立过审，不设固定合并顺序。
 - 检查 PR 不以 Dependency Review 代替产品验证。仓库 CI 当前只保留手动触发；合入前本地跑 `pnpm check:vscode`，涉及共享端或 Desktop 时再跑 Desktop typecheck，并补对应的行为验证。
