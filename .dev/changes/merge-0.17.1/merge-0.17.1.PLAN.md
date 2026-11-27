@@ -10,7 +10,7 @@
 
 ## Current Phase
 
-**Now:** #22 已按维护者授权合入本地 `quasi-main`。本阶段只同步合入状态，不推进 #20、发布或推送。
+**Now:** #22 已按维护者授权合入本地 `quasi-main`。本阶段同步合入状态，并准备向已审查但不合入的 PR 作者发出反馈（I5）；不推进 #20、发布或推送。
 
 - 源提交 `b641c25`，独立分支 `feat/session-close-confirmation` 保留。合入无冲突，产品代码与通过验证的独立分支一致。
 - Agent 已完成局部／全仓检查、独立代码审查和隔离 Extension Host E2E；[验证记录](issue-22.METHOD.md)明确原生确认点击仍未覆盖，合入不代表补完该证据。
@@ -41,3 +41,7 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 **状态：已合入本地 `quasi-main`（源提交 `b641c25`）。** 维护者已确认统一目标规则、Close／Delete 原生具名确认、无默认快捷键或新增菜单。独立设计审查发现 Project 批量确认不合理后，维护者选择禁止移除仍有注册会话的 Project，用户先自行关闭会话。标签页逐会话确认保持，不增加批量协调。
 
 [目标](issue-22.TARGET-SPEC.md)和[方法、验证](issue-22.METHOD.md)以最终范围为准；[原设计审查](review/issue-22-design.md)保留为证据，不再代表实施方案。独立分支保留；全仓检查、独立代码审查和隔离 Extension Host E2E 通过，原生确认点击仍未验证。
+
+### I5 · #29 / #44：向作者发出审查反馈
+
+**状态：草稿待维护者过目。** 两项 PR 均不合入本批，但已做实质审查，按 `write-pr-feedback` 向作者回信：#44 为 Revision（接受方向，要求按已定的折叠分工模型改写文档、让摘要内部听同一个开关、改命令标题；键名不动，改名另排期），草稿见 [feedback/pr-44.md](feedback/pr-44.md)，依据作者已变基的 head `ca5140e`；#29 为 Reject 整份 PR + 欢迎拆出 URL 硬校验与 Enter 激活重提，草稿见 [feedback/pr-29.md](feedback/pr-29.md)，依据 head `2c72788`。发布反馈需维护者亲自过目并授权，不经授权不代发。

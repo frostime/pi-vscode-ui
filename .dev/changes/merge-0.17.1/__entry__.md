@@ -9,7 +9,7 @@
 
 **为什么是现在这样。** 批次初期的候选范围比现在大，中途经历了三轮收敛。第一轮，逐项审查发现 #21（文件搜索索引）把无状态模块改成了常驻缓存模块，量级超出补丁版本，移入 pending。第二轮，整批 PR 逐个过审后按维护者决策分流：#48/#50/#51/#31（经作者更新）合入，#22（issue）由维护者拍板纳入并在本 change 内自行实现；#27/#28/#29/#44/#45/#49 与 #21 一起归入 `.dev/pending/`。第三轮，#22 的设计经独立审查推翻了「移除 Project 时批量弹 N+1 次确认」的首版方案，改为「Project 下仍有会话时禁止移除」，实现落在独立分支 `feat/session-close-confirmation` 后合入。此外贯穿全批的两个前提：仓库 CI 只剩手动触发，「CI 绿」不作为合入证据；外部 PR 反馈只写本地草稿给维护者过目，不经授权不发布、不推送。
 
-**当前在哪、从哪接手。** 本地 `quasi-main` @ `80ea825`，领先 `origin/quasi-main` 21 个提交，未推送。已合入：Pi 1.6.1 兼容修复（`f2d3243`）、#48（`e8a456e`）、#50（`6c6a490`）、#51（`9e2c0ef`）、#31（`a285e01`）、#22（`80ea825`）；CHANGELOG 的 Unreleased 段已含全部条目。剩余三件事，按 [PLAN](merge-0.17.1.PLAN.md) 的 Current Phase 执行：① #20（链接路由）的真实 VS Code 验证专项，见 [review/pr-20-29.md](review/pr-20-29.md)；② #22 原生确认框的人工点击验证，见 [issue-22.METHOD.md](issue-22.METHOD.md) 的「未验证」段；③ 推送与 0.17.1 发布，需维护者另行授权，按 [.dev/docs/release.md](../../docs/release.md) 复核。新会话第一步：读 [README.md](README.md) 的候选集和 [PLAN](merge-0.17.1.PLAN.md) 的 Current Phase，然后从上述①②③中按维护者指令推进。
+**当前在哪、从哪接手。** 本地 `quasi-main` @ `80ea825`，领先 `origin/quasi-main` 21 个提交，未推送。已合入：Pi 1.6.1 兼容修复（`f2d3243`）、#48（`e8a456e`）、#50（`6c6a490`）、#51（`9e2c0ef`）、#31（`a285e01`）、#22（`80ea825`）；CHANGELOG 的 Unreleased 段已含全部条目。剩余四件事，按 [PLAN](merge-0.17.1.PLAN.md) 的 Current Phase 执行：① #20（链接路由）的真实 VS Code 验证专项，见 [review/pr-20-29.md](review/pr-20-29.md)；② #22 原生确认框的人工点击验证，见 [issue-22.METHOD.md](issue-22.METHOD.md) 的「未验证」段；③ 向已审查但不合入的 #29、#44 发出作者反馈，草稿见 [feedback/](feedback/)，待维护者过目授权；④ 推送与 0.17.1 发布，需维护者另行授权，按 [.dev/docs/release.md](../../docs/release.md) 复核。新会话第一步：读 [README.md](README.md) 的候选集和 [PLAN](merge-0.17.1.PLAN.md) 的 Current Phase，然后从上述①②③中按维护者指令推进。
 
 ## 二、维护者拍板的核心要求
 
@@ -49,4 +49,5 @@
 
 1. **#20 真实 VS Code 验证专项**（维护者启动时）：按 [review/pr-20-29.md](review/pr-20-29.md) 的「合入前验证」清单，在真实 VS Code 里验证侧栏与会话标签页的外链只打开一次、文件链接不滚顶、右键复制值正确；对最新 `quasi-main` 复查 CHANGELOG 冲突后合入。
 2. **#22 原生确认人工点击**：在真实 VS Code（或 Desktop）里执行 Close，点击确认与取消各一次，核对 [issue-22.METHOD.md](issue-22.METHOD.md)「未验证」段列出的行为；把结果补记到 METHOD。
-3. **推送与发布**（需维护者授权）：`quasi-main` 领先远端 21 个提交；发布前按 [.dev/docs/release.md](../../docs/release.md) 复核最终范围，CHANGELOG Unreleased 段改为版本号。
+3. **发出 #29 / #44 的作者反馈**（需维护者过目授权）：过目 [feedback/pr-29.md](feedback/pr-29.md) 与 [feedback/pr-44.md](feedback/pr-44.md)，确认后由维护者亲自发布到对应 PR；#44 若作者再更新，先对新 head 复查 diff 再回。发出后更新 pending 记录与 PLAN I5 状态。
+4. **推送与发布**（需维护者授权）：`quasi-main` 领先远端多个提交；发布前按 [.dev/docs/release.md](../../docs/release.md) 复核最终范围，CHANGELOG Unreleased 段改为版本号。
