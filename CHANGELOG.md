@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
+- Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
 
 ## [0.17.0] - 2026-11-25
 
