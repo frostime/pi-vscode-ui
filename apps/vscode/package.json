@@ -61,6 +61,7 @@
     "onCommand:frostpi.newTemporarySessionInEditorTab",
     "onCommand:frostpi.renameSession",
     "onCommand:frostpi.stopSession",
+    "onCommand:frostpi.closeSession",
     "onCommand:frostpi.deleteSession",
     "onCommand:frostpi.toggleRunningTurnCollapse",
     "onCommand:frostpi.resumeSession",
@@ -137,6 +138,11 @@
         "command": "frostpi.stopSession",
         "title": "FrostPi: Stop Pi Process",
         "icon": "$(debug-stop)"
+      },
+      {
+        "command": "frostpi.closeSession",
+        "title": "FrostPi: Close Session",
+        "icon": "$(close)"
       },
       {
         "command": "frostpi.deleteSession",

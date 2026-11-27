@@ -63,6 +63,11 @@ export function registerCommands(
       if (!sessionId) return void vscode.window.showInformationMessage("Open a FrostPi session first.");
       await registry.stopSession(sessionId);
     })),
+    vscode.commands.registerCommand("frostpi.closeSession", () => reportFailure(async () => {
+      const sessionId = coordinator.commandTargetSessionId();
+      if (!sessionId) return void vscode.window.showInformationMessage("Open a FrostPi session first.");
+      await registry.closeSession(sessionId);
+    })),
     vscode.commands.registerCommand("frostpi.deleteSession", () => reportFailure(async () => {
       const sessionId = coordinator.commandTargetSessionId();
       if (!sessionId) return void vscode.window.showInformationMessage("Open a FrostPi session first.");

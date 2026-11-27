@@ -427,7 +427,87 @@ describe("Host slash commands through the real Registry and child-process path",
     });
   });
 
-  describe("stop and delete", () => {
+  describe("close, stop and delete", () => {
+    it("asks once before closing an idle Session, retaining its saved history", async () => {
+      const fixture = await host();
+      const { registry, view } = fixture;
+      const sessionId = await fixture.startSession();
+      await fixture.converse(sessionId, "saved conversation");
+      await registry.rename(sessionId, "Review configuration");
+      const file = view(sessionId).sessionFile!;
+
+      fixture.answerWarningDialogs(undefined);
+      await registry.closeSession(sessionId);
+      expect(fixture.warningDialogs).toHaveLength(1);
+      expect(fixture.warningDialogs[0]).toContain('Close session "Review configuration"?');
+      expect(view(sessionId).status).toBe("ready");
+      expect(existsSync(file)).toBe(true);
+
+      fixture.answerWarningDialogs("first-button");
+      await registry.closeSession(sessionId);
+      expect(fixture.warningDialogs).toHaveLength(2);
+      expect(registry.hasSession(sessionId)).toBe(false);
+      expect(existsSync(file)).toBe(true);
+    });
+
+    it("keeps Close bound to its named target while selection changes during confirmation", async () => {
+      const fixture = await host();
+      const { registry } = fixture;
+      const target = await fixture.startSession();
+      await fixture.converse(target, "target history");
+      await registry.rename(target, "Close this session");
+      const other = await fixture.startSession();
+      await registry.rename(other, "Keep this session");
+      await registry.activateSession(target);
+      let confirm: ((choice: string | undefined) => void) | undefined;
+      fixture.host.window.showWarningDialog = (message) => {
+        fixture.warningDialogs.push(message);
+        return new Promise(resolve => { confirm = resolve; });
+      };
+
+      const closing = registry.closeSession(target);
+      await registry.activateSession(other);
+      confirm?.("Close session");
+      await closing;
+
+      expect(fixture.warningDialogs).toHaveLength(1);
+      expect(fixture.warningDialogs[0]).toContain('Close session "Close this session"?');
+      expect(registry.hasSession(target)).toBe(false);
+      expect(registry.hasSession(other)).toBe(true);
+      expect(registry.activeSessionId).toBe(other);
+    });
+
+    it("names a running Session and leaves its reply running when Close is declined", async () => {
+      const fixture = await host();
+      const { registry, view } = fixture;
+      const sessionId = await fixture.startSession();
+      await registry.rename(sessionId, "Running work");
+      await registry.sendPrompt(sessionId, "hold", []);
+      await fixture.waitFor(() => view(sessionId).isStreaming);
+      fixture.answerWarningDialogs(undefined);
+
+      await registry.closeSession(sessionId);
+
+      expect(fixture.warningDialogs).toHaveLength(1);
+      expect(fixture.warningDialogs[0]).toContain('Close session "Running work"?');
+      expect(fixture.warningDialogs[0]).toContain("stop");
+      expect(view(sessionId).isStreaming).toBe(true);
+    });
+
+    it("names even an empty Temporary Session and warns that closing cannot be undone", async () => {
+      const fixture = await host();
+      const sessionId = await fixture.startSession(true);
+      await fixture.registry.rename(sessionId, "Temporary work");
+      fixture.answerWarningDialogs(undefined);
+
+      await fixture.registry.closeSession(sessionId);
+
+      expect(fixture.warningDialogs).toHaveLength(1);
+      expect(fixture.warningDialogs[0]).toContain('Close session "Temporary work"?');
+      expect(fixture.warningDialogs[0]).toContain("cannot be undone");
+      expect(fixture.registry.hasSession(sessionId)).toBe(true);
+    });
+
     it("stops a Session's Pi process but keeps it listed, and starts it again from its file", async () => {
       const fixture = await host();
       const { registry, view } = fixture;
@@ -487,11 +567,13 @@ describe("Host slash commands through the real Registry and child-process path",
       await fixture.converse(kept, "keep me");
       const sessionId = await fixture.startSession();
       await fixture.converse(sessionId, "delete me");
+      await registry.rename(sessionId, "Delete candidate");
       const file = view(sessionId).sessionFile!;
       expect(existsSync(file)).toBe(true);
 
       fixture.answerWarningDialogs(undefined);
       await registry.deleteSession(sessionId);
+      expect(fixture.warningDialogs.at(-1)).toContain('Delete the session "Delete candidate"?');
       expect(fixture.warningDialogs.at(-1)).toContain(`permanently deleted: ${file}`);
       expect(existsSync(file)).toBe(true);
       expect(view(sessionId).status).toBe("ready");
@@ -522,6 +604,7 @@ describe("Host slash commands through the real Registry and child-process path",
       fixture.host.moveToTrash = () => Promise.reject(new Error("no trash here"));
       const second = await fixture.startSession();
       await fixture.converse(second, "two");
+      await registry.rename(second, "Trash fallback");
       const secondFile = view(second).sessionFile!;
       let dialogs = 0;
       fixture.host.window.showWarningDialog = (message, buttons) => {
@@ -531,6 +614,7 @@ describe("Host slash commands through the real Registry and child-process path",
         return Promise.resolve(dialogs === 1 ? buttons[0] : undefined);
       };
       await expect(registry.deleteSession(second)).rejects.toThrow("stopped but not deleted");
+      expect(fixture.warningDialogs.at(-1)).toContain('Permanently delete the session "Trash fallback"?');
       expect(fixture.warningDialogs.at(-1)).toContain("could not be moved to the trash (no trash here)");
       expect(existsSync(secondFile)).toBe(true);
       expect(view(second).status).toBe("stopped");
