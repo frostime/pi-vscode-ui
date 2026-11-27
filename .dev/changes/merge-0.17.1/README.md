@@ -1,54 +1,40 @@
 # merge-0.17.1
 
-> 本 change 遵循 `change-based-development`, `manage-merge-tasks` SKILL。
-> **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-25。
+> 本 change 遵循 `change-based-development`、`manage-merge-tasks`。
+> **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-27。
 
-协调 0.17.1 补丁版本的候选 PR 批次：按 PR 状态、合并顺序与互斥关系跟踪，直到本批全部落地后归档。
+协调 0.17.1 补丁版本的候选 PR。进入本表表示值得在本版审查，不承诺合入。具体 review 在独立会话进行，本目录不改产品源码。
 
-## 边界
-
-- **只做协调**：这里不做逐行 code review，不改源码。每个候选在独立会话中用 `review-code-correctness` 与 `review-code-maintainability` review，只传入本文件为该 PR 写的 watchpoints。
-- **基线**：`main` @ `6a88072`（0.17.0）。计划基于此提交建立；main 前进后需重查本批冲突。
-- 批外的冲突与决策备忘见 [.dev/issues/open-pr-conflicts.md](../../issues/open-pr-conflicts.md)。
+- 计划基线：`main` @ `6a88072`（0.17.0）。合入前按实际目标分支和各 PR 的最新 head 复查。
+- 暂缓记录按事项放在 [`.dev/pending`](../../pending/README.md)。历史的跨 PR 重叠见[预扫描备忘](../../issues/open-pr-conflicts.md)。
 
 ## 候选集
 
-| 项 | 内容 | 状态 | 来源 |
-|---|---|---|---|
-| #20 | 链接点击走 VS Code 确认对话框 + 右键复制 | blocked：与 #29 同题（链接确认归属、图片策略），见 [review/pr-20-29.md](review/pr-20-29.md) | 外部 PR，CI 绿。体量：8 files，+265/−4 |
-| #44 | 结束轮次在关闭 Worked 摘要时保持分段折叠 | blocked：方向待定（折叠是否与轮次阶段无关、摘要内部那一格、改名另议），见 [review/pr-44.md](review/pr-44.md) | 外部 PR，CI 绿。体量：9 files，+44/−11 |
-| #21 | `@` 提及按子串匹配（workspace listing） | blocked：2 处需修（大小写前缀过滤、fallback 一次性查询触发全量索引），见 review 结论 | 外部 PR，CI 绿。体量：9 files，+527/−38（新增独立模块）。本次审查记录：[review/pr-21.md](review/pr-21.md) |
-| #22-前半 | 新增 `frostpi.closeSession` 命令（可绑键）。Rename 半已由 #13 解决，回复 issue 即可 | 素材已备，待专项 session：命令标题、是否加入标签页菜单、测试策略待定，见 [review/issue-22.md](review/issue-22.md) | 自研。实际改动：`package.json` + `registerCommands.ts` + 两份 README + CHANGELOG；测试无现有基线 |
-| #32 + #31 | Enter 发送 / Ctrl+Enter 换行的键位选项（issue #32，PR #31 为参考实现） | 方向已定（以 #31 为基底、默认保持 Ctrl+Enter 发送）；审查素材见 [review/pr-31-32.md](review/pr-31-32.md)，待专项 session 处理 | issue + 外部 PR。#31 实际体量：23 files，+85/−18 |
-
-不在本批：#19、#25、#26、#27、#29、#30、#35、#36–#40、#23、#14 及其它，理由与批外冲突见备忘文件。其中 #29 与 #20 同题，作为取舍对象一并审阅，见 [review/pr-20-29.md](review/pr-20-29.md)；仍不进入本批合并序列。
-
-## 合并顺序（串行落地，review 可并行）
-
-外部 PR 先落，自研最后（自研要重跑 `generate-setting-defaults.mjs`，只跑一次）：
-
-1. **#20** → 2. **#44** → 3. **#21** → 4. **#22-前半（closeSession 命令）** → 5. **#32**
-
-#20/#44/#21 三者互不锁定，review 可完全并行；落地顺序内定的理由只是让外部 PR 先清场。
-
-## 批内互锁关系（哪些必须串行、哪些可并行）
-
-| 配对 | 关系 | 处理 |
+| 项 | 内容 | 状态与合入前检查 |
 |---|---|---|
-| #20 ↔ #22-前半 | 都改 `registerCommands.ts`（新增命令的邻近区块） | 串行；后落地者解决几行文本冲突 |
-| #44 ↔ #32 | 都改 `apps/vscode/package.json` 设置区与两个 `*.generated.ts` | 串行；每次落地后重跑生成脚本，确认生成文件无手改 |
-| #20 ↔ #44 | `package.json` 不同区块（menus vs settings 描述），merge-tree 干净 | 可并行 |
-| #21 ↔ 其它全部 | 仅 `CHANGELOG.md` 重叠 | 完全独立，可随时插入 |
-| #32（若接 #31）↔ #30 | #31 的 Alt+Enter 队列语义与 #30 的队列改动相邻 | 接 #31 前先确认 #30 不在本批后续 |
+| #48 | 统一 Restart Pi Process 文案 | `ready to merge`：命令 ID 不变。补 CHANGELOG，跑常规验证。 |
+| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 方向已定，待实际 VS Code 验证；核对外链只打开一次、文件链接不滚顶、侧栏与会话标签页都能右键复制。URL 校验另作小项。见 [链接审查](review/pr-20-29.md)。 |
+| #50 | 跨平台测试夹具与测试配置 | `pending review`：确认夹具分别表达 `steer` 和 `followUp` 的投递语义，计数包括两者；核对额外 RPC 同步点是否有必要。作者的非 Windows 结果未独立复跑。 |
+| #51 | 中断的回复显示为 stopped | `pending review`：分别验证实时 `agent_settled.aborted` 和历史重放；尤其检查 provider 失败后、重试期间按 Stop 的表现。 |
+| #31 + issue #32 | 可选 Enter 发送 | 方向已定，待修改：以 #31 为基底，默认 Enter 换行、Ctrl/Cmd+Enter 发送；开启 Enter 发送后，Ctrl/Cmd+Enter 仍发送。见 [键位审查](review/pr-31-32.md)。 |
+| Issue #22（仅 Close） | 新增可绑定的 `frostpi.closeSession` | 可选自研：复用现有关闭逻辑，不加默认快捷键。Rename 已有；聊天搜索不在本批。见 [issue 记录](review/issue-22.md)。 |
 
-## 各 PR watchpoints（review 会话只传对应条目）
+## 本批不处理
 
-- **#20**：只核对 markdown 链接路由与两个新复制命令。批内其余 PR 不触碰此区域。注意备忘第 2 条：#29 与本 PR 是同一需求的竞争实现，review 结论不要预设 #29 的做法。
-- **#44**：只核对 `collapseTurnTrace.ts` 与设置说明。#27 也改同一文件但不在本批；review 时确认分段 id 稳定性假设不被破坏。
-- **#21**：只核对 `host/file-search/*`。共享端零改动；确认 fd 依赖与 7 秒预算的处理不阻塞 Extension Host。
-- **#22-前半**：确认命令无默认快捷键、无会话时的启用条件，与 #20 新增命令互不影响。
-- **#32**：解开 blocked 后补写。三个待定项：接 #31 还是自研；默认值保持 Ctrl+Enter 发送还是改为 Enter 发送；Enter 模式下 Ctrl/Cmd+Enter 的行为。
+| 项 | 理由与接手材料 |
+|---|---|
+| [#21 文件搜索索引](../../pending/pr%2321_workspace-file-search-index_261126.md) | 从逐次查询改为持有清单，缓存生命周期和资源成本需单独决策。 |
+| [#27 工具结果图片](../../pending/pr%2327_tool-result-images_261125.md) | 图片累计体积可能超过 Desktop 消息上限；与 #44 一起核对折叠规则。 |
+| [#28 同工作区继承模型](../../pending/pr%2328_inherit-workspace-model_261125.md) | 需先限定继承来源，避免跨工作区或 Project 取模型。 |
+| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | 初筛倾向不采纳整份 PR，留待维护者专项复查，不作最终拒绝。 |
+| [#44 结束轮次的步骤折叠](../../pending/pr%2344_turn-trace-folding_261126.md) | 需统一 Focus View 与 Worked 摘要的分工，再确定无回复和工具带图时的表现。 |
+| [#45 远程会话列表迁移](../../pending/pr%2345_remote-session-list-storage_261127.md) | 改变工作区存储与迁移行为，需真实远程环境验证。 |
+| [#49 后台 worker 与定时任务](../../pending/pr%2349_background-workers-and-schedules_261127.md) | 新功能，涉及 Pi RPC 与 Host–Webview 契约，需单独评审。 |
 
-## 状态流转
+#46（用满可用宽度）涉及 VS Code 布局与共享 picker 样式，需核对侧栏、标签页和 Desktop。#47（文件引用标签）是新的编辑与渲染行为，与 #31 的 Composer 交互评审重叠。两项仅记录初筛结果，不立专项任务。其余批外 PR 不在此表排期。
 
-状态取值：`pending review` / `ready to merge` / `blocked` / `removed from batch`（附一行理由）。review 通过后在此表更新；全部落地后归档本目录。
+## 合入与验证
+
+- 优先处理 #48 和 #20。其余候选独立过审后再安排，不设固定合并顺序。
+- #20 与当前 `quasi-main`（`fd8d687`）实测在 `CHANGELOG.md` 有文本冲突。#20 与 #22 的拟议实现都涉及命令注册，落地 #22 时按届时基线检查。#31 改设置定义后重跑 `node apps/pi-client/scripts/generate-setting-defaults.mjs`。
+- 检查 PR 不以 Dependency Review 代替产品验证。仓库 CI 当前只保留手动触发；合入前本地跑 `pnpm check:vscode`，涉及共享端或 Desktop 时再跑 Desktop typecheck，并补对应的行为验证。

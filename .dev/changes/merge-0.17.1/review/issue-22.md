@@ -51,5 +51,5 @@ Desktop 不涉及：Desktop 没有 VS Code 的命令面板，同一个关闭动�
 ## 给 issue 的回复要点（供后续撰写）
 
 - Rename 已可作为命令绑键：`frostpi.renameSession`（0.17.0 已发布）。
-- Close 命令将在下个补丁版本加入，行为与侧栏 `…` 菜单里的 Close session 一致（停进程、保留会话文件，可 Resume），无默认快捷键。
+- Close 命令是 0.17.1 的自研候选，未承诺版本。若实现，复用侧栏 `…` 菜单的 Close session 行为（停进程、保留会话文件，可 Resume），不加默认快捷键。
 - Ctrl+F transcript 搜索与另外两项是不同量级的功能，需要单独讨论；当前界面内搜索可用 VS Code 的 Find（标签页）或打开会话文件。

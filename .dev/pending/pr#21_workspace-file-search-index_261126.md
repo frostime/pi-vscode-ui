@@ -1,4 +1,10 @@
-# PR #21 审查记录
+---
+created: 2026-11-26
+updated: 2026-11-27
+source: https://github.com/frostime/pi-vscode-ui/pull/21
+---
+
+# PR #21：文件提及搜索索引
 
 - 对象：外部 PR #21 `Find @ mention files by substring in large workspaces, from a workspace listing`
 - 分支 / head：`contrib/file-mention-substring` @ `c38eae1`；基线 `main` @ `6a88072`（0.17.0）
@@ -8,7 +14,7 @@
 
 ## 结论
 
-**重点（暂缓处理）：本次改动的实质是把一个无跨查询状态的文件搜索模块，改成持有工作区清单缓存的模块。** 缓存的所有权、销毁时机、条目上限与重建策略均未确定。在这些问题定下来之前，本 PR 不进入合并流程。
+**状态：移出 0.17.1，暂缓专项评审。** 本 PR 把不跨查询保留结果的文件搜索模块改成持有工作区清单缓存的模块。重新评估前，先确定是否接受这个变化；若接受，需定下缓存的所有权、销毁时机、条目上限与重建策略，并处理下文列出的目录前缀和一次性回退查询问题。
 
 `Changes required`。方向与范围成立：问题真实（逐键一次全树 `fd`，500 条上限按遍历顺序截断，弱匹配可占满），改动限于 Host 文件搜索这一叶，无新依赖、无新设置、无共享端改动，`composer.SPEC.md` 与 CHANGELOG 的描述与实现一致。
 

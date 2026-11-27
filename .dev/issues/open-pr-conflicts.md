@@ -1,8 +1,6 @@
 # 开放 PR 之间的已知冲突与待决策点
 
-**状态：预扫描备忘，供后续排期与 review 时核对。** 记录于 0.17.0 发布后（基线 `6a88072`, 2026-11-25）。逐项做了 `git merge-tree` 干跑与文件清单比对；只有文本冲突证据，未做语义验证。
-
-以下各组互相阻塞或需要先做方向决策，**都不属于 0.17.1 候选批次**（候选批次内已含的配对见对应 change 单元的 watchpoints）。
+**用途：记录跨 PR 重叠，不作为批次清单。** 初扫基于 `main` @ `6a88072`（2026-11-25），使用 `git merge-tree` 和文件比对；重新评审时以最新 PR 为准。当前候选见 [0.17.1 批次表](../changes/merge-0.17.1/README.md)，暂缓事项见 [`.dev/pending`](../pending/README.md)。
 
 ## 1. #19 × #30：同一队列语义，两个实现
 
@@ -12,10 +10,8 @@
 
 ## 2. #20 × #29：链接确认的两种取向
 
-- #20 让点击的 web 链接走 VS Code 原生确认对话框（`openExternal` 是唯一 opener）；#29 自建确认卡片并删除远程 Markdown 图片加载（−1173 行）。
-- `MarkdownHtml.svelte`、`markdown.SPEC.md`、`markdownLinkClick.dom.test.ts` 直接冲突；同一需求两种实现。
-- #29 还包含产品取向变更（聊天中的图片链接一律变占位符），属于需要维护者表态的方向问题，不能当普通补丁合并。
-- 需要先决策：链接确认走哪条路；#29 的"图片惰性化"是否是产品想要的。
+- 两个 PR 都改了 `MarkdownHtml.svelte`、`markdown.SPEC.md`、`markdownLinkClick.dom.test.ts`，初扫确认存在文本冲突。#20 的链接修复复用 VS Code 原生确认；#29 增加产品确认框，并移除本地和远程 Markdown 引用图的加载能力。
+- 0.17.1 的链接选择见 [#20 审查记录](../changes/merge-0.17.1/review/pr-20-29.md)。[#29 暂缓专项复查](../pending/pr%2329_inert-markdown-images_261127.md)，初筛结论不等于最终拒绝。
 
 ## 3. Bridge 版本号竞争：#35（3.7）× #14（3.6）× main（3.5）
 
@@ -29,11 +25,8 @@
 
 ## 5. #45 更换会话列表存储位置
 
-- #45 把 `ClientHostInputs.storage` 的实现从 `context.workspaceState` 换成 Extension Host 侧文件（`frostpi-state.json`），旧数据一次性迁移。
-- 对已发布版本是单向变化：换机器连接远程文件夹后看不到旧列表（只读一次即迁移）。合并前需确认接受这个用户可见的影响。
-- 后续任何想往 `HostMemento` 写持久化状态的工作（如 #37 的会话标签页恢复）都依赖 `HostMemento` 接口保持不变；#45 合入后不要再有代码直接引用 `workspaceState`。
+- #45 迁移工作区会话列表，详见 [#45 待复查记录](../pending/pr%2345_remote-session-list-storage_261127.md)。#37 的标签页恢复若写入工作区持久化状态，应通过 `HostMemento`，避免与 #45 新旧两套存储分离。
 
 ## 6. #44 × #27：`collapseTurnTrace.ts` 的相邻改动
 
-- 两者都改 `apps/pi-client/src/ui/features/conversation/collapseTurnTrace.ts`。#44 改已结束轮次的分段折叠，#27 在折叠摘要里加工具图片。
-- 文本可合并（`merge-tree` 干净），但语义上折叠分段的摘要渲染必须保证工具图片入口仍可达。#27 的 review 需要带上 #44 合入后的行为。
+- [#44 折叠规则](../pending/pr%2344_turn-trace-folding_261126.md) 与 [#27 工具结果图片](../pending/pr%2327_tool-result-images_261125.md) 都改 `apps/pi-client/src/ui/features/conversation/collapseTurnTrace.ts`，初扫时文本可合并。#27 让有图的工具卡片留在摘要和分组外，重新评审任一项时核对这一例外。
