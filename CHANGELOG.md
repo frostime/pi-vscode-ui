@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Enable `frostpi.composer.sendOnEnter` to send prompts with Enter. It is off by default; Shift+Enter inserts a newline, and Ctrl/Cmd+Enter sends in either mode.
+- Close a session from the command palette or a custom shortcut with **FrostPi: Close Session**, keeping its saved history. ([#22](https://github.com/frostime/pi-vscode-ui/issues/22))
 
 ### Changed
 
 - Label restart commands and confirmation buttons as restarting Pi processes, not closing sessions. ([#48](https://github.com/frostime/pi-vscode-ui/pull/48))
+- Always confirm Close with the session's name and consequences, including when idle or closing an editor tab with session-close enabled. Permanent-delete fallback confirmations also name the session.
+- Require all sessions in a Desktop Project to be closed before removing the Project, instead of closing them during removal.
 
 ### Fixed
 

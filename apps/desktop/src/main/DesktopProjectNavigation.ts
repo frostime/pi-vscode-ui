@@ -113,25 +113,22 @@ export class DesktopProjectNavigation {
     this.refresh();
   }
 
-  async removeProject(projectId: string, confirm: () => Promise<boolean>): Promise<void> {
+  async removeProject(projectId: string): Promise<void> {
     if (this.#disposed || this.#removing.has(projectId)) return;
     const { projects, registry } = this.#inputs;
     if (!projects.list().some((project) => project.id === projectId)) throw new Error("This Desktop Project is no longer available.");
-    // New/Resume may still be in a picker or discovery, without a Session id to close.
+    // New/Resume may still be in a picker or discovery, without a Session id yet.
     if (this.#opening.has(projectId)) throw new Error("Finish or cancel New/Resume in this Project before removing it.");
+    // Removal is metadata-only. It never closes a Session, so any registered owner,
+    // including a stopped, failed or temporary one, must be closed by the user first.
+    if (registry.snapshot().sessions.some((session) => this.#owners.get(session.id) === projectId)) {
+      throw new Error("Close every Session in this Project before removing it.");
+    }
     this.#removing.add(projectId);
     try {
-      if ([...this.#owners.values()].includes(projectId) && !await confirm()) return;
-      if (this.#disposed) return;
       ++this.#selectionRevision;
-      for (const id of [...this.#owners.keys()]) {
-        if (this.#owners.get(id) !== projectId || !registry.hasSession(id)) continue;
-        await registry.closeSession(id);
-        // Shared close can be cancelled (or reject a Fork); never hide a surviving Runtime.
-        if (registry.hasSession(id)) return;
-      }
-      if (this.#disposed) return;
       if (projects.selected?.id === projectId) await registry.clearActiveSession();
+      if (this.#disposed) return;
       projects.removeProject(projectId);
       this.refresh();
       await this.#save();

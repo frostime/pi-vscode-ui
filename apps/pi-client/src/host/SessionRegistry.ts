@@ -442,20 +442,21 @@ export class SessionRegistry {
     if (this.#processForkOf(sessionId)) throw new Error("Wait for the Fork of this session to finish or cancel it first.");
     const runtime = this.#requireRuntime(sessionId);
     if (runtime.isEphemeral) throw new Error("A temporary session is never saved, so there is nothing to delete. Close it instead.");
+    const sessionTitle = runtime.view.title;
     const sessionFile = runtime.view.sessionFile ?? this.#records.get(sessionId)?.sessionFile;
     if (sessionFile && !sessionFile.endsWith(".jsonl")) throw new Error(`Refusing to delete a file that is not a Pi session: ${sessionFile}`);
     const canTrash = this.#host.moveToTrash !== undefined;
     const choice = await this.#host.window.showWarningDialog(
       sessionFile
-        ? `Delete the session "${runtime.view.title}"? Its Pi session file will be ${canTrash ? "moved to the trash" : "permanently deleted"}: ${sessionFile}`
-        : `Delete the session "${runtime.view.title}"? Pi has not saved it yet, so it is only closed.`,
+        ? `Delete the session "${sessionTitle}"? Its Pi session file will be ${canTrash ? "moved to the trash" : "permanently deleted"}: ${sessionFile}`
+        : `Delete the session "${sessionTitle}"? Pi has not saved it yet, so it is only closed.`,
       ["Delete session"],
     );
     if (choice !== "Delete session") return;
     await this.#startJobs.get(sessionId)?.catch(() => undefined);
     await runtime.stop();
     this.#emitChange();
-    if (sessionFile) await this.#removeSessionFile(sessionFile);
+    if (sessionFile) await this.#removeSessionFile(sessionFile, sessionTitle);
     await runtime.dispose();
     this.#removeSession(sessionId);
     if (this.#activeSessionId === sessionId) this.#activeSessionId = [...this.#runtimes.keys()].at(-1) ?? null;
@@ -463,7 +464,7 @@ export class SessionRegistry {
     this.#emitChange();
   }
 
-  async #removeSessionFile(sessionFile: string): Promise<void> {
+  async #removeSessionFile(sessionFile: string, sessionTitle: string): Promise<void> {
     const exists = async (): Promise<boolean> => access(sessionFile).then(() => true, () => false);
     if (this.#host.moveToTrash) {
       try {
@@ -473,7 +474,7 @@ export class SessionRegistry {
         if (!await exists()) return;
         const reason = error instanceof Error ? error.message : String(error);
         const choice = await this.#host.window.showWarningDialog(
-          `The session file could not be moved to the trash (${reason}). Delete it permanently instead? ${sessionFile}`,
+          `Permanently delete the session "${sessionTitle}"? Its file could not be moved to the trash (${reason}): ${sessionFile}`,
           ["Delete permanently"],
         );
         if (choice !== "Delete permanently") throw new Error("The session was stopped but not deleted.");
@@ -1423,15 +1424,11 @@ async function confirmNewConversation(host: ClientHost, runtime: SessionRuntime)
 
 async function confirmClose(host: ClientHost, runtime: SessionRuntime): Promise<boolean> {
   const view = runtime.view;
-  const ephemeralWithPrompt = view.isEphemeral
-    && view.conversationItems.some((item) => item.type === "turn" && item.userMessage?.role === "user");
-  if (!ephemeralWithPrompt && !view.isStreaming && view.pendingExtensionUi.length === 0) return true;
+  const historyWarning = view.isEphemeral
+    ? "This temporary conversation will be permanently discarded. This cannot be undone."
+    : "Any saved Pi history is retained.";
   const choice = await host.window.showWarningDialog(
-    ephemeralWithPrompt
-      ? "Closing this temporary session will permanently discard its conversation. This cannot be undone."
-      : view.pendingExtensionUi.length > 0
-        ? "Closing this FrostPi session will cancel its pending user interaction and stop its Pi process. Persisted Pi history is retained."
-        : "Closing this FrostPi session will stop its active response and tools. Persisted Pi history is retained.",
+    `Close session "${view.title}"? Its Pi process, active response and tools will stop. Queued messages, pending input and unsent drafts will be discarded. ${historyWarning}`,
     ["Close session"],
   );
   return choice === "Close session";
