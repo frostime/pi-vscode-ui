@@ -1,6 +1,6 @@
 # #22：Close Session 命令与具名确认
 
-状态：维护者已授权在独立分支实施；实现和验证记录见 `.dev/changes/merge-0.17.1/issue-22.METHOD.md`。起点：`quasi-main` @ `4fc5b23`。
+状态：已实现并合入本地 `quasi-main`（源提交 `feat/session-close-confirmation` @ `b641c25`，合并提交 `80ea825`），结果见文末「实现结果」。过程记录（设计审查、实现审查、验证明细）已退役，原文在 Git 历史（`4fc5b23` 前后）可查。起点：`quasi-main` @ `4fc5b23`。
 
 ## 目标与范围
 
@@ -42,3 +42,9 @@ Issue #22 请求可绑定的 Rename／Close 命令和聊天搜索。Rename 已�
 VS Code 既有协调器负责命令目标解析；共享 Registry 负责确认和关闭；ClientHost 负责产品原生适配。Desktop Navigation 负责 Project 归属和空项目检查，不自行清理 Runtime。不新增批量关闭 API、跳过确认选项、状态缓存、全局锁、配置、持久化字段或桥接消息。
 
 验收由 Agent 负责：命令接线和共同目标规则；空闲／运行中／临时会话每次具名确认，取消保留会话，确认保留已有文件；确认期间切换选择不改变目标；Delete 的回收站二次授权；Project 所有注册状态均阻止移除且无关闭副作用，空项目正常移除；标签页设置及既有自动清理边界保持。真实宿主弹窗和受控 Pi 的证据单独标记，不能用 mock 或默认标签页关闭测试冒充已验证确认通过。
+
+## 实现结果（2026-11-27）
+
+已按上述范围实现：`frostpi.closeSession` 登记于 `apps/vscode/package.json`（标题 FrostPi: Close Session，无默认快捷键）；命令层沿用 Stop／Delete 的目标解析，关闭确认统一收在共享 `SessionRegistry`（`apps/pi-client/src/host/SessionRegistry.ts` 的 `confirmClose`，含空闲、空临时会话与 Delete 回收站失败的具名二次授权）；Desktop 移除有注册会话的 Project 会被拒绝，旧的批量关闭循环已删除。模块契约同步：`apps/pi-client/src/host/session-lifecycle.SPEC.md`、`apps/desktop/SPEC.md`，以及 CHANGELOG 与两份 README。
+
+验证结果：目标行为用例（Close／Delete 具名确认、目标固定、临时会话警告、Project 拒绝移除等）先行失败后通过；`pnpm check` 全仓通过（脚本 13、pi-rpc 44、provider-usage 162、共享客户端 457、VS Code 469+1 跳过、Desktop 229 项）；隔离 Extension Host E2E 通过，明确记录 `confirmedSessionClose: "not-exercised"`；独立代码审查无实质新缺陷。维护者 F5 人工验证 Rename、Close 等命令及具名确认的接受／取消路径（2026-11-27）通过。**仍未验证：Desktop 系统弹窗冒烟**（Close 确认与拒绝移除 Project），需要另跑 Desktop 应用；issue #22 的 Ctrl+F 会话检索不在本范围，GitHub issue 因此保持开启。

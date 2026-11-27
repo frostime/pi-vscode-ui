@@ -16,8 +16,8 @@
 | #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 方向已定，后续单独验证，不在当前阶段推进。见 [链接专项记录](review/pr-20-29.md)。 |
 | #50 | 跨平台测试夹具与测试配置 | 已按原提交合入本地 `quasi-main`（`6c6a490`）。`pnpm check:vscode`、Desktop 225 项测试和 Desktop typecheck 均通过。 |
 | #51 | 中断的回复显示为 stopped | 已按原实现合入本地 `quasi-main`（`9e2c0ef`），补 CHANGELOG 和投影 SPEC。`pnpm check:vscode` 与 Desktop typecheck 通过。 |
-| #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过。见[键位审查](review/pr-31-32.md)。 |
-| Issue #22（Close 与确认） | 新增可绑定的 `frostpi.closeSession`，统一 Close／Delete 具名确认 | 已由 `feat/session-close-confirmation`（`b641c25`）合入本地 `quasi-main`。自动检查、独立代码审查和隔离 Extension Host E2E 通过；原生确认点击待人工验证。见[目标](issue-22.TARGET-SPEC.md)及[方法、验证](issue-22.METHOD.md)。 |
+| #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过；键位契约与验证结论见 [PLAN I3](merge-0.17.1.PLAN.md)。 |
+| Issue #22（Close 与确认） | 新增可绑定的 `frostpi.closeSession`，统一 Close／Delete 具名确认 | 已由 `feat/session-close-confirmation`（`b641c25`）合入本地 `quasi-main`。自动检查、独立代码审查、隔离 Extension Host E2E 与维护者 F5 人工验证（具名确认接受／取消）均通过；仅 Desktop 系统弹窗冒烟未做。见[目标与结果](issue-22.TARGET-SPEC.md)。 |
 
 ## 本批不处理
 
