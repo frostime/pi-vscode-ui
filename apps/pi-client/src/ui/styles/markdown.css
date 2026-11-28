@@ -152,3 +152,38 @@
   visibility: visible;
   opacity: 1;
 }
+
+/* Transcript link menu: the shared stand-in for a product whose host has no
+   link context menu of its own. Body-mounted, so transcript scroll containers
+   cannot clip it; placement is measured from the clicked link. */
+.transcript-link-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 190px;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--frost-border);
+  border-radius: 6px;
+  background: var(--frost-surface-raised);
+  box-shadow: var(--frost-shadow);
+  font-family: var(--font-ui);
+  font-size: calc(var(--font-size-ui) - 1.5px);
+}
+.transcript-link-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--frost-text);
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.transcript-link-menu-item:hover { background: var(--frost-hover); }
+.transcript-link-menu-item:focus-visible { outline: 1px solid var(--frost-focus); outline-offset: -1px; background: var(--frost-hover); }
+.transcript-link-menu-item > .codicon { flex: none; width: 14px; font-size: 14px; color: var(--frost-muted); }
+.transcript-link-menu-label { min-width: 0; overflow-wrap: anywhere; }

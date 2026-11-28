@@ -6,6 +6,7 @@
 
   import { clientCapabilities as capabilitiesStore } from "../../../state/clientCapabilities.svelte";
   import { presentationStore } from "../../../state/sessionViewStore.svelte";
+  import { closeTranscriptLinkMenuOwnedBy, openTranscriptLinkMenu, type TranscriptLinkTarget } from "./transcriptLinkMenu";
 
   /** Resting this long over a link reveals its target, so dragging across links stays quiet. */
   const LINK_PREVIEW_DELAY_MS = 1_000;
@@ -60,15 +61,20 @@
     return element;
   }
 
-  function linkPreviewLabel(anchor: Element): string | undefined {
+  /** One resolved display text serves the preview and the link menu, so both agree. */
+  function linkTarget(anchor: Element): TranscriptLinkTarget | undefined {
     const path = anchor.getAttribute("data-file-path");
     if (path) {
       if (!get(capabilitiesStore).openReferencedLocation) return undefined;
       const cwd = get(presentationStore).displayedSession?.cwd;
-      return `${absoluteFileReferencePath(path, cwd)}${fileLocationSuffix(anchor)}`;
+      return { kind: "file", displayText: `${absoluteFileReferencePath(path, cwd)}${fileLocationSuffix(anchor)}` };
     }
     const href = anchor.getAttribute("href");
-    return href && /^https?:\/\//i.test(href) ? href : undefined;
+    return href && /^https?:\/\//i.test(href) ? { kind: "web", displayText: href } : undefined;
+  }
+
+  function linkPreviewLabel(anchor: Element): string | undefined {
+    return linkTarget(anchor)?.displayText;
   }
 
   function fileLocationSuffix(anchor: Element): string {
@@ -93,20 +99,28 @@
     element.style.top = `${Math.round(top)}px`;
   }
 
-  // VS Code's webview frame reads the closest `data-vscode-context` when its
-  // context menu opens, from a window listener that runs after this one. The
-  // target is resolved now, so it follows the current Session cwd, and the
-  // manifest's Copy Link Address / Copy Path entries copy what the preview shows.
+  // A product with its own link context menu (VS Code) reads the target from
+  // `data-vscode-context` when that menu opens, through a window listener that
+  // runs after this one. The target is resolved now, so it follows the current
+  // Session cwd, and the manifest's Copy Link Address / Copy Path entries copy
+  // what the preview shows. A product without one gets the shared copy menu
+  // instead, and a link neither can offer keeps the embedder's own menu.
   function handleContextMenu(event: MouseEvent): void {
     const anchor = anchorFromEvent(event);
     if (!anchor) return;
-    const target = linkPreviewLabel(anchor);
+    const target = linkTarget(anchor);
+    if (!get(capabilitiesStore).nativeLinkContextMenu) {
+      if (!target) return;
+      event.preventDefault();
+      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
+      return;
+    }
     if (!target) {
       anchor.removeAttribute("data-vscode-context");
       return;
     }
-    const section = anchor.hasAttribute("data-file-path") ? FILE_LINK_SECTION : WEB_LINK_SECTION;
-    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target }));
+    const section = target.kind === "file" ? FILE_LINK_SECTION : WEB_LINK_SECTION;
+    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText }));
   }
 
   function anchorFromEvent(event: Event): Element | undefined {
@@ -349,6 +363,7 @@
         node.removeEventListener("focusin", handleFocusIn);
         node.removeEventListener("focusout", hide);
         if (previewOwner === node) cancelLinkPreview();
+        closeTranscriptLinkMenuOwnedBy(node);
         if (--mountedMessages === 0) {
           window.removeEventListener("scroll", cancelLinkPreview, true);
           window.removeEventListener("resize", cancelLinkPreview);

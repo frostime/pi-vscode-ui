@@ -25,6 +25,7 @@ const noCapabilities = {
   sessionEditorTabs: false,
   editorMentionSpecials: false,
   openReferencedLocation: false,
+  nativeLinkContextMenu: false,
   exportDiagnostics: false,
 };
 

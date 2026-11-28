@@ -57,7 +57,7 @@ describe("createDesktopHost", () => {
     const host = createDesktopHost({ projects: new DesktopProjects(), interactions: interactions() as unknown as DesktopInteractions });
     // Independent of synthetic all-false DOM tests: this checks the actual Desktop assembly.
     expect(host.capabilities).toBe(DESKTOP_CLIENT_UI_CAPABILITIES);
-    expect(host.capabilities).toEqual({ sessionEditorTabs: false, editorMentionSpecials: false, openReferencedLocation: true, exportDiagnostics: false });
+    expect(host.capabilities).toEqual({ sessionEditorTabs: false, editorMentionSpecials: false, openReferencedLocation: true, nativeLinkContextMenu: false, exportDiagnostics: false });
     expect(typeof host.editor.openReferencedLocation).toBe("function");
     expect("exportDiagnostics" in host).toBe(false);
   });
