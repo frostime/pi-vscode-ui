@@ -4,21 +4,26 @@ import { postToHost } from "../../../bridge/hostBridge";
 import { presentationStore } from "../../../state/sessionViewStore.svelte";
 
 /**
- * The link kinds shared Markdown can offer for copying. The labels match the
- * VS Code manifest's hidden `frostpi.copyLinkAddress` / `frostpi.copyLinkPath`
- * commands, so both products name the same action for the same link.
+ * The link kinds the transcript link menu can act on. The current item labels
+ * match the VS Code manifest's hidden `frostpi.copyLinkAddress` /
+ * `frostpi.copyLinkPath` commands, so both products name the same action.
  */
-export type LinkCopyKind = "web" | "file";
+export type TranscriptLinkKind = "web" | "file";
 
-export interface LinkCopyTarget {
-  kind: LinkCopyKind;
-  /** The text the item writes, already resolved by the caller. */
-  text: string;
+export interface TranscriptLinkTarget {
+  kind: TranscriptLinkKind;
+  /**
+   * Resolved text the link preview shows and the current item copies. It is a
+   * presentation value, never a navigation payload: navigation keeps reading
+   * the anchor's own href / file reference through the existing `openExternal`
+   * and `openFile` routes.
+   */
+  displayText: string;
 }
 
-export interface LinkCopyMenuOptions {
+export interface TranscriptLinkMenuOptions {
   anchor: Element;
-  target: LinkCopyTarget;
+  target: TranscriptLinkTarget;
   /** The Markdown container the link lives in; removing it retires the menu. */
   owner: Element;
 }
@@ -26,18 +31,18 @@ export interface LinkCopyMenuOptions {
 const MENU_GAP_PX = 4;
 const VIEWPORT_MARGIN_PX = 8;
 
-const ITEM_LABEL: Record<LinkCopyKind, string> = {
+const ITEM_LABEL: Record<TranscriptLinkKind, string> = {
   web: "Copy Link Address",
   file: "Copy Path",
 };
 
-const ITEM_ICON: Record<LinkCopyKind, string> = {
+const ITEM_ICON: Record<TranscriptLinkKind, string> = {
   web: "codicon-link",
   file: "codicon-file",
 };
 
-/** The displayed Session fields a copied link target is resolved from. */
-interface LinkCopySession {
+/** The displayed Session fields a transcript link target is resolved from. */
+interface TranscriptLinkSession {
   id: string | undefined;
   cwd: string | undefined;
 }
@@ -50,16 +55,16 @@ let menuElement: HTMLDivElement | undefined;
 let stopListening: (() => void) | undefined;
 let trigger: Element | undefined;
 let menuOwner: Element | undefined;
-let menuSession: LinkCopySession | undefined;
+let menuSession: TranscriptLinkSession | undefined;
 let stopWatchingSession: (() => void) | undefined;
 
 /**
- * Offers the link's already-resolved target for copying. Only a product that
- * declares no native link context menu calls this; the caller owns target
+ * Opens the transcript link menu for an already-resolved target. Only a product
+ * that declares no native link context menu calls this; the caller owns target
  * resolution, and the menu itself owns its lifetime.
  */
-export function openLinkCopyMenu({ anchor, target, owner }: LinkCopyMenuOptions): void {
-  closeLinkCopyMenu();
+export function openTranscriptLinkMenu({ anchor, target, owner }: TranscriptLinkMenuOptions): void {
+  closeTranscriptLinkMenu();
   trigger = anchor;
   menuOwner = owner;
   menuSession = displayedSession();
@@ -73,12 +78,12 @@ export function openLinkCopyMenu({ anchor, target, owner }: LinkCopyMenuOptions)
 }
 
 /** Retires the menu when the Markdown container that owns its link goes away. */
-export function closeLinkCopyMenuOwnedBy(owner: Element): void {
-  if (menuOwner === owner) closeLinkCopyMenu();
+export function closeTranscriptLinkMenuOwnedBy(owner: Element): void {
+  if (menuOwner === owner) closeTranscriptLinkMenu();
 }
 
 /** Dismisses the menu. `returnFocus` puts keyboard users back on the link. */
-export function closeLinkCopyMenu(options: { returnFocus?: boolean } = {}): void {
+export function closeTranscriptLinkMenu(options: { returnFocus?: boolean } = {}): void {
   if (!menuElement && !stopListening) return;
   stopListening?.();
   stopListening = undefined;
@@ -95,44 +100,44 @@ export function closeLinkCopyMenu(options: { returnFocus?: boolean } = {}): void
   }
 }
 
-function displayedSession(): LinkCopySession {
+function displayedSession(): TranscriptLinkSession {
   const session = get(presentationStore).displayedSession;
   return { id: session?.id, cwd: session?.cwd };
 }
 
-// A copied file path belongs to the Session it was resolved from, so another
-// Session or cwd retires the menu. One subscription while the menu is open
-// leaves unrelated transcript and streaming updates alone.
+// A file target belongs to the Session it was resolved from, so another Session
+// or cwd retires the menu. One subscription while the menu is open leaves
+// unrelated transcript and streaming updates alone.
 function watchDisplayedSession(): () => void {
   return presentationStore.subscribe((presentation) => {
     if (!menuSession) return;
     const session = presentation.displayedSession;
-    if (session?.id !== menuSession.id || session?.cwd !== menuSession.cwd) closeLinkCopyMenu();
+    if (session?.id !== menuSession.id || session?.cwd !== menuSession.cwd) closeTranscriptLinkMenu();
   });
 }
 
-function createMenu(target: LinkCopyTarget): HTMLDivElement {
+function createMenu(target: TranscriptLinkTarget): HTMLDivElement {
   const menu = document.createElement("div");
-  menu.className = "link-copy-menu";
+  menu.className = "transcript-link-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "Link actions");
 
   const item = document.createElement("button");
   item.type = "button";
-  item.className = "link-copy-menu-item";
+  item.className = "transcript-link-menu-item";
   item.setAttribute("role", "menuitem");
 
   const icon = document.createElement("span");
   icon.className = `codicon ${ITEM_ICON[target.kind]}`;
   icon.setAttribute("aria-hidden", "true");
   const label = document.createElement("span");
-  label.className = "link-copy-menu-label";
+  label.className = "transcript-link-menu-label";
   label.textContent = ITEM_LABEL[target.kind];
 
-  // Copying is the menu's only effect: the link itself is never activated.
+  // Copying is the menu's only current action: the link itself is never activated.
   item.addEventListener("click", () => {
-    postToHost({ type: "copyText", text: target.text });
-    closeLinkCopyMenu({ returnFocus: true });
+    postToHost({ type: "copyText", text: target.displayText });
+    closeTranscriptLinkMenu({ returnFocus: true });
   });
 
   item.append(icon, label);
@@ -158,15 +163,15 @@ function positionMenu(menu: HTMLElement, anchor: Element): void {
 function listenForDismissal(): () => void {
   const dismissOutside = (event: PointerEvent): void => {
     if (event.target instanceof Node && menuElement?.contains(event.target)) return;
-    closeLinkCopyMenu();
+    closeTranscriptLinkMenu();
   };
   // The menu is fixed to a link's geometry, which scroll and resize invalidate.
-  const dismissOnViewportChange = (): void => closeLinkCopyMenu();
+  const dismissOnViewportChange = (): void => closeTranscriptLinkMenu();
   const dismissOnEscape = (event: KeyboardEvent): void => {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    closeLinkCopyMenu({ returnFocus: true });
+    closeTranscriptLinkMenu({ returnFocus: true });
   };
   // Window capture keeps every dismissal in one place: pointer, scroll and
   // resize all reach it, whether they target the document or an element.

@@ -27,12 +27,12 @@ function rightClick(element: Element): MouseEvent {
   return event;
 }
 
-function linkCopyMenu(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(".link-copy-menu");
+function transcriptLinkMenu(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".transcript-link-menu");
 }
 
 function menuItem(): HTMLButtonElement {
-  const menu = linkCopyMenu();
+  const menu = transcriptLinkMenu();
   expect(menu).not.toBeNull();
   return menu!.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
 }
@@ -41,7 +41,7 @@ function setDisplayedCwd(cwd: string): void {
   presentationStore.set({ ...EMPTY_PRESENTATION, displayedSession: { cwd } as SessionViewModel });
 }
 
-describe("shared Markdown link copy menu", () => {
+describe("shared Markdown transcript link menu", () => {
   beforeEach(() => {
     clientCapabilities.set(DESKTOP_CAPABILITIES);
     setDisplayedCwd("C:\\repo");
@@ -56,7 +56,7 @@ describe("shared Markdown link copy menu", () => {
     const view = render(MarkdownHtml, { props: { content: "[the **docs**](https://example.com/docs)" } });
     const event = rightClick(view.container.querySelector("strong")!);
 
-    // The embedder's own context menu must not sit under the copy menu.
+    // The embedder's own context menu must not sit under the transcript link menu.
     expect(event.defaultPrevented).toBe(true);
     expect(menuItem().textContent).toContain("Copy Link Address");
     expect(document.activeElement).toBe(menuItem());
@@ -66,7 +66,7 @@ describe("shared Markdown link copy menu", () => {
 
     expect(bridge.post).toHaveBeenCalledTimes(1);
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "https://example.com/docs" });
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
   });
 
   it("offers Copy Path for a file reference resolved from the displayed Session, including its location", async () => {
@@ -82,7 +82,7 @@ describe("shared Markdown link copy menu", () => {
     // retires the menu instead of leaving the old path to be copied.
     rightClick(link);
     setDisplayedCwd("/repo");
-    await waitFor(() => expect(linkCopyMenu()).toBeNull());
+    await waitFor(() => expect(transcriptLinkMenu()).toBeNull());
 
     rightClick(link);
     await fireEvent.click(menuItem());
@@ -92,12 +92,12 @@ describe("shared Markdown link copy menu", () => {
   it("keeps an open menu while another message mounts in the same Session", async () => {
     const first = render(MarkdownHtml, { props: { content: "[existing](https://example.com/existing)" } });
     rightClick(first.container.querySelector("a")!);
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
 
     render(MarkdownHtml, { props: { content: "A new streamed message segment" } });
     await tick();
 
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
     await fireEvent.click(menuItem());
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "https://example.com/existing" });
   });
@@ -109,13 +109,13 @@ describe("shared Markdown link copy menu", () => {
     });
     const view = render(MarkdownHtml, { props: { content: "[source](src/a.ts)" } });
     rightClick(view.container.querySelector("a[data-file-path]")!);
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
 
     presentationStore.set({
       ...EMPTY_PRESENTATION,
       displayedSession: { id: "session-b", cwd: "C:\\repo" } as SessionViewModel,
     });
-    await waitFor(() => expect(linkCopyMenu()).toBeNull());
+    await waitFor(() => expect(transcriptLinkMenu()).toBeNull());
   });
 
   it("leaves the menu open for other changes in the same Session", async () => {
@@ -125,7 +125,7 @@ describe("shared Markdown link copy menu", () => {
     });
     const view = render(MarkdownHtml, { props: { content: "[source](src/a.ts)" } });
     rightClick(view.container.querySelector("a[data-file-path]")!);
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
 
     // Streaming, navigation and drafts update the same presentation, not the
     // Session the copied path belongs to.
@@ -137,7 +137,7 @@ describe("shared Markdown link copy menu", () => {
     });
     await tick();
 
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
     await fireEvent.click(menuItem());
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "C:\\repo\\src\\a.ts" });
   });
@@ -150,7 +150,7 @@ describe("shared Markdown link copy menu", () => {
 
     rightClick(firstLink);
     rightClick(secondLink);
-    expect(document.querySelectorAll(".link-copy-menu")).toHaveLength(1);
+    expect(document.querySelectorAll(".transcript-link-menu")).toHaveLength(1);
     await fireEvent.click(menuItem());
     expect(bridge.post).toHaveBeenCalledTimes(1);
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "https://example.com/second" });
@@ -158,7 +158,7 @@ describe("shared Markdown link copy menu", () => {
 
     rightClick(firstLink);
     await fireEvent.keyDown(window, { key: "Escape" });
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
     expect(document.activeElement).toBe(firstLink);
 
     for (const dismiss of [
@@ -168,7 +168,7 @@ describe("shared Markdown link copy menu", () => {
     ]) {
       rightClick(firstLink);
       await dismiss();
-      expect(linkCopyMenu()).toBeNull();
+      expect(transcriptLinkMenu()).toBeNull();
     }
     expect(bridge.post).toHaveBeenCalledTimes(1);
   });
@@ -180,32 +180,32 @@ describe("shared Markdown link copy menu", () => {
     // The owner's message is removed while another message remains mounted.
     rightClick(owner.container.querySelector("a")!);
     owner.unmount();
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
 
     // The remaining message's menu outlives a message that is not its owner.
     const bystander = render(MarkdownHtml, { props: { content: "[bystander](https://example.com/bystander)" } });
     rightClick(unrelated.container.querySelector("a")!);
     bystander.unmount();
-    expect(linkCopyMenu()).not.toBeNull();
+    expect(transcriptLinkMenu()).not.toBeNull();
     unrelated.unmount();
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
   });
 
   it("leaves areas and links FrostPi cannot copy to the host's own menu", () => {
     const view = render(MarkdownHtml, { props: { content: "Plain text and [mail](mailto:someone@example.com)" } });
     const paragraph = rightClick(view.container.querySelector("p")!);
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
     expect(paragraph.defaultPrevented).toBe(false);
 
     const mail = rightClick(view.container.querySelector("a")!);
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
     expect(mail.defaultPrevented).toBe(false);
 
     // A product that cannot open file references never offers a Copy Path for them.
     clientCapabilities.set({ ...DESKTOP_CAPABILITIES, openReferencedLocation: false });
     const fileView = render(MarkdownHtml, { props: { content: "[source](src/a.ts)" } });
     expect(rightClick(fileView.container.querySelector("a[data-file-path]")!).defaultPrevented).toBe(false);
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
   });
 
   it("adds no menu beside the VS Code webview context menu", () => {
@@ -213,13 +213,13 @@ describe("shared Markdown link copy menu", () => {
     const view = render(MarkdownHtml, { props: { content: "[site](https://example.com/docs) and [source](src/a.ts)" } });
     const site = rightClick(view.container.querySelector("a[href^='https://']")!);
 
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
     expect(site.defaultPrevented).toBe(false);
     expect(view.container.querySelector("a[href^='https://']")!.getAttribute("data-vscode-context")).toContain("frostpiWebLink");
     expect(view.container.querySelector("a[data-file-path]")!.getAttribute("data-vscode-context")).toBeNull();
 
     rightClick(view.container.querySelector("a[data-file-path]")!);
-    expect(linkCopyMenu()).toBeNull();
+    expect(transcriptLinkMenu()).toBeNull();
     expect(view.container.querySelector("a[data-file-path]")!.getAttribute("data-vscode-context")).toContain("frostpiFileLink");
   });
 });

@@ -6,7 +6,7 @@
 
   import { clientCapabilities as capabilitiesStore } from "../../../state/clientCapabilities.svelte";
   import { presentationStore } from "../../../state/sessionViewStore.svelte";
-  import { closeLinkCopyMenuOwnedBy, openLinkCopyMenu, type LinkCopyTarget } from "./linkCopyMenu";
+  import { closeTranscriptLinkMenuOwnedBy, openTranscriptLinkMenu, type TranscriptLinkTarget } from "./transcriptLinkMenu";
 
   /** Resting this long over a link reveals its target, so dragging across links stays quiet. */
   const LINK_PREVIEW_DELAY_MS = 1_000;
@@ -61,20 +61,20 @@
     return element;
   }
 
-  /** A link becomes previewable and copyable text in one place, so both agree. */
-  function linkTarget(anchor: Element): LinkCopyTarget | undefined {
+  /** One resolved display text serves the preview and the link menu, so both agree. */
+  function linkTarget(anchor: Element): TranscriptLinkTarget | undefined {
     const path = anchor.getAttribute("data-file-path");
     if (path) {
       if (!get(capabilitiesStore).openReferencedLocation) return undefined;
       const cwd = get(presentationStore).displayedSession?.cwd;
-      return { kind: "file", text: `${absoluteFileReferencePath(path, cwd)}${fileLocationSuffix(anchor)}` };
+      return { kind: "file", displayText: `${absoluteFileReferencePath(path, cwd)}${fileLocationSuffix(anchor)}` };
     }
     const href = anchor.getAttribute("href");
-    return href && /^https?:\/\//i.test(href) ? { kind: "web", text: href } : undefined;
+    return href && /^https?:\/\//i.test(href) ? { kind: "web", displayText: href } : undefined;
   }
 
   function linkPreviewLabel(anchor: Element): string | undefined {
-    return linkTarget(anchor)?.text;
+    return linkTarget(anchor)?.displayText;
   }
 
   function fileLocationSuffix(anchor: Element): string {
@@ -112,7 +112,7 @@
     if (!get(capabilitiesStore).nativeLinkContextMenu) {
       if (!target) return;
       event.preventDefault();
-      openLinkCopyMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
+      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
       return;
     }
     if (!target) {
@@ -120,7 +120,7 @@
       return;
     }
     const section = target.kind === "file" ? FILE_LINK_SECTION : WEB_LINK_SECTION;
-    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.text }));
+    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText }));
   }
 
   function anchorFromEvent(event: Event): Element | undefined {
@@ -363,7 +363,7 @@
         node.removeEventListener("focusin", handleFocusIn);
         node.removeEventListener("focusout", hide);
         if (previewOwner === node) cancelLinkPreview();
-        closeLinkCopyMenuOwnedBy(node);
+        closeTranscriptLinkMenuOwnedBy(node);
         if (--mountedMessages === 0) {
           window.removeEventListener("scroll", cancelLinkPreview, true);
           window.removeEventListener("resize", cancelLinkPreview);

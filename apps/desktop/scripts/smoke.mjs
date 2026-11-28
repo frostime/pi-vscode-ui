@@ -20,7 +20,7 @@ cpSync(resolve("../pi-client/test/fixtures/fake-pi.cjs"), fixturePi);
 const settings = { "frostpi.pi.executable": fixturePi, "frostpi.session.startOnOpen": true, "frostpi.pi.arguments": ["--persist-session-fixture", "--session-dir", sessionsRoot, "--stream-084-release", join(directory, "release-stream")], "desktop.theme": "dark" };
 writeFileSync(join(profile, "settings.json"), JSON.stringify(settings));
 const checks = [];
-const manualChecks = ["tray right-click Exit and confirmation, including after reopening", "visually confirm no WebView2 native context menu appears beneath the link copy menu"];
+const manualChecks = ["tray right-click Exit and confirmation, including after reopening", "visually confirm no WebView2 native context menu appears beneath the transcript link menu"];
 let child; let client; let trayNoticeSeen = false;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, label, timeout = 20000) {
@@ -512,11 +512,12 @@ async function verifyMarkdownImages() {
 
 /**
  * I6 acceptance: real right-clicks on rendered transcript links open the shared
- * copy menu. Rendering and dismissal run on every smoke; the native clipboard
- * round trip is opt-in (--native-clipboard, or the broader --native-dialogs)
- * because its probe must preserve the user's original clipboard formats.
+ * transcript link menu. Rendering and dismissal run on every smoke; the native
+ * clipboard round trip is opt-in (--native-clipboard, or the broader
+ * --native-dialogs) because its probe must preserve the user's original
+ * clipboard formats.
  */
-async function verifyLinkCopyMenu() {
+async function verifyTranscriptLinkMenu() {
   const webUrl = "https://copy.example.invalid/menu-target";
   const fileReference = "src/menu-copy-target.ts";
   const nativeClipboard = process.argv.includes("--native-clipboard") || process.argv.includes("--native-dialogs");
@@ -558,15 +559,15 @@ async function verifyLinkCopyMenu() {
     await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "right", buttons: 0, clickCount: 1 });
   };
   const expectMenu = async (kind, expected) => {
-    await until(() => client.evaluate("Boolean(document.querySelector('.link-copy-menu'))"), `${kind} link copy menu opens`);
+    await until(() => client.evaluate("Boolean(document.querySelector('.transcript-link-menu'))"), `${kind} transcript link menu opens`);
     const menu = await client.evaluate(`(() => {
-      const menus = [...document.querySelectorAll(".link-copy-menu")];
+      const menus = [...document.querySelectorAll(".transcript-link-menu")];
       const menu = menus[0];
       const rect = menu.getBoundingClientRect();
       const event = (window.__linkEvents ?? []).at(-1);
       return {
         count: menus.length,
-        label: menu.querySelector(".link-copy-menu-label")?.textContent ?? null,
+        label: menu.querySelector(".transcript-link-menu-label")?.textContent ?? null,
         visible: rect.width > 0 && rect.height > 0 && getComputedStyle(menu).visibility !== "hidden",
         withinViewport: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 0.5 && rect.bottom <= innerHeight + 0.5,
         bodyMounted: menu.parentElement === document.body,
@@ -577,7 +578,7 @@ async function verifyLinkCopyMenu() {
         eventFilePath: event?.filePath ?? null,
       };
     })()`);
-    assert.equal(menu.count, 1, `${kind}: exactly one link copy menu`);
+    assert.equal(menu.count, 1, `${kind}: exactly one transcript link menu`);
     assert.equal(menu.label, expected.label, `${kind}: menu label`);
     assert.equal(menu.visible, true, `${kind}: menu is visible`);
     assert.equal(menu.withinViewport, true, `${kind}: menu stays inside the viewport`);
@@ -590,12 +591,12 @@ async function verifyLinkCopyMenu() {
   };
   const captureMenu = async (name) => {
     const { data } = await client.command("Page.captureScreenshot", { format: "png" });
-    assert.ok(data, "Page screenshot of the open link copy menu");
+    assert.ok(data, "Page screenshot of the open transcript link menu");
     writeFileSync(join(directory, name), Buffer.from(data, "base64"));
   };
   const activateItem = async (button) => {
     const point = await client.evaluate(`(() => {
-      const rect = document.querySelector('.link-copy-menu [role="menuitem"]').getBoundingClientRect();
+      const rect = document.querySelector('.transcript-link-menu [role="menuitem"]').getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     })()`);
     await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button, buttons: button === "left" ? 1 : 2, clickCount: 1 });
@@ -621,18 +622,18 @@ async function verifyLinkCopyMenu() {
   await captureMenu("link-copy-web-menu.png");
   if (nativeClipboard) await copyWithPreservedClipboard("link-web", webUrl, () => activateItem("left"));
   else await pressEscape();
-  await until(() => client.evaluate("!document.querySelector('.link-copy-menu')"), "web link copy menu closes");
+  await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "web transcript link menu closes");
 
   await rightClickAnchor(`.conversation-frame a[data-file-path="${fileReference}"]`);
   await expectMenu("file", { label: "Copy Path", filePath: fileReference });
   await captureMenu("link-copy-file-menu.png");
   if (nativeClipboard) await copyWithPreservedClipboard("link-file", expectedFileTarget, () => activateItem("left"));
   else await pressEscape();
-  await until(() => client.evaluate("!document.querySelector('.link-copy-menu')"), "file link copy menu closes");
+  await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "file transcript link menu closes");
 
   assert.equal(await client.evaluate("location.href"), appUrl, "copied links never navigate or open anything");
   await client.evaluate("window.removeEventListener('contextmenu', window.__linkContextListener)");
-  checks.push("link copy menu: real transcript right-clicks open one focused, body-mounted, viewport-bounded menu with the per-kind label; Escape or the copy action closes it (screenshots link-copy-web-menu.png, link-copy-file-menu.png)");
+  checks.push("transcript link menu: real transcript right-clicks open one focused, body-mounted, viewport-bounded menu with the per-kind label; Escape or the copy action closes it (screenshots link-copy-web-menu.png, link-copy-file-menu.png)");
   if (nativeClipboard) checks.push("link copy native clipboard: the web URL and the displayed-Session file path with line range arrive as real clipboard text while the probe preserves and restores the original formats");
 }
 
@@ -683,7 +684,7 @@ try {
   await until(() => client.evaluate("Boolean(document.querySelector('.mermaid-host svg'))"), "Mermaid vendor loads");
   checks.push("Mermaid bundled assets render in WebView2");
   await verifyMarkdownImages();
-  await verifyLinkCopyMenu();
+  await verifyTranscriptLinkMenu();
   await verifyTrayBehavior();
   await verifyOversizedPrompt();
   await verifyParallelAndResume();
