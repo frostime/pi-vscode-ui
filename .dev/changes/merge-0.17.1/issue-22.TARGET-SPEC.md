@@ -48,3 +48,5 @@ VS Code 既有协调器负责命令目标解析；共享 Registry 负责确认�
 已按上述范围实现：`frostpi.closeSession` 登记于 `apps/vscode/package.json`（标题 FrostPi: Close Session，无默认快捷键）；命令层沿用 Stop／Delete 的目标解析，关闭确认统一收在共享 `SessionRegistry`（`apps/pi-client/src/host/SessionRegistry.ts` 的 `confirmClose`，含空闲、空临时会话与 Delete 回收站失败的具名二次授权）；Desktop 移除有注册会话的 Project 会被拒绝，旧的批量关闭循环已删除。模块契约同步：`apps/pi-client/src/host/session-lifecycle.SPEC.md`、`apps/desktop/SPEC.md`，以及 CHANGELOG 与两份 README。
 
 验证结果：目标行为用例（Close／Delete 具名确认、目标固定、临时会话警告、Project 拒绝移除等）先行失败后通过；`pnpm check` 全仓通过（脚本 13、pi-rpc 44、provider-usage 162、共享客户端 457、VS Code 469+1 跳过、Desktop 229 项）；隔离 Extension Host E2E 通过，明确记录 `confirmedSessionClose: "not-exercised"`；独立代码审查无实质新缺陷。维护者 F5 人工验证 Rename、Close 等命令及具名确认的接受／取消路径（2026-11-27）通过。**仍未验证：Desktop 系统弹窗冒烟**（Close 确认与拒绝移除 Project），需要另跑 Desktop 应用；issue #22 的 Ctrl+F 会话检索不在本范围，GitHub issue 因此保持开启。
+
+状态复核（2026-11-29）：I6 的 Desktop GUI/剪贴板自动检查不覆盖本节的具名弹窗，不能据此将 #22 改为已验。复用现有 smoke 的 `--native-dialogs` 前须先修正旧 Project 移除断言：它仍期待通过确认移除带注册会话的 Project，与本 SPEC 的拒绝移除规则相反。该测试修正尚未实施，见 [PLAN I4](merge-0.17.1.PLAN.md)。

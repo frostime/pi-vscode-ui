@@ -1,39 +1,45 @@
 # merge-0.17.1
 
-> 本 change 遵循 `change-based-development`、`manage-merge-tasks`。
-> **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-28。
+> 遵循 `change-based-development`、`manage-merge-tasks`。
+> **状态：进行中。已完成本轮本地合入，#29 待策略决策；未推送、未发布。** 创建：2026-11-25；状态整理：2026-11-29。
 
-协调 0.17.1 补丁版本的候选 PR。进入本表表示值得在本版审查，不承诺合入。具体 review 在独立会话进行，本目录不改产品源码。
+从 [__entry__.md](__entry__.md) 接手；[PLAN](merge-0.17.1.PLAN.md) 管当前推进与问题状态，[链接专项](review/pr-20-29.md) 管 #20/#29 的行为、证据和待决策点。本目录记录任务，不代替代码旁的模块契约。
 
-- 计划基线：`main` @ `6a88072`（0.17.0）。合入前按实际目标分支和各 PR 的最新 head 复查。
-- 暂缓记录按事项放在 [`.dev/pending`](../../pending/README.md)。历史的跨 PR 重叠见[预扫描备忘](../../issues/open-pr-conflicts.md)。
+- 初始审查基线：`main` @ `6a88072`。本次整理基线：本地 `quasi-main` @ `463de95`；后续文档提交不改变已集成的产品源码。
+- 合入、验证、发布分别记状态。未做的 GUI 检查不因代码合入而改为通过；推送、发布、GitHub 评论均需维护者另行授权。
 
-## 候选集
+## 已合入本地 `quasi-main`
 
-| 项 | 内容 | 状态与合入前检查 |
+| 项 | 结果 | 合入锚点与证据入口 |
 |---|---|---|
-| #48 | 统一 Restart Pi Process 文案 | 已合入本地 `quasi-main`（`e8a456e`），含 CHANGELOG。`pnpm check:vscode` 和 Desktop typecheck 通过。 |
-| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 已按维护者授权合入本地 `quasi-main`（`9609d5d`，PR head `077d529`），保留独立分支 `fix/pr20-link-routing`。代码复查、12 项聚焦测试与 `pnpm check` 通过；完整原生 GUI 验收未完成，不标记通过。localhost 内部打开差异另记 issue；Desktop 菜单已另由 I6 合入（`ea31da0`），自动 GUI/剪贴板与合入后 31 项聚焦测试通过，见 PLAN I6。见 [链接专项记录](review/pr-20-29.md)。 |
-| #50 | 跨平台测试夹具与测试配置 | 已按原提交合入本地 `quasi-main`（`6c6a490`）。`pnpm check:vscode`、Desktop 225 项测试和 Desktop typecheck 均通过。 |
-| #51 | 中断的回复显示为 stopped | 已按原实现合入本地 `quasi-main`（`9e2c0ef`），补 CHANGELOG 和投影 SPEC。`pnpm check:vscode` 与 Desktop typecheck 通过。 |
-| #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过；键位契约与验证结论见 [PLAN I3](merge-0.17.1.PLAN.md)。 |
-| Issue #22（Close 与确认） | 新增可绑定的 `frostpi.closeSession`，统一 Close／Delete 具名确认 | 已由 `feat/session-close-confirmation`（`b641c25`）合入本地 `quasi-main`。自动检查、独立代码审查、隔离 Extension Host E2E 与维护者 F5 人工验证（具名确认接受／取消）均通过；仅 Desktop 系统弹窗冒烟未做。见[目标与结果](issue-22.TARGET-SPEC.md)。 |
+| Pi 1.6.1 兼容 | 支持 `notices.cacheMisses`，保留旧键兼容 | `f2d3243` |
+| #48 | 统一 Restart Pi Process 文案 | `e8a456e`；此前 `check:vscode`、Desktop typecheck 通过 |
+| #50 | 跨平台测试夹具 | `6c6a490`；[PLAN I1](merge-0.17.1.PLAN.md) |
+| #51 | 中断回复显示 Stopped | `9e2c0ef`；[PLAN I2](merge-0.17.1.PLAN.md) |
+| #31 / issue #32 | 默认关闭的 Enter 发送选项 | `a285e01`，PR head `6551889`；[PLAN I3](merge-0.17.1.PLAN.md) |
+| Issue #22 部分范围 | Close 命令、统一具名确认、禁止移除仍有会话的 Desktop Project | `80ea825`，源提交 `b641c25`；[目标与结果](issue-22.TARGET-SPEC.md) |
+| #20 | 单一路由与 VS Code 链接右键复制 | `9609d5d`，PR head `077d529`；[链接专项](review/pr-20-29.md) |
+| I6（本地实现） | Desktop 链接右键复制菜单，使用中性的 `transcriptLinkMenu` 模块 | `ea31da0`，源分支 `ae85e64`；[PLAN I6](merge-0.17.1.PLAN.md) |
 
-## 本批不处理
+远端 PR 仍可能显示 OPEN：这些结果是本地集成，不能据远端状态重复合入。
 
-| 项 | 理由与接手材料 |
+## 当前专项：#29
+
+head `2c72788`，截至本次整理仍 OPEN，未合入、未移植产品代码。维护者要求保留本地/远程 Markdown 图片；接受每次打开对话网址前显示完整 URL 并确认，但必须只询问一次。现实现的双重确认已在 1.143.0 复现；已核对的 1.147.0 稳定 VS Code 打开 API 没有“已确认”参数通道。
+
+“VS Code 沿用原生策略、可信网址可免确认，Desktop 单独确认”仅是 Agent 提议，**尚未获维护者批准**。先解决该取舍，再确定拆分范围与作者反馈；不将旧预筛结论当专项定论。见[专项记录](review/pr-20-29.md)。旧反馈已[归档](archive/feedback/pr-29.superseded.md)，暂无可发布的新稿。
+
+## 其他暂缓项
+
+不因 #20/I6 合入自动重启这些 PR：
+
+| 项 | 去向与未解决的问题 |
 |---|---|
-| [#21 文件搜索索引](../../pending/pr%2321_workspace-file-search-index_261126.md) | 从逐次查询改为持有清单，缓存生命周期和资源成本需单独决策。 |
-| [#27 工具结果图片](../../pending/pr%2327_tool-result-images_261125.md) | 图片累计体积可能超过 Desktop 消息上限；与 #44 一起核对折叠规则。 |
-| [#28 同工作区继承模型](../../pending/pr%2328_inherit-workspace-model_261125.md) | 需先限定继承来源，避免跨工作区或 Project 取模型。 |
-| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | head `2c72788` 未变，当前整包不合入。专项重新评估中：保留图片，已接受统一确认方向，但必须只询问一次；现实现的双重确认已复现，稳定 API 下的方案取舍待定。[旧反馈草稿](feedback/pr-29.md)已失效，不得发布，最新依据见 [专项记录](review/pr-20-29.md)。 |
-| [#44 结束轮次的步骤折叠](../../pending/pr%2344_turn-trace-folding_261126.md) | 分工模型已定（步骤折叠不分阶段、摘要只管收拢）；已向作者提出按新模型补全，[反馈草稿](feedback/pr-44.md)待过目后发出。 |
-| [#45 远程会话列表迁移](../../pending/pr%2345_remote-session-list-storage_261127.md) | 改变工作区存储与迁移行为，需真实远程环境验证。 |
-| [#49 后台 worker 与定时任务](../../pending/pr%2349_background-workers-and-schedules_261127.md) | 新功能，涉及 Pi RPC 与 Host–Webview 契约，需单独评审。 |
+| [#21](../../pending/pr%2321_workspace-file-search-index_261126.md) | 常驻文件索引的生命周期与资源成本 |
+| [#27](../../pending/pr%2327_tool-result-images_261125.md) | 工具结果图片、Desktop 消息上限及折叠规则 |
+| [#28](../../pending/pr%2328_inherit-workspace-model_261125.md) | 模型继承来源与工作区边界 |
+| [#44](../../pending/pr%2344_turn-trace-folding_261126.md) | 折叠模型；[本地反馈草稿](feedback/pr-44.md)待过目，发布前须复查 head |
+| [#45](../../pending/pr%2345_remote-session-list-storage_261127.md) | 远程存储与迁移验证 |
+| [#49](../../pending/pr%2349_background-workers-and-schedules_261127.md) | 新的 worker/定时任务与 RPC/桥接契约 |
 
-#46（用满可用宽度）涉及 VS Code 布局与共享 picker 样式，需核对侧栏、标签页和 Desktop。#47（文件引用标签）是新的编辑与渲染行为，与 #31 的 Composer 交互评审重叠。两项仅记录初筛结果，不立专项任务。其余批外 PR 不在此表排期。
-
-## 合入与验证
-
-- [合入计划](merge-0.17.1.PLAN.md) 记录当前阶段的推进顺序、责任人和验收条件。候选独立过审，不设固定合并顺序。
-- 检查 PR 不以 Dependency Review 代替产品验证。仓库 CI 当前只保留手动触发；合入前本地跑 `pnpm check:vscode`，涉及共享端或 Desktop 时再跑 Desktop typecheck，并补对应的行为验证。
+#47、#37 等与 #20 的关联仅完成预筛，未排期，见[链接专项](review/pr-20-29.md)；“在 VS Code 中打开”另见[独立 issue](../../issues/link-context-menu-open-in-vscode.md)。未验项、反馈及发版前事项以 PLAN 为准。
