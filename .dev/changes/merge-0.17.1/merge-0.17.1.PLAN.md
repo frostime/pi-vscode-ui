@@ -16,7 +16,7 @@
 - **待补证据：** 真实 VS Code 侧栏/标签页的完整确认、单次打开、文件导航与复制验收仍未完成；清单保留在[链接专项记录](review/pr-20-29.md)，不再作为本次本地合入的门槛。localhost 内部打开变化及“在 VS Code 中打开”菜单需求见 [issue](../../issues/link-context-menu-open-in-vscode.md)。
 - #29 正在专项重新评估。维护者已接受对话网址统一显示完整 URL 并确认，但要求一次打开只询问一次；图片加载保留。当前实现的双重确认已用真实 VS Code 1.143.0 API 最小复现，1.147.0 完成源码核对但 GUI 被更新锁阻止。单次确认路线待验证，未开始产品实现；[旧反馈草稿](feedback/pr-29.md)确认策略段已失效，不得发布。证据见[专项记录](review/pr-20-29.md)。
 - #22 已合入与验证的证据保留在 I4 和[目标与结果](issue-22.TARGET-SPEC.md)，不重复执行。
-- I6 已获维护者授权并派发子 Agent #3，在独立 worktree 实施；主工作区继续用于讨论，不自动合入 I6。详见下方 I6。
+- I6 已在独立 worktree 提交 `a7b419b`，自动检查完成，后台子 Agent #6 正做独立只读复查；尚未做真实 GUI 验收或合入。主工作区继续讨论 #29 的单次确认。详见下方 I6。
 
 ## Issues
 
@@ -52,8 +52,9 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 
 ### I6 · Desktop：补齐链接右键菜单
 
-**状态：实施中，独立分支 `feat/desktop-link-context-menu`；尚未合入。** 维护者于 2026-11-28 授权在实现简单、架构清楚的前提下委派。已创建 worktree `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`，由后台子 Agent #3（worker）实施；主 Agent 负责复查与后续合入。#20 已合入 `quasi-main`（`9609d5d`），前置依赖已满足。
+**状态：已实现，待复查与真实 GUI 验收，尚未合入。** 子 Agent #3（worker）已在 `feat/desktop-link-context-menu` 提交 `a7b419b`，worktree 为 `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`。主 Agent 已核对提交边界、worktree 干净及检查日志；子 Agent #6 正独立只读复查，最终判断与合入仍由主 Agent 负责。
 
 - **范围：** 对话中的网页链接提供 **Copy Link Address**，文件链接提供 **Copy Path**。复制目标与链接预览保持一致；文件路径按当前显示会话的 cwd 解析，并保留行、列等位置。
 - **边界：** 复用共享目标解析。共享 UI 提供一个轻量链接复制菜单，通过现有有限 UI 能力声明区分宿主原生菜单与共享菜单；VS Code 保留原生菜单，Desktop 沿用 `copyText` 和现有系统剪贴板适配。不新增 IPC、Rust 接口、依赖或通用菜单框架；不解析 VS Code 专用 DOM 属性来驱动 Desktop。不改变普通链接打开、图片或外链确认策略，也不实现独立 issue 中的“在 VS Code 中打开”。
-- **验收：** 补共享 UI DOM 测试，覆盖实际 Markdown 网页/文件目标、cwd 与位置后缀、VS Code 不出现第二套菜单、菜单关闭与非链接右键不受影响；运行 PR20 既有测试、Desktop 检查与 `pnpm check`。子 Agent 不开 GUI、不自动合并。主 Agent 复查后另安排真实 Desktop 验收，检查实际菜单及系统剪贴板，不把 DOM 通过记成原生验收通过。
+- **自动检查：** worktree 的 `tmp/focused-dom.log` 记录 5 个文件/27 项通过；Desktop 229 项测试与 typecheck 通过；`tmp/pnpm-check-final2.log` 有 `[check] complete`，五包共 1374 项通过、1 项跳过。新菜单回归测试在缺少实现时有 3 项按预期失败。检查对象为 `a7b419b`，不是后续未审查修改。
+- **待验：** 独立复查、实际 WebView2 原生菜单抑制、系统剪贴板内容、真实布局/焦点及 VS Code 原生菜单。主 Agent 另安排 GUI，不把 DOM 或 JS 构建通过记成原生验收通过。
