@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Enable `frostpi.composer.sendOnEnter` to send prompts with Enter. It is off by default; Shift+Enter inserts a newline, and Ctrl/Cmd+Enter sends in either mode.
 - Close a session from the command palette or a custom shortcut with **FrostPi: Close Session**, keeping its saved history. ([#22](https://github.com/frostime/pi-vscode-ui/issues/22))
+- Right-click a link in a message to copy it: **Copy Link Address** for a web link, **Copy Path** for a file link, which copies the full path with its line. VS Code's own **Copy** only copies selected text, so it copied nothing from a link.
 
 ### Changed
 
@@ -21,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
 - Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
+- Clicking a web link in a message opened it in the browser right away and then also showed VS Code's dialog asking whether to open, copy or cancel it. The link now goes through that confirmation once and opens only when you choose to, as VS Code does for external links elsewhere.
 
 ## [0.17.0] - 2026-11-25
 

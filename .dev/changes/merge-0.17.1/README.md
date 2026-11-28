@@ -1,7 +1,7 @@
 # merge-0.17.1
 
 > 本 change 遵循 `change-based-development`、`manage-merge-tasks`。
-> **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-27。
+> **状态：进行中（协调批次）。** 创建：2026-11-25；更新：2026-11-28。
 
 协调 0.17.1 补丁版本的候选 PR。进入本表表示值得在本版审查，不承诺合入。具体 review 在独立会话进行，本目录不改产品源码。
 
@@ -13,7 +13,7 @@
 | 项 | 内容 | 状态与合入前检查 |
 |---|---|---|
 | #48 | 统一 Restart Pi Process 文案 | 已合入本地 `quasi-main`（`e8a456e`），含 CHANGELOG。`pnpm check:vscode` 和 Desktop typecheck 通过。 |
-| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 方向已定，后续单独验证，不在当前阶段推进。见 [链接专项记录](review/pr-20-29.md)。 |
+| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 本轮已在独立分支 `fix/pr20-link-routing` @ `03594b6` 集成 head `077d529`，基线 `quasi-main` @ `945cb72`；代码复查、12 项聚焦测试与 `pnpm check` 通过，真实 VS Code 侧栏/标签页验收待做，尚未合入 `quasi-main`。见 [链接专项记录](review/pr-20-29.md)。 |
 | #50 | 跨平台测试夹具与测试配置 | 已按原提交合入本地 `quasi-main`（`6c6a490`）。`pnpm check:vscode`、Desktop 225 项测试和 Desktop typecheck 均通过。 |
 | #51 | 中断的回复显示为 stopped | 已按原实现合入本地 `quasi-main`（`9e2c0ef`），补 CHANGELOG 和投影 SPEC。`pnpm check:vscode` 与 Desktop typecheck 通过。 |
 | #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过；键位契约与验证结论见 [PLAN I3](merge-0.17.1.PLAN.md)。 |
@@ -26,7 +26,7 @@
 | [#21 文件搜索索引](../../pending/pr%2321_workspace-file-search-index_261126.md) | 从逐次查询改为持有清单，缓存生命周期和资源成本需单独决策。 |
 | [#27 工具结果图片](../../pending/pr%2327_tool-result-images_261125.md) | 图片累计体积可能超过 Desktop 消息上限；与 #44 一起核对折叠规则。 |
 | [#28 同工作区继承模型](../../pending/pr%2328_inherit-workspace-model_261125.md) | 需先限定继承来源，避免跨工作区或 Project 取模型。 |
-| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | 维护者已定：不采纳整份 PR，保留 URL 硬校验欢迎拆出重提；[反馈草稿](feedback/pr-29.md)待过目后发出。 |
+| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | 本轮复查 head `2c72788` 未变，维持不采纳整份 PR；HTTP(S) URL 硬校验欢迎拆出重提。[反馈草稿](feedback/pr-29.md)已纠正 HTTPS-only 与原生框完整 URL 保证两处事实，仍待过目授权。 |
 | [#44 结束轮次的步骤折叠](../../pending/pr%2344_turn-trace-folding_261126.md) | 分工模型已定（步骤折叠不分阶段、摘要只管收拢）；已向作者提出按新模型补全，[反馈草稿](feedback/pr-44.md)待过目后发出。 |
 | [#45 远程会话列表迁移](../../pending/pr%2345_remote-session-list-storage_261127.md) | 改变工作区存储与迁移行为，需真实远程环境验证。 |
 | [#49 后台 worker 与定时任务](../../pending/pr%2349_background-workers-and-schedules_261127.md) | 新功能，涉及 Pi RPC 与 Host–Webview 契约，需单独评审。 |
