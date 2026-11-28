@@ -16,7 +16,7 @@
 - **待补证据：** 真实 VS Code 侧栏/标签页的完整确认、单次打开、文件导航与复制验收仍未完成；清单保留在[链接专项记录](review/pr-20-29.md)，不再作为本次本地合入的门槛。localhost 内部打开变化及“在 VS Code 中打开”菜单需求见 [issue](../../issues/link-context-menu-open-in-vscode.md)。
 - #29 正在专项重新评估。维护者已接受对话网址统一显示完整 URL 并确认，但要求一次打开只询问一次；图片加载保留。当前实现的双重确认已用真实 VS Code 1.143.0 API 最小复现，1.147.0 完成源码核对但 GUI 被更新锁阻止。单次确认路线待验证，未开始产品实现；[旧反馈草稿](feedback/pr-29.md)确认策略段已失效，不得发布。证据见[专项记录](review/pr-20-29.md)。
 - #22 已合入与验证的证据保留在 I4 和[目标与结果](issue-22.TARGET-SPEC.md)，不重复执行。
-- I6 初版 `a7b419b` 自动检查通过，但独立复查发现新 Markdown 挂载会误关其他消息的菜单，主 Agent 已补测试复现。已交回子 Agent #3 在原 worktree 返修，尚未合入；主工作区继续讨论 #29 的单次确认。详见下方 I6。
+- I6 分支 `feat/desktop-link-context-menu` @ `a85f895` 已完成代码复查、31 项聚焦测试、全仓检查、原生构建和 Desktop 自动 GUI 验收；两个菜单真实写入系统剪贴板并恢复原格式。尚未合入，原生菜单是否叠加的人工视觉项及 VS Code 原生菜单实测仍未做；#29 的确认策略不随 I6 改动。详见下方 I6。
 
 ## Issues
 
@@ -52,10 +52,12 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 
 ### I6 · Desktop：补齐链接右键菜单
 
-**状态：返修中，尚未合入。** 初版为 `feat/desktop-link-context-menu` @ `a7b419b`，worktree `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`。子 Agent #6 已完成独立复查，主 Agent 已复现菜单生命周期缺陷并把回归测试留在该 worktree；子 Agent #3 继续修复。最终复查与合入仍由主 Agent 负责。
+**状态：代码复查、自动检查及 Desktop 自动 GUI 验收通过，尚未合入。** `feat/desktop-link-context-menu` @ `a85f895`，worktree `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`。产品实现为 `a7b419b` 加生命周期修复 `5ac6451`；`a85f895` 仅扩展现有 smoke runner，主 Agent 已复查该改动并确认产品源码未再变化。主 Agent 已亲自运行聚焦测试与 GUI smoke，尚未获授权合入。
 
 - **范围：** 对话中的网页链接提供 **Copy Link Address**，文件链接提供 **Copy Path**。复制目标与链接预览保持一致；文件路径按当前显示会话的 cwd 解析，并保留行、列等位置。
 - **边界：** 复用共享目标解析。共享 UI 提供一个轻量链接复制菜单，通过现有有限 UI 能力声明区分宿主原生菜单与共享菜单；VS Code 保留原生菜单，Desktop 沿用 `copyText` 和现有系统剪贴板适配。不新增 IPC、Rust 接口、依赖或通用菜单框架；不解析 VS Code 专用 DOM 属性来驱动 Desktop。不改变普通链接打开、图片或外链确认策略，也不实现独立 issue 中的“在 VS Code 中打开”。
-- **自动检查：** worktree 的 `tmp/focused-dom.log` 记录 5 个文件/27 项通过；Desktop 229 项测试与 typecheck 通过；`tmp/pnpm-check-final2.log` 有 `[check] complete`，五包共 1374 项通过、1 项跳过。新菜单回归测试在缺少实现时有 3 项按预期失败。检查对象为 `a7b419b`，不是后续未审查修改。
-- **返修依据：** `MarkdownHtml` 的 cwd effect 在每个实例首次挂载时无条件关闭全局菜单。主 Agent 新增 `keeps an open menu while another message mounts in the same Session`，在 `a7b419b` 上确认失败；证据为 worktree `tmp/menu-remount-probe.log`。菜单须在无关消息挂载/卸载时保持可用，在自身触发源卸载、实际 Session id/cwd 改变时关闭；不依赖最后一条消息卸载来清理悬挂菜单。
-- **待验：** 返修后的聚焦测试/全仓检查与复查，实际 WebView2 原生菜单抑制、系统剪贴板内容、真实布局/焦点及 VS Code 原生菜单。主 Agent 另安排 GUI，不把 DOM 或 JS 构建通过记成原生验收通过。
+- **自动检查：** 在 `5ac6451` 上，主 Agent 的 `tmp/parent-focused-review.log` 记录 5 个文件/31 项通过；Desktop 229 项测试与 typecheck 通过；`tmp/pnpm-check-lifecycle.log` 有 `[check] complete`，五包共 1378 项通过、1 项跳过。生命周期回归用例在旧实现上失败，修复后通过。`a85f895` 的 smoke-only 修改另通过 Node 语法检查、Desktop lint 与真实运行。
+- **已修复的生命周期：** 菜单模块持有自己的消息 owner 与 Session id/cwd，并仅在菜单打开期间订阅一次。无关消息挂载/卸载或流式更新不关闭有效菜单；自身 owner 卸载、实际 Session id/cwd 改变时关闭。主 Agent 先补失败测试再验证修复，原始复现日志为 worktree `tmp/menu-remount-probe.log`。
+- **原生构建：** worktree 根目录 `pnpm build:desktop` 通过（`tmp/i6-native-build.log`）；exe SHA256 为 `8ef529299be21b1585eaaa0c72ffb839c0cfc9e3ad5e2e7e34a0c5978ed74843`，相邻 backend/Pi extensions 已由构建脚本复制。
+- **Desktop GUI：** 主 Agent 从 worktree 的 `apps/desktop` 执行 `node scripts/smoke.mjs --native-clipboard`，退出 0 且报告 `ok:true`。结果在 `C:/Users/EEG/AppData/Local/Temp/frostpi-tauri-smoke-x1xNuq/result.json`，运行日志在 worktree `tmp/i6-gui-smoke.log`。真实 CDP 右键事件打开一个 body-mounted 菜单，焦点、视口边界和两种标签正确；真实点击写入预期 URL 及按显示会话 cwd 计算的 `src/menu-copy-target.ts:7-9`。`clipboard-probe.ps1` 确认 OS 剪贴板结果并恢复原有格式，不输出原内容。主 Agent 已查看同目录 `link-copy-web-menu.png` 与 `link-copy-file-menu.png`，未见页面布局问题；受控测试进程已结束。
+- **证据限制：** 页面截图不包含系统原生菜单层，仍未人工确认 WebView2 原生菜单绝不叠加；实际事件的 `isTrusted/defaultPrevented` 与真实复制已验证。未重跑 VS Code 原生菜单 GUI，也未测试托盘手动 Exit；不将这些项标为通过。此次不跑旧 `--native-dialogs`：其 Project 移除断言仍期待移除带会话的 Project，与已合入 #22 冲突；该脚本专项不在 I6 中修写。

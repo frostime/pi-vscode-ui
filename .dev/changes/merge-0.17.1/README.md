@@ -26,7 +26,7 @@
 | [#21 文件搜索索引](../../pending/pr%2321_workspace-file-search-index_261126.md) | 从逐次查询改为持有清单，缓存生命周期和资源成本需单独决策。 |
 | [#27 工具结果图片](../../pending/pr%2327_tool-result-images_261125.md) | 图片累计体积可能超过 Desktop 消息上限；与 #44 一起核对折叠规则。 |
 | [#28 同工作区继承模型](../../pending/pr%2328_inherit-workspace-model_261125.md) | 需先限定继承来源，避免跨工作区或 Project 取模型。 |
-| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | 本轮复查 head `2c72788` 未变，维持不采纳整份 PR；HTTP(S) URL 硬校验欢迎拆出重提。[反馈草稿](feedback/pr-29.md)已纠正 HTTPS-only 与原生框完整 URL 保证两处事实，仍待过目授权。 |
+| [#29 Markdown 图片与外链确认](../../pending/pr%2329_inert-markdown-images_261127.md) | head `2c72788` 未变，当前整包不合入。专项重新评估中：保留图片，已接受统一确认方向，但必须只询问一次；现实现的双重确认已复现，稳定 API 下的方案取舍待定。[旧反馈草稿](feedback/pr-29.md)已失效，不得发布，最新依据见 [专项记录](review/pr-20-29.md)。 |
 | [#44 结束轮次的步骤折叠](../../pending/pr%2344_turn-trace-folding_261126.md) | 分工模型已定（步骤折叠不分阶段、摘要只管收拢）；已向作者提出按新模型补全，[反馈草稿](feedback/pr-44.md)待过目后发出。 |
 | [#45 远程会话列表迁移](../../pending/pr%2345_remote-session-list-storage_261127.md) | 改变工作区存储与迁移行为，需真实远程环境验证。 |
 | [#49 后台 worker 与定时任务](../../pending/pr%2349_background-workers-and-schedules_261127.md) | 新功能，涉及 Pi RPC 与 Host–Webview 契约，需单独评审。 |
