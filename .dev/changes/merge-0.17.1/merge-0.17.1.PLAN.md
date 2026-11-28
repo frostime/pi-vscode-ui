@@ -16,7 +16,7 @@
 - **待补证据：** 真实 VS Code 侧栏/标签页的完整确认、单次打开、文件导航与复制验收仍未完成；清单保留在[链接专项记录](review/pr-20-29.md)，不再作为本次本地合入的门槛。localhost 内部打开变化及“在 VS Code 中打开”菜单需求见 [issue](../../issues/link-context-menu-open-in-vscode.md)。
 - #29 的 [反馈草稿](feedback/pr-29.md)已纠正“仅 HTTPS”及“原生框保证完整 URL”两处说法，仍未发布。本轮未自行移植 URL 校验；如要实现，另行确认独立改动范围。
 - #22 已合入与验证的证据保留在 I4 和[目标与结果](issue-22.TARGET-SPEC.md)，不重复执行。
-- I6 的 #20 合入依赖已满足，Desktop 链接右键菜单待实施；本次只合入 #20，不顺带实现后续项。
+- I6 已获维护者授权并派发子 Agent #3，在独立 worktree 实施；主工作区继续用于讨论，不自动合入 I6。详见下方 I6。
 
 ## Issues
 
@@ -50,8 +50,8 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 
 ### I6 · Desktop：补齐链接右键菜单
 
-**状态：待实施；#20 已合入 `quasi-main`（`9609d5d`），前置依赖已满足。** 维护者要求在 #20 合入后，为 Desktop 实现对应的链接右键菜单。#20 目前只通过 VS Code manifest 注册菜单；Desktop 虽使用共享链接组件，但没有这两个菜单动作。
+**状态：实施中，独立分支 `feat/desktop-link-context-menu`；尚未合入。** 维护者于 2026-11-28 授权在实现简单、架构清楚的前提下委派。已创建 worktree `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`，由后台子 Agent #3（worker）实施；主 Agent 负责复查与后续合入。#20 已合入 `quasi-main`（`9609d5d`），前置依赖已满足。
 
 - **范围：** 对话中的网页链接提供 **Copy Link Address**，文件链接提供 **Copy Path**。复制目标与链接预览保持一致；文件路径按当前显示会话的 cwd 解析，并保留行、列等位置。
-- **边界：** 复用共享目标解析，菜单与系统剪贴板接入由 Desktop 适配；不复制 VS Code 命令注册，不扩展为通用右键菜单系统，不新增外链确认框。
-- **验收：** 补对应自动测试，并在真实 Desktop 中右键网页/文件链接，检查菜单显示与系统剪贴板内容；切换会话 cwd 后，复制路径跟随变化。确认原有链接打开行为不受影响。
+- **边界：** 复用共享目标解析。共享 UI 提供一个轻量链接复制菜单，通过现有有限 UI 能力声明区分宿主原生菜单与共享菜单；VS Code 保留原生菜单，Desktop 沿用 `copyText` 和现有系统剪贴板适配。不新增 IPC、Rust 接口、依赖或通用菜单框架；不解析 VS Code 专用 DOM 属性来驱动 Desktop。不改变普通链接打开、图片或外链确认策略，也不实现独立 issue 中的“在 VS Code 中打开”。
+- **验收：** 补共享 UI DOM 测试，覆盖实际 Markdown 网页/文件目标、cwd 与位置后缀、VS Code 不出现第二套菜单、菜单关闭与非链接右键不受影响；运行 PR20 既有测试、Desktop 检查与 `pnpm check`。子 Agent 不开 GUI、不自动合并。主 Agent 复查后另安排真实 Desktop 验收，检查实际菜单及系统剪贴板，不把 DOM 通过记成原生验收通过。
