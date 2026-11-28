@@ -16,7 +16,7 @@
 - **待补证据：** 真实 VS Code 侧栏/标签页的完整确认、单次打开、文件导航与复制验收仍未完成；清单保留在[链接专项记录](review/pr-20-29.md)，不再作为本次本地合入的门槛。localhost 内部打开变化及“在 VS Code 中打开”菜单需求见 [issue](../../issues/link-context-menu-open-in-vscode.md)。
 - #29 正在专项重新评估。维护者已接受对话网址统一显示完整 URL 并确认，但要求一次打开只询问一次；图片加载保留。当前实现的双重确认已用真实 VS Code 1.143.0 API 最小复现，1.147.0 完成源码核对但 GUI 被更新锁阻止。单次确认路线待验证，未开始产品实现；[旧反馈草稿](feedback/pr-29.md)确认策略段已失效，不得发布。证据见[专项记录](review/pr-20-29.md)。
 - #22 已合入与验证的证据保留在 I4 和[目标与结果](issue-22.TARGET-SPEC.md)，不重复执行。
-- I6 已在独立 worktree 提交 `a7b419b`，自动检查完成，后台子 Agent #6 正做独立只读复查；尚未做真实 GUI 验收或合入。主工作区继续讨论 #29 的单次确认。详见下方 I6。
+- I6 初版 `a7b419b` 自动检查通过，但独立复查发现新 Markdown 挂载会误关其他消息的菜单，主 Agent 已补测试复现。已交回子 Agent #3 在原 worktree 返修，尚未合入；主工作区继续讨论 #29 的单次确认。详见下方 I6。
 
 ## Issues
 
@@ -52,9 +52,10 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 
 ### I6 · Desktop：补齐链接右键菜单
 
-**状态：已实现，待复查与真实 GUI 验收，尚未合入。** 子 Agent #3（worker）已在 `feat/desktop-link-context-menu` 提交 `a7b419b`，worktree 为 `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`。主 Agent 已核对提交边界、worktree 干净及检查日志；子 Agent #6 正独立只读复查，最终判断与合入仍由主 Agent 负责。
+**状态：返修中，尚未合入。** 初版为 `feat/desktop-link-context-menu` @ `a7b419b`，worktree `.worktrees/261128_desktop-link-context-menu`，基线 `2752d73`。子 Agent #6 已完成独立复查，主 Agent 已复现菜单生命周期缺陷并把回归测试留在该 worktree；子 Agent #3 继续修复。最终复查与合入仍由主 Agent 负责。
 
 - **范围：** 对话中的网页链接提供 **Copy Link Address**，文件链接提供 **Copy Path**。复制目标与链接预览保持一致；文件路径按当前显示会话的 cwd 解析，并保留行、列等位置。
 - **边界：** 复用共享目标解析。共享 UI 提供一个轻量链接复制菜单，通过现有有限 UI 能力声明区分宿主原生菜单与共享菜单；VS Code 保留原生菜单，Desktop 沿用 `copyText` 和现有系统剪贴板适配。不新增 IPC、Rust 接口、依赖或通用菜单框架；不解析 VS Code 专用 DOM 属性来驱动 Desktop。不改变普通链接打开、图片或外链确认策略，也不实现独立 issue 中的“在 VS Code 中打开”。
 - **自动检查：** worktree 的 `tmp/focused-dom.log` 记录 5 个文件/27 项通过；Desktop 229 项测试与 typecheck 通过；`tmp/pnpm-check-final2.log` 有 `[check] complete`，五包共 1374 项通过、1 项跳过。新菜单回归测试在缺少实现时有 3 项按预期失败。检查对象为 `a7b419b`，不是后续未审查修改。
-- **待验：** 独立复查、实际 WebView2 原生菜单抑制、系统剪贴板内容、真实布局/焦点及 VS Code 原生菜单。主 Agent 另安排 GUI，不把 DOM 或 JS 构建通过记成原生验收通过。
+- **返修依据：** `MarkdownHtml` 的 cwd effect 在每个实例首次挂载时无条件关闭全局菜单。主 Agent 新增 `keeps an open menu while another message mounts in the same Session`，在 `a7b419b` 上确认失败；证据为 worktree `tmp/menu-remount-probe.log`。菜单须在无关消息挂载/卸载时保持可用，在自身触发源卸载、实际 Session id/cwd 改变时关闭；不依赖最后一条消息卸载来清理悬挂菜单。
+- **待验：** 返修后的聚焦测试/全仓检查与复查，实际 WebView2 原生菜单抑制、系统剪贴板内容、真实布局/焦点及 VS Code 原生菜单。主 Agent 另安排 GUI，不把 DOM 或 JS 构建通过记成原生验收通过。
