@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -88,6 +89,59 @@ describe("shared Markdown link copy menu", () => {
     expect(bridge.post).toHaveBeenLastCalledWith({ type: "copyText", text: "/repo/src/a.ts:7-9" });
   });
 
+  it("keeps an open menu while another message mounts in the same Session", async () => {
+    const first = render(MarkdownHtml, { props: { content: "[existing](https://example.com/existing)" } });
+    rightClick(first.container.querySelector("a")!);
+    expect(linkCopyMenu()).not.toBeNull();
+
+    render(MarkdownHtml, { props: { content: "A new streamed message segment" } });
+    await tick();
+
+    expect(linkCopyMenu()).not.toBeNull();
+    await fireEvent.click(menuItem());
+    expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "https://example.com/existing" });
+  });
+
+  it("retires the menu for a different Session even at the same cwd", async () => {
+    presentationStore.set({
+      ...EMPTY_PRESENTATION,
+      displayedSession: { id: "session-a", cwd: "C:\\repo" } as SessionViewModel,
+    });
+    const view = render(MarkdownHtml, { props: { content: "[source](src/a.ts)" } });
+    rightClick(view.container.querySelector("a[data-file-path]")!);
+    expect(linkCopyMenu()).not.toBeNull();
+
+    presentationStore.set({
+      ...EMPTY_PRESENTATION,
+      displayedSession: { id: "session-b", cwd: "C:\\repo" } as SessionViewModel,
+    });
+    await waitFor(() => expect(linkCopyMenu()).toBeNull());
+  });
+
+  it("leaves the menu open for other changes in the same Session", async () => {
+    presentationStore.set({
+      ...EMPTY_PRESENTATION,
+      displayedSession: { id: "session-a", cwd: "C:\\repo" } as SessionViewModel,
+    });
+    const view = render(MarkdownHtml, { props: { content: "[source](src/a.ts)" } });
+    rightClick(view.container.querySelector("a[data-file-path]")!);
+    expect(linkCopyMenu()).not.toBeNull();
+
+    // Streaming, navigation and drafts update the same presentation, not the
+    // Session the copied path belongs to.
+    presentationStore.set({
+      ...EMPTY_PRESENTATION,
+      activeSessionId: "session-a",
+      workspaceName: "repo",
+      displayedSession: { id: "session-a", cwd: "C:\\repo" } as SessionViewModel,
+    });
+    await tick();
+
+    expect(linkCopyMenu()).not.toBeNull();
+    await fireEvent.click(menuItem());
+    expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "C:\\repo\\src\\a.ts" });
+  });
+
   it("keeps one menu at a time and dismisses it without copying", async () => {
     const first = render(MarkdownHtml, { props: { content: "[first](https://example.com/first)" } });
     const second = render(MarkdownHtml, { props: { content: "[second](https://example.com/second)" } });
@@ -117,12 +171,23 @@ describe("shared Markdown link copy menu", () => {
       expect(linkCopyMenu()).toBeNull();
     }
     expect(bridge.post).toHaveBeenCalledTimes(1);
+  });
 
-    // A menu must not outlive the transcript it was opened over.
-    rightClick(firstLink);
-    first.unmount();
+  it("retires the menu with the message that owns it, not with unrelated ones", () => {
+    const owner = render(MarkdownHtml, { props: { content: "[owner](https://example.com/owner)" } });
+    const unrelated = render(MarkdownHtml, { props: { content: "[unrelated](https://example.com/unrelated)" } });
+
+    // The owner's message is removed while another message remains mounted.
+    rightClick(owner.container.querySelector("a")!);
+    owner.unmount();
+    expect(linkCopyMenu()).toBeNull();
+
+    // The remaining message's menu outlives a message that is not its owner.
+    const bystander = render(MarkdownHtml, { props: { content: "[bystander](https://example.com/bystander)" } });
+    rightClick(unrelated.container.querySelector("a")!);
+    bystander.unmount();
     expect(linkCopyMenu()).not.toBeNull();
-    second.unmount();
+    unrelated.unmount();
     expect(linkCopyMenu()).toBeNull();
   });
 

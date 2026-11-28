@@ -1,4 +1,7 @@
+import { get } from "svelte/store";
+
 import { postToHost } from "../../../bridge/hostBridge";
+import { presentationStore } from "../../../state/sessionViewStore.svelte";
 
 /**
  * The link kinds shared Markdown can offer for copying. The labels match the
@@ -11,6 +14,13 @@ export interface LinkCopyTarget {
   kind: LinkCopyKind;
   /** The text the item writes, already resolved by the caller. */
   text: string;
+}
+
+export interface LinkCopyMenuOptions {
+  anchor: Element;
+  target: LinkCopyTarget;
+  /** The Markdown container the link lives in; removing it retires the menu. */
+  owner: Element;
 }
 
 const MENU_GAP_PX = 4;
@@ -26,27 +36,45 @@ const ITEM_ICON: Record<LinkCopyKind, string> = {
   file: "codicon-file",
 };
 
+/** The displayed Session fields a copied link target is resolved from. */
+interface LinkCopySession {
+  id: string | undefined;
+  cwd: string | undefined;
+}
+
 // The one menu element of this document. It lives on the body, outside every
 // transcript, so no message scroll container can clip it; a closing menu takes
-// its listeners with it.
+// its listeners with it. The owner container and the displayed Session it was
+// resolved from decide when the menu stops being valid.
 let menuElement: HTMLDivElement | undefined;
 let stopListening: (() => void) | undefined;
 let trigger: Element | undefined;
+let menuOwner: Element | undefined;
+let menuSession: LinkCopySession | undefined;
+let stopWatchingSession: (() => void) | undefined;
 
 /**
  * Offers the link's already-resolved target for copying. Only a product that
  * declares no native link context menu calls this; the caller owns target
- * resolution, and retires the menu when that target stops being current.
+ * resolution, and the menu itself owns its lifetime.
  */
-export function openLinkCopyMenu(anchor: Element, target: LinkCopyTarget): void {
+export function openLinkCopyMenu({ anchor, target, owner }: LinkCopyMenuOptions): void {
   closeLinkCopyMenu();
   trigger = anchor;
+  menuOwner = owner;
+  menuSession = displayedSession();
   const menu = createMenu(target);
   document.body.append(menu);
   menuElement = menu;
   positionMenu(menu, anchor);
   stopListening = listenForDismissal();
+  stopWatchingSession = watchDisplayedSession();
   menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+}
+
+/** Retires the menu when the Markdown container that owns its link goes away. */
+export function closeLinkCopyMenuOwnedBy(owner: Element): void {
+  if (menuOwner === owner) closeLinkCopyMenu();
 }
 
 /** Dismisses the menu. `returnFocus` puts keyboard users back on the link. */
@@ -54,13 +82,33 @@ export function closeLinkCopyMenu(options: { returnFocus?: boolean } = {}): void
   if (!menuElement && !stopListening) return;
   stopListening?.();
   stopListening = undefined;
+  stopWatchingSession?.();
+  stopWatchingSession = undefined;
   menuElement?.remove();
   menuElement = undefined;
+  menuOwner = undefined;
+  menuSession = undefined;
   const previousTrigger = trigger;
   trigger = undefined;
   if (options.returnFocus && previousTrigger instanceof HTMLElement) {
     previousTrigger.focus({ preventScroll: true });
   }
+}
+
+function displayedSession(): LinkCopySession {
+  const session = get(presentationStore).displayedSession;
+  return { id: session?.id, cwd: session?.cwd };
+}
+
+// A copied file path belongs to the Session it was resolved from, so another
+// Session or cwd retires the menu. One subscription while the menu is open
+// leaves unrelated transcript and streaming updates alone.
+function watchDisplayedSession(): () => void {
+  return presentationStore.subscribe((presentation) => {
+    if (!menuSession) return;
+    const session = presentation.displayedSession;
+    if (session?.id !== menuSession.id || session?.cwd !== menuSession.cwd) closeLinkCopyMenu();
+  });
 }
 
 function createMenu(target: LinkCopyTarget): HTMLDivElement {

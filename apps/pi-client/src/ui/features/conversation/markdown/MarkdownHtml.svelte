@@ -6,7 +6,7 @@
 
   import { clientCapabilities as capabilitiesStore } from "../../../state/clientCapabilities.svelte";
   import { presentationStore } from "../../../state/sessionViewStore.svelte";
-  import { closeLinkCopyMenu, openLinkCopyMenu, type LinkCopyTarget } from "./linkCopyMenu";
+  import { closeLinkCopyMenuOwnedBy, openLinkCopyMenu, type LinkCopyTarget } from "./linkCopyMenu";
 
   /** Resting this long over a link reveals its target, so dragging across links stays quiet. */
   const LINK_PREVIEW_DELAY_MS = 1_000;
@@ -112,7 +112,7 @@
     if (!get(capabilitiesStore).nativeLinkContextMenu) {
       if (!target) return;
       event.preventDefault();
-      openLinkCopyMenu(anchor, target);
+      openLinkCopyMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
       return;
     }
     if (!target) {
@@ -318,17 +318,6 @@
     return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
   }
 
-  // ---- Link copy menu ----
-
-  // The menu names a path resolved from the displayed Session, so a different
-  // cwd retires it instead of offering an outdated path. Reading the derived
-  // cwd keeps unrelated streaming updates from closing an open menu.
-  const displayedCwd = $derived($presentationStore.displayedSession?.cwd);
-  $effect(() => {
-    void displayedCwd;
-    closeLinkCopyMenu();
-  });
-
   // ---- Link target preview ----
 
   function handlePointerOver(event: PointerEvent): void {
@@ -374,12 +363,12 @@
         node.removeEventListener("focusin", handleFocusIn);
         node.removeEventListener("focusout", hide);
         if (previewOwner === node) cancelLinkPreview();
+        closeLinkCopyMenuOwnedBy(node);
         if (--mountedMessages === 0) {
           window.removeEventListener("scroll", cancelLinkPreview, true);
           window.removeEventListener("resize", cancelLinkPreview);
           previewElement?.remove();
           previewElement = undefined;
-          closeLinkCopyMenu();
         }
       },
     };
