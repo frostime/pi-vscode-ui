@@ -34,6 +34,8 @@ External programs are started by the native shell, never by Node. The Node backe
 
 A file reference resolves relative paths from the displayed Session's cwd. A relative reference without a cwd fails; Desktop never falls back to the foreground Project, the process cwd or a guessed base directory.
 
+Right-clicking a transcript web or file link offers the shared Markdown copy menu, because `DESKTOP_CLIENT_UI_CAPABILITIES.nativeLinkContextMenu` is `false`: **Copy Link Address** or **Copy Path**, over the same path the link preview shows for the displayed Session. The item writes through the existing `copyText` route to the native clipboard service. Desktop adds no link menu of its own and never reads VS Code's `data-vscode-context`; the copy menu's interaction and dismissal rules belong to the [Markdown contract](../../pi-client/src/ui/features/conversation/markdown/markdown.SPEC.md).
+
 A reference that does not exist as given gets one best-effort workspace search, shared with VS Code (`apps/pi-client/src/host/file-search/fallbackFileSearch.ts`): it queries the reference path as written, or its basename when the reference is absolute. No match, a directory match, a failed search, a search timeout and a missing search tool all keep the original "does not exist" error. The search never creates a file.
 
 The whitelist (`isAllowedFileReferencePath`) checks both the requested path and its real path. It checks a searched match exactly like a direct reference: finding a file must never relax the type boundary or launch an executable through an alias.
