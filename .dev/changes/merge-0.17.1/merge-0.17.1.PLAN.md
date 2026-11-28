@@ -10,13 +10,13 @@
 
 ## Current Phase
 
-**Now:** #20 已在独立分支 `fix/pr20-link-routing` @ `03594b6` 完成集成检查点，尚未合入 `quasi-main`；基线 `quasi-main` @ `945cb72`，PR head `077d529`。#29 head `2c72788` 未变，维持不整份合入；修正反馈草稿的事实错误。#44、推送和发布不在本轮执行范围。
+**Now:** #20 已按维护者授权合入本地 `quasi-main`（`9609d5d`，PR head `077d529`）。合入前再次确认 head 未变，合并后产品代码与通过 `pnpm check` 的 `03594b6` 一致；独立分支 `fix/pr20-link-routing` 保留。维护者在已知 localhost 打开位置差异、完整原生 GUI 验收未完成的前提下允许先合入；不把未完成验收记成通过。#29 head `2c72788` 未变，维持不整份合入。#44、推送和发布不在本轮执行范围。
 
 - #20 仅 CHANGELOG 文本冲突，已保留双方条目。代码复查未发现阻塞问题，#22 的 Close 注册保留；聚焦测试 3 文件/12 项与 `pnpm check` 通过。临时移除 `stopPropagation()` 能触发两项回归失败，恢复后 12 项再次通过；未保留临时源文件改动。
-- **下一步：** 在真实 VS Code 的侧栏与会话标签页验证单次确认/打开、文件导航不滚顶、右键复制，以及普通链接 Enter。按[链接专项记录](review/pr-20-29.md)记录结果；未验前不合入 `quasi-main`。
+- **待补证据：** 真实 VS Code 侧栏/标签页的完整确认、单次打开、文件导航与复制验收仍未完成；清单保留在[链接专项记录](review/pr-20-29.md)，不再作为本次本地合入的门槛。localhost 内部打开变化及“在 VS Code 中打开”菜单需求见 [issue](../../issues/link-context-menu-open-in-vscode.md)。
 - #29 的 [反馈草稿](feedback/pr-29.md)已纠正“仅 HTTPS”及“原生框保证完整 URL”两处说法，仍未发布。本轮未自行移植 URL 校验；如要实现，另行确认独立改动范围。
 - #22 已合入与验证的证据保留在 I4 和[目标与结果](issue-22.TARGET-SPEC.md)，不重复执行。
-- #20 合入 `quasi-main` 后，推进 I6，为 Desktop 补齐链接右键菜单；该后续项不阻塞 #20 合入。
+- I6 的 #20 合入依赖已满足，Desktop 链接右键菜单待实施；本次只合入 #20，不顺带实现后续项。
 
 ## Issues
 
@@ -50,7 +50,7 @@ Windows 本地 `pnpm check:vscode` 通过，Desktop 225 项测试和 typecheck �
 
 ### I6 · Desktop：补齐链接右键菜单
 
-**状态：待实施，依赖 #20 合入 `quasi-main`。** 维护者要求在 #20 合入后，为 Desktop 实现对应的链接右键菜单。#20 目前只通过 VS Code manifest 注册菜单；Desktop 虽使用共享链接组件，但没有这两个菜单动作。
+**状态：待实施；#20 已合入 `quasi-main`（`9609d5d`），前置依赖已满足。** 维护者要求在 #20 合入后，为 Desktop 实现对应的链接右键菜单。#20 目前只通过 VS Code manifest 注册菜单；Desktop 虽使用共享链接组件，但没有这两个菜单动作。
 
 - **范围：** 对话中的网页链接提供 **Copy Link Address**，文件链接提供 **Copy Path**。复制目标与链接预览保持一致；文件路径按当前显示会话的 cwd 解析，并保留行、列等位置。
 - **边界：** 复用共享目标解析，菜单与系统剪贴板接入由 Desktop 适配；不复制 VS Code 命令注册，不扩展为通用右键菜单系统，不新增外链确认框。

@@ -13,7 +13,7 @@
 | 项 | 内容 | 状态与合入前检查 |
 |---|---|---|
 | #48 | 统一 Restart Pi Process 文案 | 已合入本地 `quasi-main`（`e8a456e`），含 CHANGELOG。`pnpm check:vscode` 和 Desktop typecheck 通过。 |
-| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 本轮已在独立分支 `fix/pr20-link-routing` @ `03594b6` 集成 head `077d529`，基线 `quasi-main` @ `945cb72`；代码复查、12 项聚焦测试与 `pnpm check` 通过，真实 VS Code 侧栏/标签页验收待做，尚未合入 `quasi-main`。见 [链接专项记录](review/pr-20-29.md)。 |
+| #20 | 链接只由 FrostPi 路由，复用 VS Code 确认，保留右键复制 | 已按维护者授权合入本地 `quasi-main`（`9609d5d`，PR head `077d529`），保留独立分支 `fix/pr20-link-routing`。代码复查、12 项聚焦测试与 `pnpm check` 通过；完整原生 GUI 验收未完成，不标记通过。localhost 内部打开差异另记 issue，Desktop 菜单另见 PLAN I6。见 [链接专项记录](review/pr-20-29.md)。 |
 | #50 | 跨平台测试夹具与测试配置 | 已按原提交合入本地 `quasi-main`（`6c6a490`）。`pnpm check:vscode`、Desktop 225 项测试和 Desktop typecheck 均通过。 |
 | #51 | 中断的回复显示为 stopped | 已按原实现合入本地 `quasi-main`（`9e2c0ef`），补 CHANGELOG 和投影 SPEC。`pnpm check:vscode` 与 Desktop typecheck 通过。 |
 | #31 + issue #32 | 可选 Enter 发送 | 作者调整为默认关闭后，已合入本地 `quasi-main`（`a285e01`）。`pnpm check:vscode`、Desktop 设置测试和 Desktop typecheck 通过；键位契约与验证结论见 [PLAN I3](merge-0.17.1.PLAN.md)。 |
