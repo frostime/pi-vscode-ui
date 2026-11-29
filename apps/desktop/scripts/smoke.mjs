@@ -637,6 +637,38 @@ async function verifyTranscriptLinkMenu() {
   if (nativeClipboard) checks.push("link copy native clipboard: the web URL and the displayed-Session file path with line range arrive as real clipboard text while the probe preserves and restores the original formats");
 }
 
+async function verifyLinkNavigation() {
+  const appUrl = await client.evaluate("location.href");
+  await send("[Missing directory](missing-link-directory/) [Section](#link-navigation-check)");
+  await until(() => client.evaluate("Boolean(document.querySelector('.message-user a[data-file-path=\"missing-link-directory/\"]')) && !document.querySelector('[aria-label=\"Stop response\"]')"), "directory link fixture renders");
+  await client.evaluate("window.__navigationEditor = document.querySelector('.cm-editor')");
+
+  const clickAnchor = async (selector) => {
+    const point = await client.evaluate(`(() => {
+      const anchor = document.querySelector(${JSON.stringify(selector)});
+      anchor.scrollIntoView({ block: "center" });
+      const rect = anchor.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
+  };
+  await clickAnchor('.message-user a[data-file-path="missing-link-directory/"]');
+  await until(() => client.evaluate("document.querySelector('.toast')?.textContent.includes('does not exist')"), "missing directory reports through the host");
+  assert.equal(await client.evaluate("location.href"), appUrl, "directory links do not navigate the application");
+
+  // Exercise the native boundary independently of Markdown's file recognition.
+  const rejected = await client.command("Page.navigate", { url: new URL("unclaimed-directory/", appUrl).href });
+  assert.equal(rejected.errorText, "net::ERR_ABORTED", "native shell rejects other same-origin documents");
+  assert.equal(await client.evaluate("location.href"), appUrl);
+
+  await clickAnchor('.message-user a[href="#link-navigation-check"]');
+  await until(() => client.evaluate("location.hash === '#link-navigation-check'"), "same-document fragments remain usable");
+  assert.equal(await client.evaluate("window.__navigationEditor === document.querySelector('.cm-editor') && Boolean(document.querySelector('.desktop-shell'))"), true, "navigation checks preserve the mounted application");
+  await client.evaluate(`history.replaceState(null, "", ${JSON.stringify(appUrl)}); delete window.__navigationEditor`);
+  checks.push("directory links report missing targets without navigation; native shell blocks other documents while same-document fragments preserve the mounted client");
+}
+
 async function verifyOversizedPrompt() {
   await client.typeIntoComposer("desktop-limit-draft");
   await client.evaluate(`(() => {
@@ -685,6 +717,7 @@ try {
   checks.push("Mermaid bundled assets render in WebView2");
   await verifyMarkdownImages();
   await verifyTranscriptLinkMenu();
+  await verifyLinkNavigation();
   await verifyTrayBehavior();
   await verifyOversizedPrompt();
   await verifyParallelAndResume();

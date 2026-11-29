@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevent Desktop from turning blank when clicking a relative directory link such as `dir/`. Directory links now use the normal local-path opener, and other links cannot navigate the application window to a different document.
 - Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
 - Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
 - Clicking a web link in a message opened it in the browser right away and then also showed VS Code's dialog asking whether to open, copy or cancel it. The link now goes through that confirmation once and opens only when you choose to, as VS Code does for external links elsewhere.

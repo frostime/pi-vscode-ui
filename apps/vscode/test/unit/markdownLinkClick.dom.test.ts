@@ -63,6 +63,24 @@ describe("MarkdownHtml link clicks", () => {
     expect(bridge.post).not.toHaveBeenCalled();
     expect(windowClicks).toHaveBeenCalledTimes(1);
   });
+
+  it("opens a relative directory through the host instead of navigating the webview", () => {
+    const view = render(MarkdownHtml, { props: { content: "[directory](dir/)" } });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    view.container.querySelector("a")!.dispatchEvent(click);
+
+    expect(bridge.post).toHaveBeenCalledExactlyOnceWith({ type: "openFile", path: "dir/" });
+    expect(click.defaultPrevented).toBe(true);
+    expect(windowClicks).not.toHaveBeenCalled();
+  });
+
+  it.each(["#section", "#section/"])("leaves %s to the webview without treating it as a file", (fragment) => {
+    const view = render(MarkdownHtml, { props: { content: `[section](${fragment})` } });
+    view.container.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+    expect(bridge.post).not.toHaveBeenCalled();
+    expect(windowClicks).toHaveBeenCalledTimes(1);
+  });
 });
 
 // VS Code's frame opens its webview context menu from a window listener and

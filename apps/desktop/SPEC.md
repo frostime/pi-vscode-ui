@@ -32,6 +32,8 @@ External programs are started by the native shell, never by Node. The Node backe
 
 ## File and link navigation
 
+A transcript link must not replace the application document. Native navigation and IPC authorization admit only the local entry paths `/` and `/index.html`, without a query; same-document fragments remain allowed. Other same-origin paths are rejected even if shared Markdown does not recognize the link.
+
 A file reference resolves relative paths from the displayed Session's cwd. A relative reference without a cwd fails; Desktop never falls back to the foreground Project, the process cwd or a guessed base directory.
 
 Right-clicking a transcript web or file link offers the shared Markdown copy menu, because `DESKTOP_CLIENT_UI_CAPABILITIES.nativeLinkContextMenu` is `false`: **Copy Link Address** or **Copy Path**, over the same path the link preview shows for the displayed Session. The item writes through the existing `copyText` route to the native clipboard service. Desktop adds no link menu of its own and never reads VS Code's `data-vscode-context`; the copy menu's interaction and dismissal rules belong to the [Markdown contract](../../pi-client/src/ui/features/conversation/markdown/markdown.SPEC.md).
