@@ -38,7 +38,7 @@ VS Code 外链仍由原生信任策略决定是否询问，可信目标可直接
 
 ## 合并前检查
 
-本轮重新执行的检查结果在此记录，不用此前各 PR 的通过记录代替。
+本轮重新执行的检查结果在此记录，不用此前各 PR 的通过记录代替。全仓和 Rust 检查使用 `bab1b91` 的产品源码与 0.17.1 版本配置；随后只整理说明文档，未改变产品运行代码。首轮打包使用干净提交 `98f083a`。
 
 | 检查 | 结果与证据 |
 |---|---|
@@ -49,12 +49,16 @@ VS Code 外链仍由原生信任策略决定是否询问，可信目标可直接
 
 ## 本地产物与证据位置
 
-从干净的 0.17.1 准备提交执行以下命令；若随后只新增 main 合并提交，必须确认合并提交与构建源的 Git tree 相同。**ZIP、报告和本地测试日志均不提交 Git。** 本地打包的实际结果记录在运行报告和最终主线合并提交说明，不将没有执行的步骤视为通过。
+首轮已从干净的 0.17.1 准备提交 `98f083a` 打包并验证：VSIX 包体检查通过（78 项文件，2.67 MB）；Desktop ZIP 的归档检查和提取后的隔离 GUI smoke 通过，22 项检查成功，真实 Pi 和原生弹窗专项未请求。日志使用下表中的合并前文件名。
+
+**最终 Desktop ZIP 必须从最终对齐的干净提交重建并复验。** `prepare-release.mjs` 要求 ZIP 内的 `source.commit` 与当前提交完全一致；仅证明两次提交的 Git tree 或产品源码一致，不能替代这个校验。最终结果以相邻 `.verification.json` 和 `.sha256` 为准，重建后的日志使用 `tmp/release-0.17.1-final-*`。ZIP、报告和本地测试日志均不提交 Git。
 
 | 产物 | 打包 / 验证命令 | 证据 |
 |---|---|---|
 | VS Code VSIX | `pnpm package:vsix`；`pnpm verify:vsix` | `artifacts/FrostPi-0.17.1.vsix`；本轮日志在 `tmp/release-0.17.1-vsix-*.log` |
 | Windows x64 Desktop ZIP | `pnpm package:desktop`；`pnpm verify:desktop` | `artifacts/FrostPi-0.17.1-win32-x64.zip`；相邻 `.verification.json` 包含 ZIP SHA256、源码提交/dirty 状态和提取后真实 EXE 的 smoke 结果 |
+
+最终 ZIP 验证通过后，可运行 `node apps/desktop/scripts/prepare-release.mjs v0.17.1` 检查版本和源码提交并生成本地校验和；这个脚本不创建 Git 标签，也不上传或发布任何内容。
 
 Desktop 验证会打开并操作隔离测试窗口，使用临时 profile、项目和受控 Pi，不接触真实用户会话。常规 ZIP smoke 不等于真实模型、原生弹窗或 MSI 升级验收。没有执行 MSI 签名/安装，也不读取签名私钥。
 
