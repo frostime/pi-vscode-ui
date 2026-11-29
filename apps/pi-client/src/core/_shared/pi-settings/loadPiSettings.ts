@@ -37,8 +37,26 @@ export interface LoadPiSettingsOptions {
   homeDirectory?: string;
 }
 
-export function showCacheMissNoticesEnabled(settings: LoadedPiSettings): boolean {
-  return settings.merged.showCacheMissNotices === true;
+/**
+ * Background: Pi 1.6.1 replaced `showCacheMissNotices` with `notices.cacheMisses`, the only
+ * one of its four sibling notices that FrostPi projects.
+ *
+ * Old: { showCacheMissNotices: true }
+ * New: { notices: { cacheMisses: true } }
+ *
+ * Strategy: read both, detect by key presence.
+ *
+ * Remove the legacy branch once the lowest supported Pi no longer writes it.
+ */
+export function cacheMissNoticesEnabled(settings: LoadedPiSettings): boolean {
+  const project = settings.projectTrust.trusted ? cacheMissPreference(settings.project) : undefined;
+  return project ?? cacheMissPreference(settings.global) ?? false;
+}
+
+function cacheMissPreference(settings: PiSettings): boolean | undefined {
+  const notices = settings.notices;
+  if (isRecord(notices) && typeof notices.cacheMisses === "boolean") return notices.cacheMisses;
+  return typeof settings.showCacheMissNotices === "boolean" ? settings.showCacheMissNotices : undefined;
 }
 
 /** Load both Pi settings scopes and the effective merge used by a headless Pi process. */

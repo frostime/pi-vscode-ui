@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  cacheMissNoticesEnabled,
   loadPiSettings,
   resolvePiAgentDirectory,
-  showCacheMissNoticesEnabled,
 } from "../../src/core/_shared/pi-settings/loadPiSettings.js";
 
 const temporaryDirectories: string[] = [];
@@ -21,42 +21,42 @@ describe("Pi settings loading", () => {
     const { cwd, agentDirectory } = await createLayout();
     await writeJson(join(agentDirectory, "settings.json"), {
       defaultProjectTrust: "always",
-      showCacheMissNotices: false,
+      notices: { cacheMisses: false },
       retry: { enabled: true, maxRetries: 3 },
     });
     await writeJson(join(cwd, ".pi", "settings.json"), {
-      showCacheMissNotices: true,
+      notices: { cacheMisses: true },
       retry: { maxRetries: 1 },
     });
 
     const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
 
-    expect(settings.global.showCacheMissNotices).toBe(false);
-    expect(settings.project.showCacheMissNotices).toBe(true);
+    expect(settings.global.notices).toEqual({ cacheMisses: false });
+    expect(settings.project.notices).toEqual({ cacheMisses: true });
     expect(settings.projectTrust).toEqual({ trusted: true, source: "default-policy" });
     expect(settings.merged).toMatchObject({
-      showCacheMissNotices: true,
+      notices: { cacheMisses: true },
       retry: { enabled: true, maxRetries: 1 },
     });
-    expect(showCacheMissNoticesEnabled(settings)).toBe(true);
+    expect(cacheMissNoticesEnabled(settings)).toBe(true);
   });
 
   it("keeps project settings inspectable but excludes them when headless Pi would not trust the project", async () => {
     const { cwd, agentDirectory } = await createLayout();
-    await writeJson(join(agentDirectory, "settings.json"), { showCacheMissNotices: false });
-    await writeJson(join(cwd, ".pi", "settings.json"), { showCacheMissNotices: true });
+    await writeJson(join(agentDirectory, "settings.json"), { notices: { cacheMisses: false } });
+    await writeJson(join(cwd, ".pi", "settings.json"), { notices: { cacheMisses: true } });
 
     const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
 
-    expect(settings.project).toEqual({ showCacheMissNotices: true });
+    expect(settings.project).toEqual({ notices: { cacheMisses: true } });
     expect(settings.projectTrust).toEqual({ trusted: false, source: "default-policy" });
     expect(settings.merged).toEqual(settings.global);
-    expect(showCacheMissNoticesEnabled(settings)).toBe(false);
+    expect(cacheMissNoticesEnabled(settings)).toBe(false);
   });
 
   it("uses the last command-line trust override", async () => {
     const { cwd, agentDirectory } = await createLayout();
-    await writeJson(join(cwd, ".pi", "settings.json"), { showCacheMissNotices: true });
+    await writeJson(join(cwd, ".pi", "settings.json"), { notices: { cacheMisses: true } });
 
     const approved = await loadPiSettings(cwd, {
       environment: agentEnvironment(agentDirectory),
@@ -68,21 +68,21 @@ describe("Pi settings loading", () => {
     });
 
     expect(approved.projectTrust).toEqual({ trusted: true, source: "command-line" });
-    expect(showCacheMissNoticesEnabled(approved)).toBe(true);
+    expect(cacheMissNoticesEnabled(approved)).toBe(true);
     expect(rejected.projectTrust).toEqual({ trusted: false, source: "command-line" });
-    expect(showCacheMissNoticesEnabled(rejected)).toBe(false);
+    expect(cacheMissNoticesEnabled(rejected)).toBe(false);
   });
 
   it("uses the nearest saved trust decision, including a trusted parent", async () => {
     const { root, cwd, agentDirectory } = await createLayout("workspace/project");
-    await writeJson(join(cwd, ".pi", "settings.json"), { showCacheMissNotices: true });
+    await writeJson(join(cwd, ".pi", "settings.json"), { notices: { cacheMisses: true } });
     const trustedParent = await realpath(join(root, "workspace"));
     await writeJson(join(agentDirectory, "trust.json"), { [trustedParent]: true });
 
     const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
 
     expect(settings.projectTrust).toEqual({ trusted: true, source: "trust-store" });
-    expect(showCacheMissNoticesEnabled(settings)).toBe(true);
+    expect(cacheMissNoticesEnabled(settings)).toBe(true);
   });
 
   it("reports trust required by other Pi project resources even without project settings", async () => {
@@ -115,7 +115,7 @@ describe("Pi settings loading", () => {
       projectTrust: { trusted: true, source: "not-required" },
       merged: {},
     });
-    expect(showCacheMissNoticesEnabled(settings)).toBe(false);
+    expect(cacheMissNoticesEnabled(settings)).toBe(false);
   });
 
   it("requires the effective cache-notice setting to be a boolean true", async () => {
@@ -124,7 +124,42 @@ describe("Pi settings loading", () => {
 
     const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
 
-    expect(showCacheMissNoticesEnabled(settings)).toBe(false);
+    expect(cacheMissNoticesEnabled(settings)).toBe(false);
+  });
+
+  it("reads the legacy showCacheMissNotices key before Pi rewrites the file", async () => {
+    const { cwd, agentDirectory } = await createLayout();
+    await writeJson(join(agentDirectory, "settings.json"), { showCacheMissNotices: true });
+
+    const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
+
+    expect(cacheMissNoticesEnabled(settings)).toBe(true);
+  });
+
+  it("prefers notices.cacheMisses over the legacy key in the same scope", async () => {
+    const { cwd, agentDirectory } = await createLayout();
+    await writeJson(join(agentDirectory, "settings.json"), {
+      showCacheMissNotices: true,
+      notices: { cacheMisses: false },
+    });
+
+    const settings = await loadPiSettings(cwd, { environment: agentEnvironment(agentDirectory) });
+
+    expect(cacheMissNoticesEnabled(settings)).toBe(false);
+  });
+
+  it("lets a legacy project value outrank a notices value in global settings", async () => {
+    const { cwd, agentDirectory } = await createLayout();
+    await writeJson(join(agentDirectory, "settings.json"), { notices: { cacheMisses: true } });
+    await writeJson(join(cwd, ".pi", "settings.json"), { showCacheMissNotices: false });
+
+    const settings = await loadPiSettings(cwd, {
+      environment: agentEnvironment(agentDirectory),
+      piArguments: ["--approve"],
+    });
+
+    expect(settings.merged).toMatchObject({ notices: { cacheMisses: true } });
+    expect(cacheMissNoticesEnabled(settings)).toBe(false);
   });
 });
 

@@ -164,6 +164,8 @@ For rendering details such as streaming Mermaid behavior, image loading rules, a
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references. FrostPi inserts path and line information into the prompt; Pi remains responsible for deciding whether and how to read the file.
 
+Right-click a web link for **Copy Link Address**, or a file link for **Copy Path**. The copied file path includes its location and resolves relative to the displayed session's working directory. Both VS Code and Desktop provide these actions.
+
 ### Models and sessions
 
 Run multiple independent Pi sessions, switch providers and models, resume existing sessions, and select only the thinking levels exposed by the active model's Pi metadata.
@@ -171,6 +173,8 @@ Run multiple independent Pi sessions, switch providers and models, resume existi
 Session state remains visible while other sessions continue working in the background.
 
 A session can live in an editor tab instead of the sidebar. **FrostPi: New Session in Editor Tab** starts one there directly; the `+` button in a session tab, or in the editor title bar, opens another in the same tab group and working directory. The sidebar's `+` menu offers it too, directly below **New session**. A temporary session, which is never saved, can start in either place: the crossed-eye button at the end of **New session** and of **New session in editor tab** in that menu starts one. In the sidebar it can also start from the page shown when no session is open, or with **FrostPi: New Temporary Session**. In an editor tab: from the crossed-eye button in a session tab, by holding Alt while clicking the `+` in the editor title bar, or with **FrostPi: New Temporary Session in Editor Tab**. Click a session tab's title to rename it, also while Pi is working, or run **FrostPi: Rename Session**. In the sidebar, use the pencil button next to the session title or double-click the title. The sidebar keeps its own selection throughout.
+
+**Close session** stops Pi and removes the session from the open list, without deleting saved history. Run **FrostPi: Close Session** from the command palette or bind it to your own shortcut. Rename, Stop Pi Process, Close Session and Delete Session commands target the active session editor tab, or otherwise the session selected in the sidebar. Mouse actions target their own session. Every Close and Delete asks for confirmation naming that session; closing a temporary session discards its conversation permanently.
 
 **Stop Pi process** ends a session's Pi process without closing the session: the session and its saved history stay in the session list. It is the stop button on the session's row in the session list, an entry in the sidebar's `…` menu, and **FrostPi: Stop Pi Process**, which also appears in a session tab's title bar menu. Once stopped, the row's button becomes **Restart Pi process**; selecting the session, sending a message or **Restart Pi process** in the `…` menu starts Pi again from where it left off. **Delete session**, in the `…` menu and as **FrostPi: Delete Session**, stops the session and removes its Pi session file, to the trash where possible. Temporary sessions can only be closed.
 
@@ -262,7 +266,8 @@ Common settings include:
 - `frostpi.pi.runtimeCompatibility` — choose the limited Pi or Oh My Pi compatibility contract; this does not enable all runtime-specific OMP features.
 - `frostpi.pi.arguments`
 - `frostpi.session.startOnOpen`
-- `frostpi.session.closeWithEditorTab` — closing a session's editor tab also closes the session, as **Close session** in the list does. Off by default, so the session keeps running in the sidebar.
+- `frostpi.session.closeWithEditorTab` — closing a session's editor tab also closes the session, as **Close session** in the list does. Off by default, so the session keeps running in the sidebar. When enabled, each tab close asks for confirmation; cancelling keeps the session available in the sidebar, but does not reopen its tab.
+- `frostpi.composer.sendOnEnter` — send with Enter instead of inserting a newline. Off by default. Shift+Enter inserts a newline; Ctrl/Cmd+Enter sends in either mode.
 - `frostpi.composer.streamingBehavior`
 - `frostpi.conversation.collapseTurnTrace`
 - `frostpi.conversation.collapseRunningTurnTrace`
@@ -325,6 +330,8 @@ Create, resume, and switch between Pi sessions for different projects in one win
 Desktop uses your existing Pi configuration, extensions, and session history, and provides project and session management. When you need to inspect files, edit code, or debug, keep using your preferred IDE. We don't plan to put another development environment inside this window.
 
 The sidebar lists loaded Sessions across Projects, with waiting, failed, and running Sessions first. Select a Session to switch directly to its Project and conversation. Projects and Sessions fold independently; drag their separator to resize the Sessions section.
+
+Close all sessions in a Project before removing it. Removing a Project does not delete its directory or saved conversation files.
 
 <p align="center">
   <img src="assets/screenshots/desktop-preview.png" alt="FrostPi Desktop with a project list, a Pi conversation, and a session running in another project" width="960">

@@ -22,7 +22,7 @@ import type { AgentTurnView, ImageAttachmentView } from "../../shared/model/conv
 import type { ComposerSeedView, SessionViewModel } from "../../shared/model/sessionViewModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { canonicalPath } from "../_shared/canonicalPath.js";
-import { loadPiSettings, showCacheMissNoticesEnabled } from "../_shared/pi-settings/loadPiSettings.js";
+import { cacheMissNoticesEnabled, loadPiSettings } from "../_shared/pi-settings/loadPiSettings.js";
 import { normalizeImageAttachments, validateProjectedImageAttachments } from "../attachments/normalizeImageAttachment.js";
 import type { FrostPiConfiguration } from "../configuration/configurationTypes.js";
 import { assistantCacheHitPercent } from "../conversation/cacheMissDetection.js";
@@ -128,7 +128,7 @@ export class SessionRuntime {
       maxImageBytes: initialConfiguration.maxImageBytes,
       maxImages: 12,
     }, initialConfiguration.collapseTurnTrace, isEphemeral, initialConfiguration.collapseRunningTurnTrace);
-    this.#viewState.setComposerStreamingBehavior(initialConfiguration.streamingBehavior);
+    this.#viewState.setComposerPreferences(initialConfiguration.sendOnEnter, initialConfiguration.streamingBehavior);
     this.#viewState.setQuestionTool({
       configuredEnabled: initialConfiguration.questionToolEnabled,
       appliedEnabled: initialConfiguration.questionToolEnabled,
@@ -714,7 +714,7 @@ export class SessionRuntime {
     this.#viewState.setAttachmentLimits({ maxImageBytes: configuration.maxImageBytes, maxImages: 12 });
     this.#viewState.setCollapseTurnTrace(configuration.collapseTurnTrace);
     this.#viewState.setCollapseRunningTurnTrace(configuration.collapseRunningTurnTrace);
-    this.#viewState.setComposerStreamingBehavior(configuration.streamingBehavior);
+    this.#viewState.setComposerPreferences(configuration.sendOnEnter, configuration.streamingBehavior);
     this.#viewState.setNetworkProxy({
       mode: configuration.proxy.mode,
       label: appliedLabel,
@@ -779,7 +779,7 @@ export class SessionRuntime {
       ...this.customLaunchArguments,
     ];
     const cacheMissNotices = compatibilityProfile.usesPiSettings
-      ? showCacheMissNoticesEnabled(await loadPiSettings(this.cwd, { piArguments: args }))
+      ? cacheMissNoticesEnabled(await loadPiSettings(this.cwd, { piArguments: args }))
       : false;
     if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
     this.#conversation.configureCacheMissNotices(cacheMissNotices);
