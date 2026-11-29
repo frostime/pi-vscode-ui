@@ -8,12 +8,14 @@ scope:
   - /apps/vscode/package.json
   - /apps/desktop/**
   - /packages/pi-rpc/package.json
-updated: 2026-11-03
+updated: 2026-11-30
 ---
 
 # Release Procedure
 
 ## Version and authorization
+
+This procedure is for maintainer release operations. Contribution PRs follow `CONTRIBUTING.md` (`#leave-release-files-to-maintainers`): keep CHANGELOG and package/product versions unchanged and put suggested release notes in the PR description.
 
 `apps/vscode/package.json` is the sole product version authority. Use `pnpm version:set <version>`; confirm a tag/version with `node scripts/version.mjs check [expected-version]`. Do not track a separate Desktop version. Edit the root `CHANGELOG.md`; VSIX packaging copies it into the extension rather than maintaining a second authored copy.
 
@@ -23,7 +25,7 @@ Tests, checkpoints and local candidates do not authorize merging, tagging or pub
 
 1. Set the intended version and confirm supported VS Code/Pi assumptions.
 2. Install locked dependencies, then run `pnpm check:vscode`, `pnpm package:vsix` and `pnpm verify:vsix`. These exclude Desktop; packaging rebuilds shared dependencies and the extension.
-3. Exercise the versioned VSIX in clean local/remote hosts for affected runtime paths. Packaging alone does not establish GUI, theme or model compatibility; see [testing evidence](testing.md#evidence-boundaries).
+3. Exercise the versioned VSIX in clean local/remote hosts for affected runtime paths. Packaging alone does not establish GUI, theme or model compatibility; see `.dev/docs/testing.md` (`#evidence-boundaries`).
 4. Review README/screenshots, privacy/security statements, notices and diagnostics for publication, then use the tested version commit for the tag workflow.
 
 If authorized manual Marketplace publication is needed, publish the existing verified VSIX rather than rebuilding:
@@ -47,7 +49,7 @@ Missing configuration or failed publication fails the release. Never put tokens 
 
 ## Desktop packaging (Windows x64)
 
-Desktop supports an MSI for all users with in-app updates and the existing portable ZIP. Build prerequisites are in [development.md](development.md#product-local-work); recipients need Node 22.19+, Pi and WebView2, with Node/Pi available to a normal desktop launch. MSI does not install those runtimes. Settings stay in `%APPDATA%/FrostPi` unless explicitly overridden; updating program files must not remove the profile or Pi history.
+Desktop supports an MSI for all users with in-app updates and the existing portable ZIP. Build prerequisites are in `.dev/docs/development.md` (`#product-local-work`); recipients need Node 22.19+, Pi and WebView2, with Node/Pi available to a normal desktop launch. MSI does not install those runtimes. Settings stay in `%APPDATA%/FrostPi` unless explicitly overridden; updating program files must not remove the profile or Pi history.
 
 ```bash
 pnpm package:desktop
@@ -60,7 +62,7 @@ Both root `package:desktop` and Desktop-local `package:app` rebuild JS and Rust 
 
 Verification checks the allowlist, embedded version and hashes, then runs the extracted exe outside the checkout using the configured Windows desktop PATH, temporary data and controlled Pi. An explicit archive is checked against its own version, not the checkout. Archives lacking build information fail the current contract.
 
-The adjacent `<archive>.verification.json` binds locally executed results and optional checks to the ZIP SHA-256. Replacing the ZIP removes its previous report/checksum. Static archive checks do not establish GUI behavior. Optional `--real-pi`/`--native-dialogs` behavior and evidence limits are in [testing.md](testing.md#real-host-verification).
+The adjacent `<archive>.verification.json` binds locally executed results and optional checks to the ZIP SHA-256. Replacing the ZIP removes its previous report/checksum. Static archive checks do not establish GUI behavior. Optional `--real-pi`/`--native-dialogs` behavior and evidence limits are in `.dev/docs/testing.md` (`#real-host-verification`).
 
 Packaging includes project/JS/Rust license notices and source references, and fails when a locked Rust dependency's license text is unavailable. System runtimes are not bundled.
 
@@ -82,7 +84,7 @@ For a tag, `node apps/desktop/scripts/prepare-msi-release.mjs v<version>` checks
 
 ### Independent Desktop release
 
-Test Desktop locally **before pushing the release tag**. Run the affected automated tests locally, package the intended source commit and run `pnpm verify:desktop`. Manual acceptance of the extracted ZIP is also sufficient for the ZIP: confirm startup, send/reply, Stop, project/session switching, persistence after reopening and tray Exit/confirmation. Use the [manual acceptance procedure](testing.md#windows-native-evidence) for isolated data, and record the source commit, ZIP SHA and observed results in the change record. MSI additionally needs one isolated real old-version → new-version upgrade, confirming data retention, application usability, all-user/UAC installation and automatic reopen into the same profile. Also confirm Session admission and offline installation of the persisted local version. This change's real two-version upgrade is not yet verified; building or extracting MSI does not establish it. Cancellation recovery, rollback and package audits are not acceptance requirements. Do not use the production product identity, installation directory or user profile for destructive upgrade/uninstall tests. A timeout or a closed test window alone is not a passed manual test.
+Test Desktop locally **before pushing the release tag**. Run the affected automated tests locally, package the intended source commit and run `pnpm verify:desktop`. Manual acceptance of the extracted ZIP is also sufficient for the ZIP: confirm startup, send/reply, Stop, project/session switching, persistence after reopening and tray Exit/confirmation. Use the manual acceptance procedure in `.dev/docs/testing.md` (`#windows-native-evidence`) for isolated data, and record the source commit, ZIP SHA and observed results in the change record. MSI additionally needs one isolated real old-version → new-version upgrade, confirming data retention, application usability, all-user/UAC installation and automatic reopen into the same profile. Also confirm Session admission and offline installation of the persisted local version. This change's real two-version upgrade is not yet verified; building or extracting MSI does not establish it. Cancellation recovery, rollback and package audits are not acceptance requirements. Do not use the production product identity, installation directory or user profile for destructive upgrade/uninstall tests. A timeout or a closed test window alone is not a passed manual test.
 
 `.github/workflows/desktop.yml` handles tags and manual dispatch independently of extension publication. The hosted job only compiles, packages and uploads Desktop; it does not run lint, typechecks, unit tests, Rust tests or GUI smoke. Local pre-release acceptance is the test gate. Do not reintroduce hosted test gates without a separate decision to change this release policy. Build, archive-integrity and upload errors still fail publication; manual branch dispatch only packages a candidate without publishing.
 

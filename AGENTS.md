@@ -6,17 +6,18 @@ The project has two parts: a VS Code extension as the primary product, and a Des
 
 ## Start from the task
 
+- Before implementing or preparing a contribution PR, read [CONTRIBUTING.md](CONTRIBUTING.md) for scope, ownership/code quality, impact and release-file rules; use [contribution-preflight](.agents/skills/contribution-preflight/SKILL.md) during implementation and before handoff.
 - Find a feature's source and contract in [`.dev/docs/feature-map.md`](.dev/docs/feature-map.md).
 - Use [`.dev/docs/index.md`](.dev/docs/index.md) for architecture, development, testing, UI and release guidance. Read the relevant topic and nearest module SPEC, not the entire documentation tree.
 - Use [dual-maintenance](.agents/skills/dual-maintenance/SKILL.md) to choose source ownership, Desktop adaptation and focused verification.
-- `.dev/changes/` and `.dev/backlog/` hold task context and history, not current module contracts. Read them when working on the corresponding change.
+- When writing or pruning documentation, use [write-module-spec](.agents/skills/write-module-spec/SKILL.md) to admit and place durable contracts, or [write-dev-doc](.agents/skills/write-dev-doc/SKILL.md) for cross-module engineering guidance.
 
 ## Tooling traps
 
 - Install workspace dependencies from the repository root, not inside an app. Packages own local scripts; root scripts orchestrate them. See [development](.dev/docs/development.md).
 - FrostPi setting definitions/defaults come from `apps/vscode/package.json`. After changing them, run `node apps/pi-client/scripts/generate-setting-defaults.mjs` and include the generated files; builds reject stale output. Native VS Code settings have a separate source.
 - For readme, maintain `README.md`(github repo), and `apps/vscode/README.md`(vscode marketplace).
-- Change product versions only with `pnpm version:set <version>`; follow [release](.dev/docs/release.md) for packaging and publication.
+- For maintainer release work, change product versions only with `pnpm version:set <version>`; follow [release](.dev/docs/release.md) for packaging and publication.
 
 ## Hard boundaries
 
