@@ -1,45 +1,36 @@
 # merge-0.17.1 接手入口
 
-> 更新：2026-11-29。本单元仍进行中；本轮代码已本地合入，未推送、未发布。整理基线为 `quasi-main` @ `463de95`。
+> 更新：2026-11-29。本单元记录 0.17.1 的本地发布准备和主线集成。未推送、未打标签、未发布。
 
-## 当前结论
+## 当前工作
 
-- **#20 已合入**：`9609d5d`，PR head `077d529`。修复普通 Markdown 链接的重复路由，增加 VS Code 右键复制。维护者允许在完整原生 GUI 检查未完成、localhost 打开位置差异已记录的前提下先合入。
-- **I6 已合入**：`ea31da0`，源分支 `feat/desktop-link-context-menu` @ `ae85e64`。Desktop 链接右键菜单只有 Copy Link Address / Copy Path，没有常驻 Menu 按钮或新增打开选项。中性的 `transcriptLinkMenu.ts` 负责菜单生命周期；`displayText` 仅用于显示/复制，不作为导航参数。
-- **#29 待决策，未实施**：head `2c72788`。当前整包不合入，专项重新评估不沿用旧预筛结论。已确认的需求和 API 限制见下文及[链接专项](review/pr-20-29.md)。
-- Pi 1.6.1 兼容、#48/#50/#51/#31 与 #22 的限定范围此前已合入，见 [README](README.md) 的结果表。不重做已完成项。
+维护者要求整理版本、CHANGELOG、说明文档和验证结果，检查通过后将 `quasi-main` 合入 `main`，再回到 `quasi-main` 并快进到 `main`。版本范围、关闭清单及检查证据集中在[发布清单](release-0.17.1.md)，推进约束见 [PLAN](merge-0.17.1.PLAN.md)。
+
+**先检查是否已完成，不重复合并：** 若产品版本为 `0.17.1`、`git rev-parse main` 与 `git rev-parse quasi-main` 相同、当前在 `quasi-main` 且工作区干净，本轮本地分支工作已完成。此时只等待维护者对后续发布的授权，不因远端尚未更新而重新执行整批合入。
+
+产品源码已包含 #20、#31、#48、#50、#51、Pi 1.6.1 设置兼容、#22 的限定范围、Desktop 链接右键菜单和目录链接空白窗口修复。不要因远端 PR 仍 OPEN 而再次合入。#22 的具体目标和结果由 [TARGET-SPEC](issue-22.TARGET-SPEC.md) 管理。
+
+## 已定的 PR 去向
+
+- **#29：拒绝当前整包，不进入 0.17.1。** 保留本地/远程 Markdown 图片，不接受本 PR 的 `href` 移除。欢迎作者在 0.17.1 合并发版后，用聚焦 PR 重提 HTTP(S) URL 校验和 Mermaid 链接校验/确认路由。有效[反馈草稿](feedback/pr-29.md)已写，未发布；[旧稿](archive/feedback/pr-29.superseded.md)仅供追溯。完整 URL 和单次确认的技术限制保留在[链接专项](review/pr-20-29.md)，不是本版发布的待决策阻塞。
+- **#44：请求修改，暂不合入。** `collapseRunningTurnTrace` 控制连续工具/思考是否收在 `2 steps` 等条目中，运行中、结束后、展开 Worked 内部均适用；`collapseTurnTrace` 只控制结束后的外层 Worked。需要补充的是前一个设置关闭时，打开 Worked 后直接显示各工具/思考条目。键名不变，仅在代码注释说明作用范围；本次不要求改命令标题、迁移或新增用户可见的旧名称解释，也不附加异常结束/占位符需求。依据 head `ca5140e` 的[中文反馈与配图](feedback/pr-44.md)已写，未发布。
 
 ## 当前产品实际行为
 
-| 场景 | 已合入代码的行为 |
+| 场景 | 0.17.1 已集成的行为 |
 |---|---|
-| VS Code 点击对话网页链接 | 调用 `env.openExternal`，是否询问由 VS Code 信任策略决定；可信目标可直接打开 |
-| Desktop 点击对话网页链接 | 沿用系统浏览器打开路径；I6 没有新增外链确认 |
-| Desktop 右键网页/文件链接 | 显示对应复制菜单；不激活该链接 |
-| Markdown 图片 | 保留本地加载与远程 HTTPS 的显式 Load image；未采用 #29 的能力移除 |
+| VS Code 点击对话网页链接 | 只走 FrostPi 的宿主打开路径；`env.openExternal` 按 VS Code 信任策略决定是否询问，可信网址可直接打开 |
+| Desktop 点击对话网页链接 | 沿用系统浏览器打开；未加入每次确认 |
+| VS Code / Desktop 右键网页、文件链接 | Copy Link Address / Copy Path；复制与预览一致的目标，不激活链接 |
+| Desktop 点击 `dir/` 等目录链接 | 使用正常的本地路径打开方式；窗口不能导航到其他应用文档路径 |
+| Markdown 图片 | 本地加载与远程 HTTPS 的显式 Load image 保留；工具结果图片 #27 未合入 |
+| 轮次折叠 | 沿用现有产品行为；本轮 #44 只是反馈，不改变两个设置的运行逻辑 |
 
-## #29：下一步先讨论的取舍
+## 验证与后续操作边界
 
-维护者接受在每次打开对话网址前显示完整 URL 并确认，包括可信域名；同时要求**一次打开只询问一次**，并保留本地/远程 Markdown 图片。
-
-#29 当前做法是“产品确认 → `env.openExternal` → VS Code 信任检查”。未信任目标出现两个独立确认框已在真实 VS Code 1.143.0 API 最小复现中观察到。1.147.0 对应源码也保留该检查；其稳定扩展 API 没有可传递的“已确认/跳过检查”参数。
-
-Agent 提议的“VS Code 只用原生确认、可信网址可免询问；Desktop 单独确认”**尚未获维护者批准**。不能擅自放宽每次确认要求，也不能以修改用户信任设置或从 Remote Extension Host 直接启动远端浏览器代替正确实现。确认策略定下来后，再决定 URL 校验、Mermaid 路由等独立改动的范围。
-
-暂无可发布的 #29 新反馈；[旧稿已归档](archive/feedback/pr-29.superseded.md)，不得直接发给作者。#44 的既有草稿保持不动，发布前另行复查 head 并获授权。
-
-## 验证状态与边界
-
-- #20：代码复查、12 项聚焦测试、`pnpm check` 通过；完整 VS Code 侧栏/标签页的链接确认、打开次数、文件导航和复制未全做。清单见[链接专项](review/pr-20-29.md)。
-- I6：源分支全仓检查、原生构建、真实 Desktop 右键/系统剪贴板自动验收通过；合入后串行重跑 31 项聚焦测试通过。原生菜单叠加的人工观察、VS Code 原生菜单实测仍未做。产物哈希与报告见 [PLAN I6](merge-0.17.1.PLAN.md)。
-- #22：维护者 F5 验证 VS Code 具名确认接受/取消通过；Desktop 具名弹窗仍未验。I6 的 GUI smoke 没有替代它，旧 `--native-dialogs` 的 Project 移除断言还需按 #22 契约修正。
-- “在 VS Code 中打开”仍是[独立待办](../../issues/link-context-menu-open-in-vscode.md)，I6 没有实现。localhost 打开位置变化有源码解释，但未做前后 GUI 对照。
-
-## 接手顺序与约束
-
-1. 读 [PLAN](merge-0.17.1.PLAN.md) 的 Current Phase；讨论 #29 前读[链接专项](review/pr-20-29.md)，不要把 Agent 提议当维护者决定。
-2. 保持补丁批次范围，不清空开放 PR；#47/#37 等目前只有关联预筛，不自动纳入本批。
-3. 已合入分支保留；I6 worktree 为 `.worktrees/261128_desktop-link-context-menu`，当前没有后台实施任务。若要运行主工作区的新 Desktop，按 `.dev/docs/development.md` 重新构建；已安装旧版不会因 Git 合并自动更新。
-4. 不推送、不发布、不发标签或 GitHub 评论，除非维护者另行授权。发布前按 `.dev/docs/release.md` 复核，不将本地合入等同于可发布。
-
-#22 的范围/结果由 [issue-22.TARGET-SPEC.md](issue-22.TARGET-SPEC.md) 管理；其他暂缓项见 [`.dev/pending/`](../../pending/README.md)。早期三个会话的历史索引已从活跃入口移出；需要追溯时读 `git show 463de95:.dev/changes/merge-0.17.1/__entry__.md`，不要把其中历史策略当当前决定。
+- 新的自动检查、版本和产物信息以[发布清单](release-0.17.1.md)及其引用的日志/报告为准。历史通过记录不是新产物的验证结果。
+- #20 完整的真实 VS Code 侧栏/标签页链接、文件导航和复制检查尚未全做；“在 VS Code 中打开”仍是[独立待办](../../issues/link-context-menu-open-in-vscode.md)。
+- #22 的 VS Code 具名确认已由维护者 F5 验证；Desktop 具名系统弹窗仍未验。若运行 `--native-dialogs`，先按新契约修正仍期待“移除有会话 Project”的旧断言；常规打包 smoke 不替代这项检查。
+- I6 的真实复制已有证据，但原生菜单层是否叠加、托盘手动 Exit 仍需按[测试文档](../../docs/testing.md)单独记录。MSI 的真实两版本升级也不能用 ZIP smoke 代替。
+- 保留已有功能分支和 worktree，包括 `.worktrees/261128_desktop-link-context-menu`。本轮不清理它们。
+- **不得擅自推送、打标签、发布、回复或关闭 GitHub 条目。** 后续发布需维护者另行授权，并按[发布流程](../../docs/release.md)核对被发布的实际源码和产物。

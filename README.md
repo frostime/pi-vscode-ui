@@ -164,6 +164,8 @@ For rendering details such as streaming Mermaid behavior, image loading rules, a
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references. FrostPi inserts path and line information into the prompt; Pi remains responsible for deciding whether and how to read the file.
 
+Right-click a web link for **Copy Link Address**, or a file link for **Copy Path**. The copied file path includes its location and resolves relative to the displayed session's working directory. Both VS Code and Desktop provide these actions.
+
 ### Models and sessions
 
 Run multiple independent Pi sessions, switch providers and models, resume existing sessions, and select only the thinking levels exposed by the active model's Pi metadata.
@@ -265,6 +267,7 @@ Common settings include:
 - `frostpi.pi.arguments`
 - `frostpi.session.startOnOpen`
 - `frostpi.session.closeWithEditorTab` — closing a session's editor tab also closes the session, as **Close session** in the list does. Off by default, so the session keeps running in the sidebar. When enabled, each tab close asks for confirmation; cancelling keeps the session available in the sidebar, but does not reopen its tab.
+- `frostpi.composer.sendOnEnter` — send with Enter instead of inserting a newline. Off by default. Shift+Enter inserts a newline; Ctrl/Cmd+Enter sends in either mode.
 - `frostpi.composer.streamingBehavior`
 - `frostpi.conversation.collapseTurnTrace`
 - `frostpi.conversation.collapseRunningTurnTrace`
@@ -327,6 +330,8 @@ Create, resume, and switch between Pi sessions for different projects in one win
 Desktop uses your existing Pi configuration, extensions, and session history, and provides project and session management. When you need to inspect files, edit code, or debug, keep using your preferred IDE. We don't plan to put another development environment inside this window.
 
 The sidebar lists loaded Sessions across Projects, with waiting, failed, and running Sessions first. Select a Session to switch directly to its Project and conversation. Projects and Sessions fold independently; drag their separator to resize the Sessions section.
+
+Close all sessions in a Project before removing it. Removing a Project does not delete its directory or saved conversation files.
 
 <p align="center">
   <img src="assets/screenshots/desktop-preview.png" alt="FrostPi Desktop with a project list, a Pi conversation, and a session running in another project" width="960">

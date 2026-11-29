@@ -150,6 +150,8 @@ For best workspace and session discovery, install `fd` and `rg` on the Extension
 
 ## Reference
 
+Right-click a web link for **Copy Link Address**, or a file link for **Copy Path**. The copied file path includes its location and resolves relative to the displayed session's working directory.
+
 ### Session tabs
 
 A session can live in an editor tab instead of the sidebar. **FrostPi: New Session in Editor Tab** starts one there directly; the `+` button in a session tab, or in the editor title bar, opens another in the same tab group and working directory. The sidebar's `+` menu offers it too, directly below **New session**. A temporary session, which is never saved, can start in either place: the crossed-eye button at the end of **New session** and of **New session in editor tab** in that menu starts one. In the sidebar it can also start from the page shown when no session is open, or with **FrostPi: New Temporary Session**. In an editor tab: from the crossed-eye button in a session tab, by holding Alt while clicking the `+` in the editor title bar, or with **FrostPi: New Temporary Session in Editor Tab**. Click a session tab's title to rename it, also while Pi is working, or run **FrostPi: Rename Session**. In the sidebar, use the pencil button next to the session title or double-click the title. The sidebar keeps its own selection throughout.
@@ -243,7 +245,7 @@ FrostPi also provides context metrics, diagnostics export, strict LF-delimited J
 - `frostpi.pi.arguments`
 - `frostpi.session.startOnOpen`
 - `frostpi.session.closeWithEditorTab` — closing a session's editor tab also closes the session, as **Close session** in the list does. Off by default, so the session keeps running in the sidebar. When enabled, each tab close asks for confirmation; cancelling keeps the session available in the sidebar, but does not reopen its tab.
-- `frostpi.composer.sendOnEnter`
+- `frostpi.composer.sendOnEnter` — send with Enter instead of inserting a newline. Off by default. Shift+Enter inserts a newline; Ctrl/Cmd+Enter sends in either mode.
 - `frostpi.composer.streamingBehavior`
 - `frostpi.conversation.collapseTurnTrace`
 - `frostpi.conversation.collapseRunningTurnTrace`
