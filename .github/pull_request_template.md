@@ -9,7 +9,7 @@
 - Affected layers: <!-- Documentation / UI presentation / interaction or logic / data or interfaces / engineering or delivery; select all that apply. -->
 - Modules and reach: <!-- Name owners/callers; local component, contained feature, or cross-module coordination/lifecycle. -->
 - Products: <!-- VS Code / Desktop / shared implementation. -->
-- Responsibilities and contracts: <!-- Preserved / changed / uncertain, with concrete reasons and the relevant SPEC. For changes, explain before/after ownership, caller/compatibility impact and migration needs; link the maintainer discussion and updated SPEC. -->
+- Responsibilities and contracts: <!-- Preserved / changed / uncertain, with concrete reasons. For new state or policy, identify its authority and how other representations derive from it. For changed durable contracts, explain before/after ownership, caller/compatibility impact and migration needs; link the maintainer discussion and updated SPEC. Local presentation tuning alone does not require a SPEC edit. -->
 
 ## Verification
 
@@ -24,5 +24,5 @@
 ## Confirmation
 
 - [ ] This PR contains no changes unrelated to its stated purpose.
-- [ ] Changed contracts are documented in the affected SPEC, or the impact section identifies the existing contract being preserved.
+- [ ] Changed durable contracts are documented in the affected SPEC, or the impact section explains why no SPEC update is needed.
 - [ ] This PR does not edit CHANGELOG, package manifests' own version fields or synchronized package/product versions.

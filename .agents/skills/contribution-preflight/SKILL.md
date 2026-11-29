@@ -1,24 +1,32 @@
 ---
 name: contribution-preflight
-description: "Plan and self-check a FrostPi contribution before implementation or PR submission: confirm scope, assess actual impact and prepare evidence. Not a maintainer review or release workflow."
+description: "Use when implementing or preparing a FrostPi contribution PR. Apply the project's ownership and code-quality rules, assess the complete diff and prepare proportionate evidence. Not a maintainer review or release workflow."
 ---
 
 # Contribution preflight
 
-Paths below are workspace-root-relative. Read `CONTRIBUTING.md` before implementing or preparing a contribution PR; it owns contribution policy and impact definitions. Use `.github/pull_request_template.md` for the PR description rather than creating another report format.
+Paths below are workspace-root-relative. Read `CONTRIBUTING.md` before implementation; it owns scope, code-quality, documentation and release-file requirements. Use `.github/pull_request_template.md` for the handoff, not a separate self-review report.
 
-## Before implementation
+## Find the existing owners
 
-Locate the source owner and SPEC through `.dev/docs/feature-map.md`. Compare the proposed behavior with that contract. If it changes product direction, responsibilities or long-term guarantees, obtain the maintainer decision before implementing it. A small fix that restores an existing contract can proceed directly.
+Locate the affected source and SPEC through `.dev/docs/feature-map.md`. Trace the authoritative configuration, state and policy used by the existing feature before proposing another representation. For application changes, use `.agents/skills/dual-maintenance/SKILL.md` to choose source ownership, product adaptation and first checks without requiring Desktop for a VS Code-only integration.
 
-For application changes, use `.agents/skills/dual-maintenance/SKILL.md` to choose source ownership, Desktop adaptation and focused verification. Do not turn a VS Code-only integration into a Desktop requirement.
+Compare the proposal with the existing responsibilities and durable guarantees. Obtain a maintainer decision before expanding them or changing product direction. A small fix that restores an existing contract can proceed directly; a local font-size adjustment is not automatically a contract change.
 
-## Before PR handoff
+## Apply the code-quality rules during implementation
 
-Compare the complete PR diff against its stated purpose, including committed changes and any intended uncommitted or new files. Identify unrelated work for separation; explain supporting refactors rather than hiding them under the feature summary.
+Apply `CONTRIBUTING.md`'s "Preserve ownership and code quality" section to the changed code, not just its description:
 
-Check whether the diff changes state ownership/determinism, concurrency/background work, persistence/lifecycle, dependencies/interfaces/defaults, failure handling, resource bounds or trust/permissions. For actual shifts, trace the affected owners and callers and explain before/after behavior in the template's impact section. Use the contribution guide's three dimensions; do not infer safety from a UI path or a small diff. Mark unresolved boundaries as uncertain and seek the maintainer decision instead of claiming no impact.
+- For each new rule, default table or mutable representation, locate its definition and all writers. If an existing source owns the same decision, consume or derive it rather than maintain another copy. For generated outputs, projections or caches, trace how the authoritative source updates or rebuilds them; copying values is not evidence that they stay consistent.
+- Follow the changed behavior through its callers. Check whether callers now duplicate parsing or repair, remember an undocumented order, or coordinate another module's flags and cleanup. Resolve these dependencies at their owning boundary, not with a new patch in each caller.
+- Trace each added abstraction, retry, fallback or persistent state to its concrete requirement. Apply the guide's extraction and failure rules; passing tests alone does not justify an extra layer or an expanded guarantee.
 
-Use `.dev/docs/testing.md` to select evidence for the affected responsibility and interpret its limits. Run the applicable checks and report results, failures and unverified paths honestly. Update changed contracts in their owning SPEC; do not edit a SPEC merely to satisfy a checkbox.
+Limit corrections to the contribution's purpose and the problems it introduces or amplifies. Do not use this self-check to refactor unrelated code.
 
-Inspect the diff for the release-file restrictions in `CONTRIBUTING.md`: leave CHANGELOG and package/product versions unchanged. Put suggested release notes in the PR description instead. Fill the template from the diff and observed evidence; if scope, approval or verification remains unresolved, disclose it rather than declaring the PR ready.
+## Check the complete delta before handoff
+
+Compare the complete PR diff with its stated purpose, including intended new files. Separate unrelated changes. Inspect changes to state ownership or determinism, background work, persistence, interfaces, failure handling, resource use and privileges for changes to existing assumptions. Report actual shifts with the affected owner, callers and before/after behavior; do not infer safety from a UI path or a small diff. Resolve uncertain responsibility changes with maintainers instead of claiming no impact.
+
+When writing or pruning a module contract, use `.agents/skills/write-module-spec/SKILL.md`; only durable obligations belong in a SPEC. For cross-module developer guidance, use `.agents/skills/write-dev-doc/SKILL.md`. An ordinary implementation change or visible UI adjustment does not by itself require a documentation edit.
+
+Use `.dev/docs/testing.md` to choose and run checks for the changed responsibility. Fill the PR template from observed results and the actual diff. Identify failed, environment-blocked and unrun checks separately; do not label unresolved scope or verification as ready. Leave CHANGELOG and package/product versions unchanged, and put suggested release notes in the PR description.
