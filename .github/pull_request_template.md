@@ -2,10 +2,11 @@
 
 ## Purpose and actual changes
 
-<!-- What problem does this solve? Describe before/after behavior and the actual diff. Link issues or an agreed proposal, if any. -->
+<!-- What problem does this solve? What is the motivatoin/requirement behind that? Describe before/after behavior and the actual diff. Link issues or an agreed proposal, if any. -->
 
 ## Impact
 
+- User-visible behavior changes: <!-- If any, describe what users will observe or do differently, comparing before and after. Write "None" if user-visible behavior is unchanged. -->
 - Affected layers: <!-- Documentation / UI presentation / interaction or logic / data or interfaces / engineering or delivery; select all that apply. -->
 - Modules and reach: <!-- Name owners/callers; local component, contained feature, or cross-module coordination/lifecycle. -->
 - Products: <!-- VS Code / Desktop / shared implementation. -->
