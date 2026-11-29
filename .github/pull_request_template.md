@@ -1,12 +1,28 @@
-## Change
+<!-- Follow CONTRIBUTING.md. Keep answers brief for small changes, but complete every section. -->
 
-## Behavioral contract affected
+## Purpose and actual changes
 
-- [ ] No SPEC behavior changes
-- [ ] Relevant `*.SPEC.md` updated
+<!-- What problem does this solve? Describe before/after behavior and the actual diff. Link issues or an agreed proposal, if any. -->
 
-## Evidence
+## Impact
 
-- [ ] `pnpm check`
-- [ ] VSIX packaged and verified when runtime/package content changed
-- [ ] Keyboard/theme/narrow-sidebar states reviewed when UI changed
+- Affected layers: <!-- Documentation / UI presentation / interaction or logic / data or interfaces / engineering or delivery; select all that apply. -->
+- Modules and reach: <!-- Name owners/callers; local component, contained feature, or cross-module coordination/lifecycle. -->
+- Products: <!-- VS Code / Desktop / shared implementation. -->
+- Responsibilities and contracts: <!-- Preserved / changed / uncertain, with concrete reasons and the relevant SPEC. For changes, explain before/after ownership, caller/compatibility impact and migration needs; link the maintainer discussion and updated SPEC. -->
+
+## Verification
+
+- Checks run and results: <!-- Commands or manual steps, and which changed behaviors they establish. -->
+- Not verified and why: <!-- Separate not run, environment-blocked and failed checks. -->
+<!-- UI: attach screenshots/recordings and report affected keyboard, theme and narrow-layout checks. Bug fix: include reproduction steps and evidence of the fix. -->
+
+## Suggested CHANGELOG entries
+
+<!-- User-facing additions, fixes or behavior changes; do not assign a release version. Write "Not applicable" if no release note is needed. Do not edit CHANGELOG or package versions in this PR. -->
+
+## Confirmation
+
+- [ ] This PR contains no changes unrelated to its stated purpose.
+- [ ] Changed contracts are documented in the affected SPEC, or the impact section identifies the existing contract being preserved.
+- [ ] This PR does not edit CHANGELOG, package manifests' own version fields or synchronized package/product versions.

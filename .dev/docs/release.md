@@ -8,12 +8,14 @@ scope:
   - /apps/vscode/package.json
   - /apps/desktop/**
   - /packages/pi-rpc/package.json
-updated: 2026-11-03
+updated: 2026-11-30
 ---
 
 # Release Procedure
 
 ## Version and authorization
+
+This procedure is for maintainer release operations. Contribution PRs follow [CONTRIBUTING.md](../../CONTRIBUTING.md#leave-release-files-to-maintainers): keep CHANGELOG and package/product versions unchanged and put suggested release notes in the PR description.
 
 `apps/vscode/package.json` is the sole product version authority. Use `pnpm version:set <version>`; confirm a tag/version with `node scripts/version.mjs check [expected-version]`. Do not track a separate Desktop version. Edit the root `CHANGELOG.md`; VSIX packaging copies it into the extension rather than maintaining a second authored copy.
 
