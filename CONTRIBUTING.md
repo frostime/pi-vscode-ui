@@ -39,3 +39,5 @@ Keep the three README.md files in sync. Write for FrostPi users, and do not over
 Do not edit `CHANGELOG.md`, manifests' own `version` fields or synchronized package/product version values. Necessary dependency-version and lockfile updates are allowed.
 
 Put suggested user-facing CHANGELOG entries in the PR without assigning a release version, or write `Not applicable`. Maintainers own release wording, batching and versions.
+
+If a pull request conflicts with the main branch only in `CHANGELOG` and `README`, it's okay—let the maintainer handle it himself.
