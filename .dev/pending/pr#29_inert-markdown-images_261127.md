@@ -1,12 +1,12 @@
 ---
 created: 2026-11-27
-updated: 2026-11-29
+updated: 2026-11-30
 source: https://github.com/frostime/pi-vscode-ui/pull/29
 ---
 
 # PR #29：Markdown 图片与外链确认
 
-**状态：拒绝当前整包，不纳入 0.17.1。** 已核 head 仍为 `2c72788`，PR 仍 OPEN。维护者欢迎作者在 0.17.1 合并发布后，基于新 `main` 另提聚焦 PR。[反馈草稿](../changes/merge-0.17.1/feedback/pr-29.md)已记录该结论，未发布，发出前须经维护者过目授权。专项技术记录见 [review/pr-20-29.md](../changes/merge-0.17.1/review/pr-20-29.md)。
+**状态：已拒收（反馈已于 2026-11-29 发布，[评论](https://github.com/frostime/pi-vscode-ui/pull/29#issuecomment-7261269873)），PR 仍 OPEN，等待作者响应。** 维护者欢迎作者基于 0.17.1 发布后的 `main` 另提聚焦 PR。本地反馈草稿与专项记录已随 `changes/merge-0.17.1` 单元关闭删除，结论以 PR 评论为准。
 
 ## 决定与依据
 
@@ -22,8 +22,6 @@ source: https://github.com/frostime/pi-vscode-ui/pull/29
 
 ## 保留的技术背景
 
-维护者此前希望每次打开对话 HTTP(S) 网址前显示完整 URL 并确认，包含可信域名、localhost 和以前打开过的链接，且一次打开只询问一次。#29 在产品确认后仍调用原宿主打开，未信任网址会再次询问：VS Code 1.143.0 的真实 API 最小复现观察到两个原生框；1.147.0 源码中没有扩展可用的“已确认”通道。该方向未实现，也不是本版合入条件；复现条件和版本结论保存在专项记录，供后续评估使用。
+维护者曾希望每次打开对话 HTTP(S) 网址前显示完整 URL 并确认，包含可信域名、localhost 和以前打开过的链接，且一次打开只询问一次。VS Code 1.143.0 的真实 API 最小复现观察到两个原生确认框；1.147.0 源码中没有扩展可用的“已确认”通道，无法在产品确认后免二次询问。该方向未实现；复现条件以 PR #29 评论为准，供后续评估使用。
 
-“VS Code 只用原生确认、可信网址免问；Desktop 自行确认”仍是 Agent 提议，维护者未接受，不能据此实施或向作者承诺。
-
-旧反馈已[归档](../changes/merge-0.17.1/archive/feedback/pr-29.superseded.md)，仅供历史追溯，不得发布。
+“VS Code 只用原生确认、可信网址免问；Desktop 自行确认”仍是提议，未接受，不能据此实施或向作者承诺。

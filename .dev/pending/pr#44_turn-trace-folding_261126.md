@@ -1,6 +1,6 @@
 ---
 created: 2026-11-26
-updated: 2026-11-29
+updated: 2026-11-30
 source: https://github.com/frostime/pi-vscode-ui/pull/44
 ---
 
@@ -13,7 +13,7 @@ source: https://github.com/frostime/pi-vscode-ui/pull/44
 
 ## 结论
 
-**状态：请求修改，未合入，不纳入 0.17.1。** 认可把步骤折叠扩展到结束后轮次的方向，但两个设置需按功能划分，摘要内外的分组行为一致后再复审。[反馈草稿](../changes/merge-0.17.1/feedback/pr-44.md)依据 head `ca5140e`，未发布，发出前须经维护者过目授权。
+**状态：已请求修改（反馈已于 2026-11-29 发布，[评论](https://github.com/frostime/pi-vscode-ui/pull/44#issuecomment-7257468440)），PR 仍 OPEN，等待作者按复审要求调整后重提。** 认可把步骤折叠扩展到结束后轮次的方向，但两个设置需按功能划分，摘要内外的分组行为一致后再复审。要求清单以下方「复审要求」为准，不再另附草稿。
 
 ## 决定
 
