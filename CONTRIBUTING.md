@@ -32,6 +32,8 @@ Update the owning SPEC when an approved durable contract changes, not for routin
 
 When writing or pruning contracts, use `.agents/skills/write-module-spec/SKILL.md`; for cross-module developer guidance, use `.agents/skills/write-dev-doc/SKILL.md`. Update existing owners rather than create parallel definitions.
 
+Keep the three README.md files in sync. Write for FrostPi users, and do not overwhelm README with low-level technical details that are irrelevant to normal users.
+
 ## Leave release files to maintainers
 
 Do not edit `CHANGELOG.md`, manifests' own `version` fields or synchronized package/product version values. Necessary dependency-version and lockfile updates are allowed.
