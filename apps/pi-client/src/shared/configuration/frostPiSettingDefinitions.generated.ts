@@ -66,13 +66,13 @@ export const frostPiSettingDefinitions = {
     "type": "boolean",
     "default": true,
     "scope": "resource",
-    "description": "After a turn completes, fold its tool calls, reasoning and interim replies into one summary above the final reply. Inside an opened summary, each run of tool calls and reasoning stays folded into one row. How a turn folds while it is still running is controlled by frostpi.conversation.collapseRunningTurnTrace."
+    "description": "After a turn completes, fold its tool calls, reasoning and interim replies into one summary above the final reply. Whether each run of tool calls and reasoning is one row, inside an opened summary too, is controlled by frostpi.conversation.collapseRunningTurnTrace."
   },
   "frostpi.conversation.collapseRunningTurnTrace": {
     "type": "boolean",
     "default": true,
     "scope": "resource",
-    "description": "While a turn is still running, fold each run of consecutive tool calls and reasoning into one expandable row. Replies stay visible. A finished turn keeps these rows unless frostpi.conversation.collapseTurnTrace folds it into one summary. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
+    "description": "Fold each run of consecutive tool calls and reasoning into one expandable row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
   },
   "frostpi.questionTool.enabled": {
     "type": "boolean",
