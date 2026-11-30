@@ -2,7 +2,7 @@
   "name": "frostpi",
   "displayName": "Pi VS Code UI — FrostPi",
   "description": "A visual VS Code UI for Pi Coding Agent that uses your existing Pi configuration, extensions, models, sessions, and workflows.",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "publisher": "frostime",
   "license": "AGPL-3.0-only",
   "private": false,
@@ -61,6 +61,7 @@
     "onCommand:frostpi.newTemporarySessionInEditorTab",
     "onCommand:frostpi.renameSession",
     "onCommand:frostpi.stopSession",
+    "onCommand:frostpi.closeSession",
     "onCommand:frostpi.deleteSession",
     "onCommand:frostpi.toggleRunningTurnCollapse",
     "onCommand:frostpi.resumeSession",
@@ -73,7 +74,9 @@
     "onCommand:frostpi.restartSession",
     "onCommand:frostpi.restartAllSessions",
     "onCommand:frostpi.configureProxy",
-    "onCommand:frostpi.configureProxyCredentials"
+    "onCommand:frostpi.configureProxyCredentials",
+    "onCommand:frostpi.copyLinkAddress",
+    "onCommand:frostpi.copyLinkPath"
   ],
   "contributes": {
     "viewsContainers": {
@@ -139,6 +142,11 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "frostpi.closeSession",
+        "title": "FrostPi: Close Session",
+        "icon": "$(close)"
+      },
+      {
         "command": "frostpi.deleteSession",
         "title": "FrostPi: Delete Session",
         "icon": "$(trash)"
@@ -176,12 +184,12 @@
       },
       {
         "command": "frostpi.restartSession",
-        "title": "FrostPi: Restart Current Session",
+        "title": "FrostPi: Restart Pi Process",
         "icon": "$(debug-restart)"
       },
       {
         "command": "frostpi.restartAllSessions",
-        "title": "FrostPi: Restart All Sessions"
+        "title": "FrostPi: Restart All Pi Processes"
       },
       {
         "command": "frostpi.configureProxy",
@@ -190,9 +198,39 @@
       {
         "command": "frostpi.configureProxyCredentials",
         "title": "FrostPi: Configure Proxy Credentials"
+      },
+      {
+        "command": "frostpi.copyLinkAddress",
+        "title": "Copy Link Address"
+      },
+      {
+        "command": "frostpi.copyLinkPath",
+        "title": "Copy Path"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "frostpi.copyLinkAddress",
+          "when": "false"
+        },
+        {
+          "command": "frostpi.copyLinkPath",
+          "when": "false"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "frostpi.copyLinkAddress",
+          "when": "(webviewId == 'frostpi.chat' || webviewId =~ /^frostpi\\.session\\.[0-9]+$/) && webviewSection == 'frostpiWebLink'",
+          "group": "frostpi@1"
+        },
+        {
+          "command": "frostpi.copyLinkPath",
+          "when": "(webviewId == 'frostpi.chat' || webviewId =~ /^frostpi\\.session\\.[0-9]+$/) && webviewSection == 'frostpiFileLink'",
+          "group": "frostpi@1"
+        }
+      ],
       "editor/context": [
         {
           "command": "frostpi.sendSelection",
@@ -282,6 +320,12 @@
           "default": false,
           "scope": "resource",
           "description": "Closing a session's editor tab also closes the session: its Pi process stops and it leaves the session list, as Close session in the list does. Pi's session file is kept, so Resume session can reopen it. When off, the session keeps running in the sidebar."
+        },
+        "frostpi.composer.sendOnEnter": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Send the prompt with Enter instead of inserting a newline. Shift+Enter inserts a newline. Ctrl+Enter or Cmd+Enter sends in either mode."
         },
         "frostpi.composer.streamingBehavior": {
           "type": "string",

@@ -20,7 +20,7 @@ cpSync(resolve("../pi-client/test/fixtures/fake-pi.cjs"), fixturePi);
 const settings = { "frostpi.pi.executable": fixturePi, "frostpi.session.startOnOpen": true, "frostpi.pi.arguments": ["--persist-session-fixture", "--session-dir", sessionsRoot, "--stream-084-release", join(directory, "release-stream")], "desktop.theme": "dark" };
 writeFileSync(join(profile, "settings.json"), JSON.stringify(settings));
 const checks = [];
-const manualChecks = ["tray right-click Exit and confirmation, including after reopening"];
+const manualChecks = ["tray right-click Exit and confirmation, including after reopening", "visually confirm no WebView2 native context menu appears beneath the transcript link menu"];
 let child; let client; let trayNoticeSeen = false;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check, label, timeout = 20000) {
@@ -510,6 +510,165 @@ async function verifyMarkdownImages() {
   checks.push("native WebView2 CSP blocks remote image URLs while allowing packaged and Blob resources");
 }
 
+/**
+ * I6 acceptance: real right-clicks on rendered transcript links open the shared
+ * transcript link menu. Rendering and dismissal run on every smoke; the native
+ * clipboard round trip is opt-in (--native-clipboard, or the broader
+ * --native-dialogs) because its probe must preserve the user's original
+ * clipboard formats.
+ */
+async function verifyTranscriptLinkMenu() {
+  const webUrl = "https://copy.example.invalid/menu-target";
+  const fileReference = "src/menu-copy-target.ts";
+  const nativeClipboard = process.argv.includes("--native-clipboard") || process.argv.includes("--native-dialogs");
+  const appUrl = await client.evaluate("location.href");
+  // The copied path resolves against the displayed Session's cwd, which is the
+  // active Project's cwd for this controlled session.
+  await observeProjects();
+  const sessionRoot = await client.evaluate("(() => { const view = window.__projects; return view.projects.find((project) => project.id === view.activeProjectId)?.cwd ?? null; })()");
+  assert.ok(sessionRoot, "link copy fixture needs the displayed Project cwd");
+  const expectedFileTarget = `${join(sessionRoot, fileReference)}:7-9`;
+
+  await send(`Web copy target: [the target](${webUrl})\n\nFile copy target: [the source](${fileReference}#L7-L9)`);
+  await until(() => client.evaluate(`[...document.querySelectorAll('.conversation-frame a[href^="https://copy.example.invalid/"]')].length > 0 && !document.querySelector('[aria-label="Stop response"]')`), "link copy fixture turn completes");
+  // Window-level observer: runs after the message handler, so a trusted right
+  // click must arrive claimed. It cannot prove the OS-level menu stayed away.
+  await client.evaluate(`(() => {
+    window.__linkEvents = [];
+    window.__linkContextListener = (event) => {
+      const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+      (window.__linkEvents ??= []).push({ isTrusted: event.isTrusted, defaultPrevented: event.defaultPrevented, href: anchor?.getAttribute("href") ?? null, filePath: anchor?.getAttribute("data-file-path") ?? null });
+    };
+    window.addEventListener("contextmenu", window.__linkContextListener);
+  })()`);
+
+  const rightClickAnchor = async (selector) => {
+    const point = await client.evaluate(`(() => {
+      const anchor = [...document.querySelectorAll(${JSON.stringify(selector)})].at(-1);
+      if (!anchor) return null;
+      anchor.scrollIntoView({ block: "center" });
+      const rect = anchor.getBoundingClientRect();
+      const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+      const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+      if (right <= left || bottom <= top) return null;
+      return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    })()`);
+    assert.ok(point, `visible transcript anchor ${selector}`);
+    await client.evaluate("window.__linkEvents = []");
+    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "right", buttons: 2, clickCount: 1 });
+    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "right", buttons: 0, clickCount: 1 });
+  };
+  const expectMenu = async (kind, expected) => {
+    await until(() => client.evaluate("Boolean(document.querySelector('.transcript-link-menu'))"), `${kind} transcript link menu opens`);
+    const menu = await client.evaluate(`(() => {
+      const menus = [...document.querySelectorAll(".transcript-link-menu")];
+      const menu = menus[0];
+      const rect = menu.getBoundingClientRect();
+      const event = (window.__linkEvents ?? []).at(-1);
+      return {
+        count: menus.length,
+        label: menu.querySelector(".transcript-link-menu-label")?.textContent ?? null,
+        visible: rect.width > 0 && rect.height > 0 && getComputedStyle(menu).visibility !== "hidden",
+        withinViewport: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 0.5 && rect.bottom <= innerHeight + 0.5,
+        bodyMounted: menu.parentElement === document.body,
+        focused: document.activeElement === menu.querySelector('[role="menuitem"]'),
+        trustedEvent: event?.isTrusted === true,
+        claimedEvent: event?.defaultPrevented === true,
+        eventHref: event?.href ?? null,
+        eventFilePath: event?.filePath ?? null,
+      };
+    })()`);
+    assert.equal(menu.count, 1, `${kind}: exactly one transcript link menu`);
+    assert.equal(menu.label, expected.label, `${kind}: menu label`);
+    assert.equal(menu.visible, true, `${kind}: menu is visible`);
+    assert.equal(menu.withinViewport, true, `${kind}: menu stays inside the viewport`);
+    assert.equal(menu.bodyMounted, true, `${kind}: menu sits outside transcript scroll containers`);
+    assert.equal(menu.focused, true, `${kind}: menu item has focus`);
+    assert.equal(menu.trustedEvent, true, `${kind}: a trusted contextmenu reached the window`);
+    assert.equal(menu.claimedEvent, true, `${kind}: the app claimed the contextmenu default`);
+    if (expected.href !== undefined) assert.equal(menu.eventHref, expected.href, `${kind}: contextmenu target href`);
+    if (expected.filePath !== undefined) assert.equal(menu.eventFilePath, expected.filePath, `${kind}: contextmenu target file path`);
+  };
+  const captureMenu = async (name) => {
+    const { data } = await client.command("Page.captureScreenshot", { format: "png" });
+    assert.ok(data, "Page screenshot of the open transcript link menu");
+    writeFileSync(join(directory, name), Buffer.from(data, "base64"));
+  };
+  const activateItem = async (button) => {
+    const point = await client.evaluate(`(() => {
+      const rect = document.querySelector('.transcript-link-menu [role="menuitem"]').getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button, buttons: button === "left" ? 1 : 2, clickCount: 1 });
+    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button, buttons: 0, clickCount: 1 });
+  };
+  const pressEscape = async () => {
+    for (const type of ["keyDown", "keyUp"]) await client.command("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  };
+  // Same preserved-clipboard probe and handshake as the Settings check.
+  const copyWithPreservedClipboard = async (slug, expected, activate) => {
+    const ready = join(directory, `clipboard-${slug}-ready`); const result = join(directory, `clipboard-${slug}-result`);
+    const probe = spawn("powershell", ["-NoProfile", "-NonInteractive", "-STA", "-File", resolve("scripts/clipboard-probe.ps1"), "-ReadyPath", ready, "-ResultPath", result, "-Expected", expected], { windowsHide: true, stdio: "ignore" });
+    try {
+      await until(() => { if (probe.exitCode !== null) throw new Error("Windows clipboard snapshot is unavailable in this desktop session"); return existsSync(ready); }, "clipboard probe preserves original data");
+      await activate();
+      await until(() => probe.exitCode !== null, "native clipboard round trip and restoration");
+      assert.equal(probe.exitCode, 0); assert.equal(readFileSync(result, "utf8"), "ok");
+    } finally { if (probe.exitCode === null) probe.kill(); }
+  };
+
+  await rightClickAnchor(`.conversation-frame a[href^="https://copy.example.invalid/"]`);
+  await expectMenu("web", { label: "Copy Link Address", href: webUrl, filePath: null });
+  await captureMenu("link-copy-web-menu.png");
+  if (nativeClipboard) await copyWithPreservedClipboard("link-web", webUrl, () => activateItem("left"));
+  else await pressEscape();
+  await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "web transcript link menu closes");
+
+  await rightClickAnchor(`.conversation-frame a[data-file-path="${fileReference}"]`);
+  await expectMenu("file", { label: "Copy Path", filePath: fileReference });
+  await captureMenu("link-copy-file-menu.png");
+  if (nativeClipboard) await copyWithPreservedClipboard("link-file", expectedFileTarget, () => activateItem("left"));
+  else await pressEscape();
+  await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "file transcript link menu closes");
+
+  assert.equal(await client.evaluate("location.href"), appUrl, "copied links never navigate or open anything");
+  await client.evaluate("window.removeEventListener('contextmenu', window.__linkContextListener)");
+  checks.push("transcript link menu: real transcript right-clicks open one focused, body-mounted, viewport-bounded menu with the per-kind label; Escape or the copy action closes it (screenshots link-copy-web-menu.png, link-copy-file-menu.png)");
+  if (nativeClipboard) checks.push("link copy native clipboard: the web URL and the displayed-Session file path with line range arrive as real clipboard text while the probe preserves and restores the original formats");
+}
+
+async function verifyLinkNavigation() {
+  const appUrl = await client.evaluate("location.href");
+  await send("[Missing directory](missing-link-directory/) [Section](#link-navigation-check)");
+  await until(() => client.evaluate("Boolean(document.querySelector('.message-user a[data-file-path=\"missing-link-directory/\"]')) && !document.querySelector('[aria-label=\"Stop response\"]')"), "directory link fixture renders");
+  await client.evaluate("window.__navigationEditor = document.querySelector('.cm-editor')");
+
+  const clickAnchor = async (selector) => {
+    const point = await client.evaluate(`(() => {
+      const anchor = document.querySelector(${JSON.stringify(selector)});
+      anchor.scrollIntoView({ block: "center" });
+      const rect = anchor.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
+  };
+  await clickAnchor('.message-user a[data-file-path="missing-link-directory/"]');
+  await until(() => client.evaluate("document.querySelector('.toast')?.textContent.includes('does not exist')"), "missing directory reports through the host");
+  assert.equal(await client.evaluate("location.href"), appUrl, "directory links do not navigate the application");
+
+  // Exercise the native boundary independently of Markdown's file recognition.
+  const rejected = await client.command("Page.navigate", { url: new URL("unclaimed-directory/", appUrl).href });
+  assert.equal(rejected.errorText, "net::ERR_ABORTED", "native shell rejects other same-origin documents");
+  assert.equal(await client.evaluate("location.href"), appUrl);
+
+  await clickAnchor('.message-user a[href="#link-navigation-check"]');
+  await until(() => client.evaluate("location.hash === '#link-navigation-check'"), "same-document fragments remain usable");
+  assert.equal(await client.evaluate("window.__navigationEditor === document.querySelector('.cm-editor') && Boolean(document.querySelector('.desktop-shell'))"), true, "navigation checks preserve the mounted application");
+  await client.evaluate(`history.replaceState(null, "", ${JSON.stringify(appUrl)}); delete window.__navigationEditor`);
+  checks.push("directory links report missing targets without navigation; native shell blocks other documents while same-document fragments preserve the mounted client");
+}
+
 async function verifyOversizedPrompt() {
   await client.typeIntoComposer("desktop-limit-draft");
   await client.evaluate(`(() => {
@@ -557,6 +716,8 @@ try {
   await until(() => client.evaluate("Boolean(document.querySelector('.mermaid-host svg'))"), "Mermaid vendor loads");
   checks.push("Mermaid bundled assets render in WebView2");
   await verifyMarkdownImages();
+  await verifyTranscriptLinkMenu();
+  await verifyLinkNavigation();
   await verifyTrayBehavior();
   await verifyOversizedPrompt();
   await verifyParallelAndResume();

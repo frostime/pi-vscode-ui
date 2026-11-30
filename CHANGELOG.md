@@ -6,9 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-11-29
+
+### Added
+
+- Enable `frostpi.composer.sendOnEnter` to send prompts with Enter. It is off by default; Shift+Enter inserts a newline, and Ctrl/Cmd+Enter sends in either mode. ([#31](https://github.com/frostime/pi-vscode-ui/pull/31), [#32](https://github.com/frostime/pi-vscode-ui/issues/32))
+- Close a session from the command palette or a custom shortcut with **FrostPi: Close Session**, keeping its saved history. ([#22](https://github.com/frostime/pi-vscode-ui/issues/22))
+- Right-click a link in a message to copy it: **Copy Link Address** for a web link, **Copy Path** for a file link, which copies the full path with its line. VS Code's own **Copy** only copies selected text, so it copied nothing from a link. Desktop offers the same two actions in its own link menu, with the path resolved from the session's working directory.
+
 ### Changed
 
-- With `frostpi.conversation.collapseTurnTrace` off and Focus View on, a finished turn keeps its tool calls and reasoning folded per run instead of unfolding them all when it ends.
+- Label restart commands and confirmation buttons as restarting Pi processes, not closing sessions. ([#48](https://github.com/frostime/pi-vscode-ui/pull/48))
+- Always confirm Close with the session's name and consequences, including when idle or closing an editor tab with session-close enabled. Permanent-delete fallback confirmations also name the session.
+- Require all sessions in a Desktop Project to be closed before removing the Project, instead of closing them during removal.
+
+### Fixed
+
+- Prevent Desktop from turning blank when clicking a relative directory link such as `dir/`. Directory links now use the normal local-path opener, and other links cannot navigate the application window to a different document.
+- Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
+- Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
+- Open a message's web link through one host path instead of both FrostPi and the VS Code Webview opener. VS Code's trust policy decides whether to ask for confirmation; trusted destinations may open directly. ([#20](https://github.com/frostime/pi-vscode-ui/pull/20))
+- Make Desktop action and session-command test fixtures portable across operating systems. ([#50](https://github.com/frostime/pi-vscode-ui/pull/50))
 
 ## [0.17.0] - 2026-11-25
 
@@ -621,7 +639,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.7...v0.17.0
 [0.16.7]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.5...v0.16.6

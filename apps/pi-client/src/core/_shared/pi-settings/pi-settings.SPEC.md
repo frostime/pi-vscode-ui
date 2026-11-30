@@ -17,7 +17,7 @@ Consumers that inspect configured possibilities, such as session discovery and m
 
 `PI_CODING_AGENT_DIR` selects the agent directory. `~` expands to the Extension Host user's home, relative values resolve against the session working directory, and the default is `~/.pi/agent`.
 
-Project settings override global settings. Plain objects merge recursively; arrays and scalar values replace the global value. Missing, malformed, or non-object JSON contributes an empty object. Feature-specific selectors validate their own values; `showCacheMissNotices` is enabled only by the boolean value `true` and otherwise defaults to false.
+Project settings override global settings. Plain objects merge recursively; arrays and scalar values replace the global value. Missing, malformed, or non-object JSON contributes an empty object. Feature-specific selectors validate their own values.
 
 ## Project trust
 

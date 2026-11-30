@@ -18,6 +18,8 @@ Both sections share one skeleton: a fixed header with a disclosure control and t
 
 Project order is user-owned. It is the order of the `projects` array in `state.json`, changes only through an explicit move, and survives restart. Reordering must not change a Project's id, name, cwd, the selected Project, or any Session's Project association.
 
+Removing a Project unregisters its metadata only and is allowed only when no registered Session belongs to it. Stopped, failed and temporary Sessions still count, and pending New/Resume discovery also blocks removal. Removal refuses with an error and closes nothing: the user must close each Session first. Removing an empty Project needs no confirmation and deletes neither its directory nor saved Pi history.
+
 The Project action menu is projected from one main-process registry (`apps/desktop/src/main/projectActions.ts`). That registry owns built-in availability and combines saved command metadata with the detected tools; the renderer returns only `(projectId, actionId)`, never a command or root directory. Main resolves the clicked Project's cwd and checks a command's saved Project association again at execution, rather than trusting a stale menu. Tool detection is startup state, not persisted settings and never re-run from the renderer.
 
 The sidebar Project menu contains Open In and Remove only. The main-panel Project menu adds one Actions section; global and Project commands differ by icon, not separate menu sections. Its settings gear opens the existing Settings Actions category. That category edits one list grouped by scope (Global first, then each Project that has commands), so scope is a row's property rather than a page mode: adding a command names its target group explicitly, and neither entering settings nor editing a Project may select a Project by navigation.
@@ -30,7 +32,11 @@ External programs are started by the native shell, never by Node. The Node backe
 
 ## File and link navigation
 
+A transcript link must not replace the application document. Native navigation and IPC authorization admit only the local entry paths `/` and `/index.html`, without a query; same-document fragments remain allowed. Other same-origin paths are rejected even if shared Markdown does not recognize the link.
+
 A file reference resolves relative paths from the displayed Session's cwd. A relative reference without a cwd fails; Desktop never falls back to the foreground Project, the process cwd or a guessed base directory.
+
+Right-clicking a transcript web or file link offers the shared Markdown copy menu, because `DESKTOP_CLIENT_UI_CAPABILITIES.nativeLinkContextMenu` is `false`: **Copy Link Address** or **Copy Path**, over the same path the link preview shows for the displayed Session. The item writes through the existing `copyText` route to the native clipboard service. Desktop adds no link menu of its own and never reads VS Code's `data-vscode-context`; the copy menu's interaction and dismissal rules belong to the [Markdown contract](../../pi-client/src/ui/features/conversation/markdown/markdown.SPEC.md).
 
 A reference that does not exist as given gets one best-effort workspace search, shared with VS Code (`apps/pi-client/src/host/file-search/fallbackFileSearch.ts`): it queries the reference path as written, or its basename when the reference is absolute. No match, a directory match, a failed search, a search timeout and a missing search tool all keep the original "does not exist" error. The search never creates a file.
 

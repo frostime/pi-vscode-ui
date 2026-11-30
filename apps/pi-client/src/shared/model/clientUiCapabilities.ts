@@ -13,6 +13,12 @@ export interface ClientUiCapabilities {
   editorMentionSpecials: boolean;
   /** Host can open a conversation's local file reference in its native editor/viewer. */
   openReferencedLocation: boolean;
+  /**
+   * Host supplies its own context menu for transcript links, so shared Markdown
+   * must not add a second one. `false` means shared Markdown offers its own
+   * Copy Link Address / Copy Path menu; it does not grant the copy itself.
+   */
+  nativeLinkContextMenu: boolean;
   /** Host provides the diagnostics export action. */
   exportDiagnostics: boolean;
 }
@@ -22,5 +28,6 @@ export const VSCODE_CLIENT_UI_CAPABILITIES: ClientUiCapabilities = {
   sessionEditorTabs: true,
   editorMentionSpecials: true,
   openReferencedLocation: true,
+  nativeLinkContextMenu: true, // The manifest contributes Copy Link Address / Copy Path under `webview/context`.
   exportDiagnostics: true,
 };

@@ -11,7 +11,8 @@ export interface ParseFileReferenceOptions {
    * file extension or matches a common filename such as `Makefile` or
    * `LICENSE`. This avoids turning arbitrary dotted tokens like `v1.2.3` into
    * file links. Markdown links are parsed with this disabled because an explicit
-   * `[text](href)` already signals user intent.
+   * `[text](href)` already signals user intent, including directory paths that
+   * end in a path separator.
    */
   requireKnownExtension?: boolean;
 }
@@ -227,7 +228,8 @@ export function parseFileReference(
 
   if (!path || /\s/.test(path)) return null;
   if (URI_SCHEME.test(path) && !WINDOWS_ABSOLUTE_PATH.test(path)) return null;
-  if (!ABSOLUTE_PATH.test(path) && !EXPLICIT_RELATIVE_PATH.test(path) && !isRecognizableFilePath(path)) return null;
+  const explicitDirectory = options.requireKnownExtension === false && /^[^?#]+[\\/]$/.test(path);
+  if (!ABSOLUTE_PATH.test(path) && !EXPLICIT_RELATIVE_PATH.test(path) && !isRecognizableFilePath(path) && !explicitDirectory) return null;
   if (options.requireKnownExtension !== false && !isAllowedFileReferencePath(path)) return null;
 
   return {
