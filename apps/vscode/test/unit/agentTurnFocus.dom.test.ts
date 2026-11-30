@@ -104,6 +104,25 @@ describe("turn folding", () => {
     expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash"]);
   });
 
+  it("keeps the run after a stopped turn's last reply folded when the turn ends", async () => {
+    const note: AgentTurnItemView = { id: "r0", type: "response", blocks: [{ type: "text", text: "Checking now" }], status: "complete", timestamp: 0 };
+    const before = [tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), note, tool("t3", "read", "c.ts")];
+    const view = render(AgentTurn, { turn: turn([...before, tool("t4", "bash", "sleep 60", "running")]), session: session(true, true) });
+    expect(view.getAllByRole("button", { name: /^Expand 2 steps/ })).toHaveLength(2);
+
+    await view.rerender({ turn: turn([...before, tool("t4", "bash", "sleep 60")], "aborted"), session: session(true, true) });
+    // The work before the reply is the Stopped summary; the run below the reply is still one row, not a list of tools.
+    expect(view.getByRole("button", { name: /^Expand work trace: 2 steps/ })).toBeTruthy();
+    expect(view.container.textContent).toContain("Stopped");
+    expect(view.container.textContent).toContain("Checking now");
+    expect(view.getByRole("button", { name: "Expand 2 steps: read, bash" })).toBeTruthy();
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
+
+    await view.rerender({ turn: turn([...before, tool("t4", "bash", "sleep 60")], "aborted"), session: session(false, true) });
+    expect(view.container.querySelector(".turn-step-group")).toBeNull();
+    expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash"]);
+  });
+
   it.each([
     { collapseRunningTurnTrace: false, collapseTurnTrace: false, summary: false, groups: 0, toolRows: 4 },
     { collapseRunningTurnTrace: false, collapseTurnTrace: true, summary: true, groups: 0, toolRows: 4 },
