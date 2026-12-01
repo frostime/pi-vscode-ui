@@ -62,15 +62,81 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-it("labels the live average and uses the final count and duration on completion", async () => {
-  const startedAt = Date.now() - 2_000;
-  const view = render(SessionMetrics, { session: { ...session(), responseMetrics: { startedAt } } });
-  expect(view.getByText(/Receiving response · 2/)).toBeTruthy();
-  expect(view.queryByText(/tok\/s/)).toBeNull();
-  await view.rerender({ session: { ...session(), responseMetrics: { startedAt, outputTokens: 30, estimated: true, outputTokensPerSecond: 20 } } });
-  expect(view.getByText(/≈30 output tokens · ≈20\.0 tok\/s avg/)).toBeTruthy();
-  await view.rerender({ session: { ...session(), responseMetrics: { startedAt, outputTokens: 60, durationMs: 4_000 } } });
-  expect(view.getByText(/60 output tokens · 15\.0 tok\/s avg/)).toBeTruthy();
+describe("response metrics", () => {
+  it("keeps the badge compact and displays estimates and elapsed time in the open panel", async () => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const current = { ...session(), extensionStatuses: [{ key: "build", text: "Build running" }] };
+      const providerUsageSource: ProviderUsageSource = { listProviders: () => Promise.resolve([]), queryUsage: () => Promise.resolve([]) };
+      const view = render(SessionMetrics, { session: { ...current, responseMetrics: { startedAt } }, providerUsageSource });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      expect(trigger.textContent?.trim()).toBe("---");
+      expect(view.getAllByRole("button")).toEqual([trigger, view.getByRole("button", { name: "Provider usage" }), view.getByRole("button", { name: /Context usage/ })]);
+      expect(view.queryByText("Average speed")).toBeNull();
+      await fireEvent.click(trigger);
+      expect(view.getByRole("dialog", { name: "Model request" })).toBeTruthy();
+      expect(document.activeElement).toBe(view.getByRole("button", { name: "Close request metrics" }));
+      vi.advanceTimersByTime(2_000);
+      await tick();
+      expect(view.getByText("2.0 s")).toBeTruthy();
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 279, estimated: true } }, providerUsageSource });
+      expect(trigger.textContent?.trim()).toBe("139");
+      expect(view.getByText("≈139.5 tok/s")).toBeTruthy();
+      expect(view.getByText("≈279")).toBeTruthy();
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 600, durationMs: 4_000 } }, providerUsageSource });
+      expect(trigger.textContent?.trim()).toBe("150");
+      expect(view.getByText("150.0 tok/s")).toBeTruthy();
+      expect(view.getByText("600")).toBeTruthy();
+      expect(view.getByText("4.0 s")).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
+      await fireEvent.keyDown(window, { key: "Escape" });
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      await fireEvent.click(trigger);
+      await fireEvent.pointerDown(document.body);
+      expect(view.queryByRole("dialog")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([[999.9, "999"], [1_000, "1.0K"], [1_299, "1.2K"], [9_999, "9.9K"], [10_000, "10K"], [19_999, "19K"]])(
+    "truncates %s tokens per second to %s", (rate, badge) => {
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics: {
+        startedAt: 0, outputTokens: Number(rate) * 10, durationMs: 10_000,
+      } } });
+      expect(view.getByRole("button", { name: /Last model request/ }).textContent?.trim()).toBe(badge);
+    },
+  );
+
+  it("removes the live clock and disclosure on reset, session change and unmount", async () => {
+    const startClock = vi.spyOn(globalThis, "setInterval");
+    const stopClock = vi.spyOn(globalThis, "clearInterval");
+    try {
+      const responseMetrics = { startedAt: Date.now() };
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics } });
+      const initialClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(initialClock).toBeDefined();
+      await fireEvent.click(view.getByRole("button", { name: /Model request/ }));
+      await view.rerender({ session: { ...session("next"), responseMetrics } });
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(stopClock).toHaveBeenCalledWith(initialClock);
+      const nextClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(nextClock).not.toBe(initialClock);
+      await view.rerender({ session: session("next") });
+      expect(view.queryByRole("button", { name: /Model request/ })).toBeNull();
+      expect(stopClock).toHaveBeenCalledWith(nextClock);
+      await view.rerender({ session: { ...session(), responseMetrics } });
+      const finalClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(finalClock).not.toBe(nextClock);
+      view.unmount();
+      expect(stopClock).toHaveBeenCalledWith(finalClock);
+    } finally {
+      startClock.mockRestore();
+      stopClock.mockRestore();
+    }
+  });
 });
 
 describe("explicit Composer host inputs", () => {

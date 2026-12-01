@@ -657,32 +657,24 @@ export class ConversationProjection {
       return;
     }
     const previous = this.#responseMetrics?.id === id ? this.#responseMetrics : undefined;
-    const rawMessage = recordValue(event.message);
-    const usage = recordValue(message.phase === "final" ? rawMessage.usage : event.usage ?? rawMessage.usage);
-    const output = usage.output;
-    const reported = typeof output === "number" && Number.isSafeInteger(output) && output > 0 ? output : undefined;
+    const startedAt = previous?.metrics.startedAt ?? message.timestamp;
     if (message.phase === "streaming") {
-      const startedAt = previous?.metrics.startedAt ?? message.timestamp ?? Date.now();
-      const cumulative = reported ?? (previous?.metrics.estimated ? undefined : previous?.metrics.outputTokens);
-      const estimated = cumulative === undefined;
-      const observedTokens = cumulative ?? estimateOutputTokens(message.parts);
-      // Pi timestamps the request before output, so buffered chunks still use
-      // the full elapsed time. Wait one second before showing a live average.
-      const elapsedMs = Date.now() - startedAt;
-      const rate = observedTokens > 0 && elapsedMs >= 1_000 ? observedTokens * 1000 / elapsedMs : undefined;
+      // Some providers repeat the opening usage count in every delta.
+      const outputTokens = estimateOutputTokens(message.parts);
       this.#responseMetrics = { id, metrics: {
-        startedAt,
-        ...(observedTokens > 0 ? { outputTokens: Math.ceil(observedTokens), ...(estimated ? { estimated: true } : {}) } : {}),
-        ...(rate !== undefined ? { outputTokensPerSecond: rate } : {}),
+        startedAt: startedAt ?? Date.now(),
+        ...(outputTokens > 0 ? { outputTokens, estimated: true } : {}),
       } };
       return;
     }
-    const startedAt = previous?.metrics.startedAt ?? message.timestamp;
+    const rawMessage = recordValue(event.message);
+    const output = recordValue(rawMessage.usage).output;
+    const reported = typeof output === "number" && Number.isSafeInteger(output) && output > 0 ? output : undefined;
     const nativeDuration = rawMessage.durationMs;
     const durationMs = typeof nativeDuration === "number" && Number.isFinite(nativeDuration) && nativeDuration > 0
       ? nativeDuration : previous && Math.max(0, Date.now() - previous.metrics.startedAt);
-    const outputTokens = reported ?? Math.ceil(estimateOutputTokens(message.parts));
-    this.#responseMetrics = outputTokens && startedAt !== undefined && durationMs ? { id, metrics: {
+    const outputTokens = reported ?? estimateOutputTokens(message.parts);
+    this.#responseMetrics = outputTokens > 0 && startedAt !== undefined && durationMs ? { id, metrics: {
       startedAt, durationMs, outputTokens,
       ...(reported === undefined ? { estimated: true } : {}),
     } } : undefined;
@@ -1091,8 +1083,8 @@ function estimateOutputTokens(parts: readonly AdaptedAssistantPart[]): number {
         : part.tool.name.length + JSON.stringify(part.tool.arguments).length;
     }
   }
-  // Match Pi's chars-per-token heuristic and round only when displaying the estimate.
-  return characters / 4;
+  // Match Pi's characters-per-token heuristic.
+  return Math.ceil(characters / 4);
 }
 
 function cacheMissNotice(viewMessageId: string, miss: CacheMiss, timestamp: number): SessionNoticeView {

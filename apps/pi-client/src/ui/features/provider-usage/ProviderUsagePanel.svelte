@@ -136,7 +136,7 @@
   {/if}
 {/snippet}
 
-<dialog bind:this={panel} open class="provider-usage-panel" aria-label="Provider usage" aria-modal="false">
+<dialog bind:this={panel} open class="metrics-popover provider-usage-panel" aria-label="Provider usage" aria-modal="false">
   <header>
     <ProviderUsagePicker options={pickerOptions} value={scope} disabled={loading === "providers"} onselect={(value) => {
       scope = value;
@@ -193,11 +193,7 @@
 
 <style>
   .provider-usage-panel {
-    position: absolute; z-index: 90; bottom: calc(100% + 6px); right: 0; left: auto; top: auto;
-    width: min(var(--metrics-popover-width), calc(100vw - 20px)); max-height: min(480px, 70vh);
-    margin: 0; padding: 10px; border: 1px solid var(--frost-border); border-radius: 8px;
-    background: var(--frost-surface-raised); color: var(--frost-text); box-shadow: var(--frost-shadow);
-    font-family: var(--font-ui); font-size: var(--font-size-detail); line-height: 1.35;
+    z-index: 90;
     display: flex; flex-direction: column; gap: 8px; overflow: visible; box-sizing: border-box;
   }
   header { position: relative; flex: none; display: flex; align-items: center; gap: 4px; }
