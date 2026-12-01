@@ -802,6 +802,54 @@ process.on("SIGTERM", () => process.exit(0));
     expect(registry.hasSession(source)).toBe(true);
   });
 
+  it.each([
+    { policy: "default", inheritance: undefined, inherits: false },
+    { policy: "enabled", inheritance: "enabled" as const, inherits: true },
+  ])("applies the $policy model inheritance policy across registered folders", async ({ inheritance, inherits }) => {
+    const projectA = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-a-"));
+    const projectB = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-b-"));
+    testEnvironment.piExecutable = fakePiFixture();
+    testEnvironment.projectFolders = [projectA, projectB];
+    testEnvironment.anchorProject = projectA;
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, {
+      logger,
+      ...(inheritance ? { newSessionModelInheritance: inheritance } : {}),
+    });
+    registries.push(registry);
+    const source = (await registry.createSession())!;
+    await registry.setModel(source, "multi-provider", "multi-model");
+    expect(registry.sessionView(source)?.model).toMatchObject({ provider: "multi-provider", id: "multi-model" });
+
+    const next = (await registry.createSession())!;
+
+    expect(registry.sessionView(next)?.model).toMatchObject(
+      inherits ? { provider: "multi-provider", id: "multi-model" } : { provider: "e2e", id: "model" },
+    );
+  });
+
+  it("keeps a tab-new in its source folder without inheriting its model across registered folders", async () => {
+    const projectA = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-tab-a-"));
+    const projectB = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-tab-b-"));
+    testEnvironment.piExecutable = fakePiFixture();
+    testEnvironment.projectFolders = [projectA, projectB];
+    testEnvironment.anchorProject = projectA;
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, { logger });
+    registries.push(registry);
+    const source = (await registry.createSession())!;
+    await registry.setModel(source, "multi-provider", "multi-model");
+
+    const created = (await registry.createSession(false, {
+      selection: "preserve-sidebar-selection", workingDirectoryOf: source,
+    }))!;
+
+    expect(registry.activeSessionId).toBe(source);
+    expect(registry.sessionView(created)).toMatchObject({
+      status: "ready", cwd: projectA, model: { provider: "e2e", id: "model" },
+    });
+  });
+
   it("replaces an unused new session but retains one after Pi accepts a prompt", async () => {
     testEnvironment.cwd = resolve("test/fixtures");
     testEnvironment.piExecutable = fakePiFixture();
