@@ -1,7 +1,7 @@
 ---
 title: 0.17.2 交接：复审 #26 新提交，继续处理 #46
 created: 2026-12-02T01:29:36+08:00
-consumed: false # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
+consumed: true # Read by the continuation session on 2026-12-02. See PLAN.md for the current review status.
 ---
 
 ## Assume Reader

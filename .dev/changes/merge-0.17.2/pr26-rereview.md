@@ -1,0 +1,65 @@
+# PR #26：紧凑速度 badge 与计数修复复审
+
+核对时间：2026-12-02。PR：[Show live response speed in a compact footer badge](https://github.com/frostime/pi-vscode-ui/pull/26)。审查 head：`345bbb59214cf1bd5685fe8c9a177ffd119a7c6c`（包含复审期间新增的五个提交）；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。结论为 **Ready to merge**，没有发现阻塞问题。尚未获合并授权，未修改产品代码、发布评论/review、合并或推送。
+
+## 范围与结构判断
+
+按 `review-code` 完成 Stage 0、`review-pr-value`、`review-code-correctness` 和 `review-code-maintainability`。方向已由维护者确认，复审以[公开反馈](https://github.com/frostime/pi-vscode-ui/pull/26#issuecomment-7315415895)与 `.dev/changes/merge-0.17.2/pr26-response-metrics.PROTOTYPE.html` 为准。另委托只读子 Agent 检查后端与契约；本报告中的结论已由主 Agent 对照源码、测试或回放复核，不直接采用子 Agent 的判断。
+
+作者目标是紧凑展示单次模型回复的速度，并修复初始 usage 冻结计数的问题。实际 diff 为 18 个文件、+545/−74：投影新增回复计量与 `turn_start` 等待状态，共享视图传递数据，UI 新增 badge/详情并抽取三个指标弹层的公共样式；另调整 opening fragment 装配、更新测试、SPEC、三个 README 和图标 attribution 的生成路径。PR 已重基到当前 main；`git merge-tree --write-tree b5b24e9 345bbb5` 可干净合并，合成 tree 为 `b8de9352c00055d148a4c6823d493ecaaf86d5e0`。
+
+Stage 0 的七个轴：
+
+| 轴 | 变化与需核对的假设 |
+| --- | --- |
+| 状态与确定性 | `ConversationProjection` 新增当前/上次回复的内存指标，含 `turn_start` 后尚无 assistant identity 的等待状态；耗时后备值依赖 `Date.now()`。 |
+| 执行与并发 | `ResponseMetrics.svelte` 新增 250ms UI 时钟及打开弹层时的监听器；结束、切换 Session 和卸载必须清理。没有新增后端任务。 |
+| 持久化与生命周期 | 无持久化变化。计量不写入 Pi 会话文件；分支切换/完整替换清空。 |
+| 依赖与契约 | `SessionViewModel` 新增可选、可序列化的 `responseMetrics`，由共享投影产生；三个指标弹层共用样式。两产品消费同一实现，无新宿主接口或配置。图标采用内联 Lucide Gauge SVG，无新 npm 依赖；notice 生成器开始从 root notice 读取手写 attribution 段落。 |
+| 失败语义 | 无主流程错误语义变化。失败、取消和 deferred 回复不保留活动计量，也不掩盖原有会话错误。 |
+| 资源与规模 | 新增每次流式更新的内容计数与当前消息的 opening 索引集合；无跨请求无界缓存、队列或热路径 I/O。 |
+| 信任与权限 | 无新文件写入、子进程、网络或凭据能力。 |
+
+改动可逆，没有新公共配置或持久化格式。Stage 1 允许深入审查；公共样式提取服务于已确认的弹层一致性要求，没有发现无关功能扩张。
+
+## 重点核对结果
+
+- **初始正数 usage：通过。** 流式分支始终对已装配的 text、thinking、tool arguments 估算，不再优先使用中间 usage。新回归测试覆盖非零初值不变的场景。另用实际 `ConversationProjection` 构造两种 RPC 输入：累计 `message` 与当前 Pi 的 indexed delta-only 更新。两者均在 usage 一直为 `1` 时，随 400 → 4,000 个字符得到 100 → 1,000 个估算 tokens；完成后采用正式计数 `937` 和 `2500ms`，并去掉估算标记。
+- **RPC 边界：通过。** 本地 Pi v1.7.0 的 `dist/modes/json-event.js` 在 `message_update` 序列化时保留 `usage` 与去掉 `partial` 的 `assistantMessageEvent`，不转发累计 `message`。本轮验证包含这条实际 wire 路径。
+- **计时和生命周期：通过。** `turn_start` 先替换上一次测量并显示等待；首次 assistant 到达后采用 Pi 请求时间戳，保留真实请求等待而排除此前准备时间。等待状态可跨普通/恢复中的 steer delivery，失败、取消、process finalize 和分支替换清理。输出到达时即时刷新 UI 时间，不需等下一个 250ms tick，新增 DOM 测试覆盖该采样。流式不足一秒显示 `---`，完成后冻结；已检查/测试 retry、settled、Session 切换及迟到旧 identity 不覆盖新回复。另回放确认 deferred 清理、队列不携带计量，以及 opening fragment 重放不重复装配。没有把队列改造带入本 PR。
+- **紧凑 UI：通过。** badge 位于 Usage 左边，waiting 为 `---`；正常整数，1K–10K 保留一位小数 K，10K 起整 K，均向下截断；badge 不含 `≈`。详情只显示标题/关闭按钮与 Average speed、Output tokens、Elapsed 三行，估算速度和数量含 `≈`，最终正式计数去掉。没有恢复额外状态副标题或分组标签。可见差异是作者将反馈原型中的闪电改为开口仪表盘图标；其选择仍可由维护者调整，不影响计量或交互正确性。
+- **窄栏与交互：通过受控浏览器验证。** 280/330/430/1280px、Sidebar/Session Tab、waiting/streaming/completed/K-rate 共 32 组。长扩展 status 保持单行并让出空间，badge 和弹层在窗口内。每组检查 Escape 关闭及焦点返回；另检查外部焦点、Usage/Context 切换和清空计量。真实组件渲染的 [280px 流式截图](pr26-review-evidence/response-280.png) 使用合成数据，不是实际模型请求。
+- **公共样式与所有权：通过。** Response/Usage/Context 使用同一公共指标样式，独立组件保留私有布局；计数/结束状态归投影，UI 只推导活动耗时与速度。共享 TypeScript/UI 检查和候选 Webview 构建通过，无需 Desktop 专有适配。
+- **图标与 attribution：许可内容核对通过，生成器有非阻塞细节。** 用 GitHub API 核对 Lucide `icons/gauge.svg` 与上游 LICENSE；路径和 ISC 版权/许可与 PR 一致。root 与 VS Code notice 已含 attribution。生成器保留这段文本，行尾筛选问题见下节。
+
+## Findings 与非阻塞建议
+
+未发现 Major/Blocker 或未决范围问题。可以合入，但仍需维护者授权及最终集成检查。
+
+- **🔵 Minor：notice 生成器的行尾匹配。** `scripts/generate-notices.mjs:26` 的 Desktop theme 标题过滤固定要求 LF，但候选实际 root notice 使用 CRLF。隔离执行完整生成器（只替换 pnpm license 列表这个外部边界）确认：LF 输入正确排除该段，实际 CRLF 输入则把 Desktop theme 段也复制进 VS Code notice。Lucide 和其他必要 attribution 均保留，没有缺失许可，因此不阻塞合并。最小改进是先统一行尾或让标题匹配同时接受 CRLF。
+- **可选测试建议：** `PiAssistantMessageAdapter.ts` 新增的非空 opening fragment → indexed start → 相同 delta 重放逻辑，本次独立回放已通过，但作者没有为该分支保留自动回归测试。可在现有 adapter 测试中补一条；不将它升级为合入阻塞。
+
+相关项：#46 与本 PR 共享 Composer 附近的界面，最终组合仍需检查；#19/#30 的队列归属仍单独挂起。针对 open PR/issue 的 `metrics OR speed OR token` 搜索未发现直接竞争实现；#14 的侧问功能不是本 PR 的前置条件。
+
+## 验证与边界
+
+从精确最新 head 用 `git archive` 导出普通文件到忽略目录 `tmp/pr26-r3/source/`，复用主仓库已安装依赖的向上解析，没有创建依赖 junction、切换分支或修改产品文件。以下结果均在 `345bbb5` 重跑，不复用 `c31efe3` 的旧结果。
+
+| 本轮实际执行 | 结果 |
+| --- | --- |
+| `ConversationProjection`、`PiAssistantMessageAdapter`、`SessionViewState` 三个测试文件 | 76 项通过 |
+| `chatHostInputs.dom`、`providerUsagePanel.dom` 两个测试文件 | 39 项通过 |
+| shared core/shared TypeScript 检查 | 通过，零诊断 |
+| shared UI `svelte-check` | 0 errors；1 项既有 `ExtensionUiRequestCard.svelte` a11y warning，不在 diff 中 |
+| 精确候选 VS Code Webview Vite build | 通过；保留工具的 chunk-size advisory，未据此认定产品 bundle gate 通过 |
+| 新 head 的构造 RPC 回放 | 两种流式事件形式、final count、settle/reset、opening replay、队列隔离、deferred 清理通过 |
+| Chrome 实际 ClientApp + 受控宿主 snapshot | 32 组布局/状态检查，零布局断言失败；弹层/键盘检查通过；无捕获到的运行时异常 |
+| notice 生成器隔离执行 | 必要 attribution 保留；确认 CRLF 输入多带 Desktop theme 段的 Minor |
+
+本轮没有运行完整 `pnpm check`、原生 VS Code Extension Host、Desktop GUI、真实模型请求、重新打包或原生主题验收。浏览器截图使用默认暗色样式；浅色/高对比原生宿主未复验，新增样式沿用语义变量。作者自报的全量检查和打包结果不计入本轮证据。最终合入内容仍须执行 `pnpm check`。
+
+最新 head 的本地运行材料在 `tmp/pr26-r3/`：`core-tests.log`、`dom-tests.log`、`core-typecheck.log`、`shared-typecheck.log`、`ui-typecheck.log`、`webview-build.log`、`probe.ts`、`replay.log`、`browser-check.mjs`、`browser-results.json`、`notices-probe.mjs` 和 `notices-results.json`。这些文件不随 Git 同步；本报告和保留截图已包含审查结论所需事实。
+
+## 下一步
+
+#26 可等待合并授权，无需再次发布首轮反馈。#46 的 head 仍为 `324fabc9ccc7d5a2169f8b8aefc018603c6505a5`，没有作者更新，其窄栏发送/停止操作组收缩问题仍为 Changes required；见 `.dev/changes/merge-0.17.2/pr46-review.md`。由维护者决定先向作者反馈，还是接管最小布局修复；本轮未代作决定。
