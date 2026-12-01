@@ -186,6 +186,31 @@ describe("indexed workspace path search", () => {
     }
   });
 
+  it("keeps the listings of the four workspaces searched last and stops the oldest one's", async () => {
+    const processes: FakeFdProcess[] = [];
+    const argumentLists: string[][] = [];
+    const search = new WorkspaceFileSearch({
+      discoverFd: () => Promise.resolve(modernFd),
+      spawnFd: (_command, args) => {
+        argumentLists.push([...args]);
+        return track(processes);
+      },
+    });
+    const workspaces = ["/w1", "/w2", "/w3", "/w4", "/w5"];
+    for (const [index, cwd] of workspaces.entries()) {
+      const pending = search.search(cwd, "", 5, new Set(), searchOptions);
+      // Each workspace starts its listing and the query's own run; only the latter ends.
+      await vi.waitFor(() => expect(processes).toHaveLength((index + 1) * 2));
+      const queryRun = [index * 2, index * 2 + 1].find((at) => argumentLists[at]!.includes("--max-results"))!;
+      processes[queryRun]!.finish(0, []);
+      await pending;
+    }
+
+    const listingOf = (cwd: string): FakeFdProcess => processes[argumentLists.findIndex((args) => !args.includes("--max-results") && args.includes(cwd))]!;
+    expect(listingOf("/w1").kill).toHaveBeenCalledWith("SIGKILL");
+    for (const cwd of workspaces.slice(1)) expect(listingOf(cwd).kill).not.toHaveBeenCalled();
+    search.dispose();
+  });
 });
 
 function track(processes: FakeFdProcess[]): ChildProcess {
