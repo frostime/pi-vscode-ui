@@ -127,8 +127,11 @@ const RANK_BATCH = 20_000;
 
 /**
  * The best `limit` listing entries for `query`, ranked as fd results are. `prefix` limits the
- * search to one directory, as a query's directory part does for fd. A large listing is ranked
- * in batches; `cancelled` ends the work early, with no result, when a newer query arrives.
+ * search to one directory, as a query's directory part does for fd. It is the query's own
+ * spelling of that directory, which a case-insensitive file system accepts in any case, while
+ * the listing holds the names on disk; the two are compared without regard to case. A large
+ * listing is ranked in batches; `cancelled` ends the work early, with no result, when a newer
+ * query arrives.
  */
 export async function rankIndexedEntries(
   entries: readonly IndexedEntry[],
@@ -139,6 +142,7 @@ export async function rankIndexedEntries(
   cancelled: () => boolean = () => false,
 ): Promise<WorkspaceFileCandidateView[] | undefined> {
   const needle = query.trim().toLowerCase();
+  const lowerPrefix = prefix.toLowerCase();
   const top: WorkspaceFileCandidateView[] = [];
   for (let index = 0; index < entries.length; index++) {
     if (index > 0 && index % RANK_BATCH === 0) {
@@ -146,7 +150,7 @@ export async function rankIndexedEntries(
       if (cancelled()) return undefined;
     }
     const entry = entries[index]!;
-    if (prefix && !entry.path.startsWith(prefix)) continue;
+    if (lowerPrefix && !entry.lowerPath.startsWith(lowerPrefix)) continue;
     // Every candidate contains the query's characters in order; most paths fail this cheaply.
     if (needle && !containsInOrder(entry.lowerPath, needle)) continue;
     // Without a query, an unboosted path scores lower the longer it is (`rankFileCandidate`),

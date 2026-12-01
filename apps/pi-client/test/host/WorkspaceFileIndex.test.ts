@@ -1,5 +1,8 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
@@ -83,6 +86,13 @@ describe("workspace file index", () => {
     const ranked = await rankIndexedEntries(entries, "", "", 2, new Set(["z/zz/zzz/boosted.ts"]));
     expect(ranked?.map((item) => item.path)).toEqual(["z/zz/zzz/boosted.ts", "short.ts"]);
   });
+
+  it("limits a query to its directory whatever case the query names it in", async () => {
+    const entries = ["src/components/Card.ts", "srcs/components/Other.ts", "docs/src/components.md"]
+      .map((path) => ({ path, lowerPath: path.toLowerCase(), isDirectory: false }));
+    const ranked = await rankIndexedEntries(entries, "SRC/comp", "SRC/", 5, new Set());
+    expect(ranked?.map((item) => item.path)).toEqual(["src/components/Card.ts"]);
+  });
 });
 
 describe("indexed workspace path search", () => {
@@ -112,6 +122,38 @@ describe("indexed workspace path search", () => {
     expect(processes).toHaveLength(2);
     search.dispose();
   });
+
+  it("finds a directory's files when the query names the directory in another case", async () => {
+    // A case-insensitive file system accepts "SRC/" for "src/", and fd lists the name on disk.
+    // The directory here is "SRC" so the query resolves on any file system.
+    const cwd = await mkdtemp(join(tmpdir(), "frostpi-file-index-"));
+    const processes: FakeFdProcess[] = [];
+    const argumentLists: string[][] = [];
+    const search = new WorkspaceFileSearch({
+      discoverFd: () => Promise.resolve(modernFd),
+      spawnFd: (_command, args) => {
+        argumentLists.push([...args]);
+        return track(processes);
+      },
+    });
+    try {
+      await mkdir(join(cwd, "SRC"));
+      const first = search.search(cwd, "SRC/co", 5, new Set(), searchOptions);
+      await vi.waitFor(() => expect(processes).toHaveLength(2));
+      const listing = argumentLists.findIndex((args) => !args.includes("--max-results"));
+      processes[1 - listing]!.finish(0, []);
+      await first;
+
+      processes[listing]!.finish(0, ["src/", "src/components/", "src/components/Card.ts", "docs/src/components.md"]);
+      const fromListing = await search.search(cwd, "SRC/co", 5, new Set(), searchOptions);
+      expect(fromListing.map((candidate) => candidate.path)).toEqual(["src/components", "src/components/Card.ts"]);
+      expect(processes).toHaveLength(2);
+    } finally {
+      search.dispose();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
 });
 
 function track(processes: FakeFdProcess[]): ChildProcess {
