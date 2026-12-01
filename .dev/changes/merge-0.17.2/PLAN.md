@@ -6,11 +6,11 @@
 
 - **基线（已完成）**：0.17.1 发版（`main` @ `910c774`，2026-11-29）。PR #19–#29 及相关新 PR 粗筛完成，批次划定：前置 #26、#28；挂起 #19+#30（互锁）、#27（预算未定）。证据：PRE-REVIEW 第 1–5 节。残余约束：后续阶段不得引入与挂起项冲突的第二套队列/继承机制（watchpoints 见 PRE-REVIEW 第 4 节）。
 - **Phase 2：前置批评审与合入（#28、#44、#26）** `<< CURRENT`
-  - 目标：把 #28、#44、#26 评审到可合入，先集成到 `quasi-main`，最终合入 `main`。解决 [I1]、[I2]、[I5]。维护者已决定先合 #44（`quasi-main` @ `80892d7`），#28、#26 继续推进；最终 `main` 出口门不变。
+  - 目标：把 #28、#44、#26 评审到可合入，先集成到 `quasi-main`，最终合入 `main`。解决 [I1]、[I2]、[I5]。#44 与 #28（含维护者收尾）已在本地 `quasi-main` 集成并通过全量检查，剩余 #26；最终 `main` 出口门不变。
   - 出口门（exit gate）：三个 PR 经 `review-code` 评审通过、（如需）修改完成，合入后的 `main` 上 `pnpm check` 通过。
   - 分支预案：若正式评审发现超出粗筛判断的结构性问题 → 该 PR 转 `blocked` 并从本批移除（记一行原因），Phase 3 改为按剩余内容由维护者决定是否发版；其余项不受阻。
 - **Phase 3：发版 0.17.2**
-  - 目标：按 `.dev/docs/release.md` 发 0.17.2：`pnpm version:set`、CHANGELOG 记录两项特性、打包与发布检查。
+  - 目标：按 `.dev/docs/release.md` 发 0.17.2：`pnpm version:set`、CHANGELOG 记录实际落地内容、打包与发布检查。
   - 出口门：release 文档要求的检查全部通过。
   - 下游保持粗略：内容以 Phase 2 实际落地为准。
 - **Phase 4：挂起项去向与下一批**
@@ -23,23 +23,23 @@
 
 **执行流**：
 
-1. 维护者拍板 [I1]，据此产出 #28 的评审要求清单（含 PRE-REVIEW 第 5 节指出的继承范围核对修改点）。
-2. 独立会话分别对 #28、#44、#26 跑 `review-code`，各自只带 PRE-REVIEW 中该 PR 的 watchpoints 与待定项；三项评审无共享文件域，可并行。
-3. 评审通过后：需要修改的，把要求发布给外部作者（ytskuh / kyuz0）；若要维护者接管收尾，属新增工作，届时单独确认（粗筛阶段未定接管）。#44 已复审通过；按当前 `CONTRIBUTING.md`，CHANGELOG 由维护者在发版时维护，作者已在 PR 描述提供建议条目，不要求补改 release 文件。
-4. 先在 `quasi-main` 集成：#44 已合入（`80892d7`，保留完整 head `ace11f2`），合并内容的全量 `pnpm check` 通过。后续推进 #28，再处理 #26 的 rebase 与评审；冲突需基于届时基线重新核对。每次集成后跑 `pnpm check`，本批完成后再合入 `main`。
+1. [I1] 已定并落实：VS Code 单根继承、多根跳过；Desktop 从选中 Project 的活动会话继承。维护者接管 #28 的范围限制与两处启动错误处理，未要求作者返工。
+2. #28、#44 已完成评审，#28 的维护者补丁另经独立复核；剩余 #26 使用 `review-code`，带入 PRE-REVIEW 的相关 watchpoints。
+3. #28 已留言告知作者无需再改，计划随 0.17.2 发布。#26 若需作者修改，发布要求后再决定是否接管，不沿用 #28 的接管授权。CHANGELOG 由维护者在发版时编写。
+4. 本地 `quasi-main` 已集成 #44（`80892d7`）、#28（`7c65ca0`）及 #28 收尾（`c0c3d3b`），全量检查通过；继续处理 #26 的 rebase 与评审，冲突基于届时基线重新核对。本批完成后再合入 `main` 并执行最终出口检查。
 
 **出口门**：#28、#44、#26 均合入 `main`，合并后 `pnpm check` 通过。
 
-**Now:** #44 已合入本地 `quasi-main`，未推送、未合入 `main`；等待维护者决定 [I1]（#28 继承范围），[I2]（#26 rebase + 评审）也可推进。
+**Now:** #28、#44 已合入本地 `quasi-main`，未推送、未合入 `main`；下一项为 [I2]（#26 rebase + 评审）。本次未升级版本或发布。
 
 ## Issues
 
-### I1 · #28 继承范围规则未定
+### I1 · #28 范围已定，维护者收尾已集成
 
-- **Status:** needs-discussion（维护者决策，对应 PRE-REVIEW D1）
-- **Causal context:** 粗筛发现 #28 从 `workingDirectoryOf ?? 活动会话` 取继承来源，未核对来源会话目录与新会话目标目录是否一致，可能跨 workspace / Project 继承模型。范围如何限定是产品决策，不是 PR 内可自行确定的实现细节。
-- **Blocked by:** 无（等待维护者在 PRE-REVIEW 第 6 节 D1 的选项中选定）。
-- **Resolution:** 维护者确认继承范围规则 → 写入 #28 评审要求 → 评审时验证实现符合该规则并有测试固化。完成判据：规则成文 + #28 合入。
+- **Status:** integrated（本地 `quasi-main` 已合入；等待批次进入 `main`）
+- **Causal context:** 维护者选择限制支持范围而非实现多根匹配：VS Code 只有一个 workspace folder 时继承（含授权 worktree），multi-root 的普通和标签页新建均跳过；Desktop 保持选中 Project 的活动会话来源，不按注册 Project 总数禁用。深审另复现 stderr 包装丢失错误类型、模型切换超时被吞掉后迟到生效两项问题，维护者授权本地修复。
+- **Blocked by:** 本批其余 PR 完成后进入 `main`；无 #28 自身阻塞项。
+- **Resolution:** 原 head `c341889` 合并于 `7c65ca0`；范围补丁 `46304b9`、RPC 失败语义补丁 `f49f614` 经 `c0c3d3b` 合回 `quasi-main`。全量 `pnpm check` 在 `f49f614` 通过，最终合并的 `apps/`、`packages/` 内容与该检查点一致；独立复核未发现本次补丁的阻塞问题，未运行真实 GUI/native 检查。相对原 PR 的补丁涉及预定 9 个源码/测试/SPEC 文件，无结构性 SHAPE 漂移。已向作者反馈无需再改，计划纳入 0.17.2：[PR 留言](https://github.com/frostime/pi-vscode-ui/pull/28#issuecomment-7306496780)。实施与证据见 `.dev/changes/pr28-model-inheritance/README.md`。#38 后续合入时仍需核对 fork 的源模型选择与新建继承互不覆盖。
 
 ### I5 · #44 复审通过，已合入 quasi-main
 

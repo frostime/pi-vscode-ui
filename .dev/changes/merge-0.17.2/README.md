@@ -11,10 +11,10 @@
 
 ## 文档
 
-- [PLAN.md](PLAN.md)：活动文档——Mainline 阶段、Current Phase、Issues（I1–I4）与 PR 状态回写处。
+- [PLAN.md](PLAN.md)：活动文档——Mainline 阶段、Current Phase、Issues（I1–I5）与 PR 状态回写处。
 - [PRE-REVIEW.md](PRE-REVIEW.md)：2026-11-30 粗筛快照（扫描集合、冲突实测、watchpoints、预审结论、待定决策 D1–D3），除勘误外不再更新。
 
-## 快照：当前候选集
+## 建档时的候选快照（2026-11-30；当前状态见 PLAN）
 
 | 顺序 | PR | 主题 | 状态 |
 |---|---|---|---|
