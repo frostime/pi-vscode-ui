@@ -101,6 +101,27 @@ describe("response metrics", () => {
     }
   });
 
+  it("averages newly delivered output at its arrival time between clock ticks", async () => {
+    vi.useFakeTimers();
+    const clock = vi.spyOn(globalThis, "setInterval");
+    try {
+      const startedAt = Date.now();
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics: { startedAt } } });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      await fireEvent.click(trigger);
+      const clocksBeforeOutput = clock.mock.calls.length;
+      vi.advanceTimersByTime(2_430);
+      await view.rerender({ session: { ...session(), responseMetrics: { startedAt, outputTokens: 420, estimated: true } } });
+      expect(trigger.textContent?.trim()).toBe("172");
+      expect(view.getByText("≈172.8 tok/s")).toBeTruthy();
+      expect(view.getByText("2.4 s")).toBeTruthy();
+      expect(clock.mock.calls.length).toBe(clocksBeforeOutput);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it.each([[999.9, "999"], [1_000, "1.0K"], [1_299, "1.2K"], [9_999, "9.9K"], [10_000, "10K"], [19_999, "19K"]])(
     "truncates %s tokens per second to %s", (rate, badge) => {
       const view = render(SessionMetrics, { session: { ...session(), responseMetrics: {

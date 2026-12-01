@@ -18,6 +18,11 @@
   const badge = $derived(rate === undefined ? "---" : compactRate(rate));
   const label = $derived(rate === undefined ? heading + ": waiting for output speed" : heading + ": " + badge + " tokens per second");
 
+  // Pair each new count with the instant it arrived, even between elapsed-time ticks.
+  $effect.pre(() => {
+    if (liveStart !== undefined && response.outputTokens !== undefined) now = Date.now();
+  });
+
   $effect(() => {
     if (liveStart === undefined) return;
     now = Date.now();
