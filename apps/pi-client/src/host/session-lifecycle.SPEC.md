@@ -24,7 +24,7 @@ VS Code's default anchor is the active editor's workspace folder, otherwise the 
 
 For the Pi runtime, a regular or temporary new chat inherits its source Session's provider and model before accepting prompts. VS Code supports this only with one workspace folder, including its authorized worktrees; multi-root workspaces skip inheritance for both ordinary and tab-new Sessions. A tab-new uses its source tab's model, while ordinary New uses the sidebar selection. Desktop inherits from the selected Project's active Session regardless of how many Projects are registered. Without an available source model, the new chat keeps Pi's startup choice.
 
-If Pi rejects the model, the chat uses Pi's startup choice. Custom launches, explicit provider/model/key arguments and resumed chats follow Pi's own startup selection; non-Pi runtimes do not inherit.
+If Pi explicitly rejects the model, the chat reads back Pi's state and continues with its startup choice. A timeout or process failure leaves selection unconfirmed: startup fails and stops its child rather than reporting a ready Session that may change models later. Custom launches, explicit provider/model/key arguments and resumed chats follow Pi's own startup selection; non-Pi runtimes do not inherit.
 
 ## Readiness and turn completion
 

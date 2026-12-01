@@ -873,8 +873,8 @@ export class SessionRuntime {
         try {
           await api.setModel(inheritedModel.provider, inheritedModel.id);
         } catch (error) {
-          // Keep the chat usable if Pi cannot select an unavailable model.
-          if (!(error instanceof PiRpcCommandError)) throw error;
+          // A timed-out selection may still apply; only an explicit rejection permits fallback.
+          if (!(error instanceof PiRpcCommandError) || error.reason !== "rejected") throw error;
         }
         if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
         state = await api.getState();
@@ -891,6 +891,8 @@ export class SessionRuntime {
       this.#notifyChange();
       void this.#loadSessionInformation(api);
     } catch (error) {
+      if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
+      await connection.stop();
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
       const message = errorMessage(error);
       this.#viewState.setStatus("failed", message);
