@@ -15,8 +15,9 @@
     ? response.outputTokens * 1000 / elapsed : undefined);
   const prefix = $derived(response.estimated ? "≈" : "");
   const heading = $derived(response.durationMs === undefined ? "Model request" : "Last model request");
-  const badge = $derived(rate === undefined ? "---" : compactRate(rate));
-  const label = $derived(rate === undefined ? heading + ": waiting for output speed" : heading + ": " + badge + " tokens per second");
+  let badgeRate = $state<number>();
+  const badge = $derived(badgeRate === undefined ? "---" : compactRate(badgeRate));
+  const label = $derived(badgeRate === undefined ? heading + ": waiting for output speed" : heading + ": " + badge + " tokens per second");
 
   // Pair each new count with the instant it arrived, even between elapsed-time ticks.
   $effect.pre(() => {
@@ -28,6 +29,21 @@
     now = Date.now();
     const timer = setInterval(() => { now = Date.now(); }, 250);
     return () => clearInterval(timer);
+  });
+
+  let sampledStart: number | undefined;
+  let nextBadgeAt = 0;
+  $effect(() => {
+    if (liveStart !== sampledStart) {
+      sampledStart = liveStart;
+      nextBadgeAt = 0;
+      badgeRate = undefined;
+    }
+    // Publish the first sample and final result immediately; limit only live footer changes.
+    if (liveStart === undefined || now >= nextBadgeAt) {
+      badgeRate = rate;
+      if (rate !== undefined) nextBadgeAt = now + 1000;
+    }
   });
 
   $effect(() => {
