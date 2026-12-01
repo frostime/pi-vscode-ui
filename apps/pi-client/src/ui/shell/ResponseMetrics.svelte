@@ -67,7 +67,12 @@
 <div bind:this={wrap} class="response-metrics">
   <button bind:this={trigger} class="metrics-trigger response-trigger" type="button" aria-label={label} title={label}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => { open = !open; }}>
-    <span class="codicon codicon-dashboard" aria-hidden="true"></span><span>{badge}</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="m12 14 4-4" />
+      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+    </svg>
+    <span>{badge}</span>
   </button>
   {#if open}
     <dialog open class="metrics-popover response-panel" aria-label={heading}>
@@ -89,7 +94,7 @@
 
 <style>
   .response-trigger { justify-content: center; gap: 2px; min-width: calc(4ch + 1.4em + 6px); padding: 0 2px; font-variant-numeric: tabular-nums; }
-  .response-trigger .codicon { font-size: 1.4em; }
+  .response-trigger svg { width: 1.4em; height: 1.4em; flex-shrink: 0; }
   .response-panel { z-index: 80; overflow: auto; overscroll-behavior: contain; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
   header strong { font-size: var(--font-size-compact); font-weight: 600; }
