@@ -46,8 +46,16 @@ export function rankFileCandidate(
   }
 
   if (boosts.has(normalizedPath)) score += 180;
-  score -= Math.min(normalizedPath.length / 8, 60);
+  score -= pathLengthPenalty(normalizedPath);
   return { path: normalizedPath, name, directory, score, isDirectory };
+}
+
+/**
+ * What a candidate's score loses for the length of its path, so that of two equal matches
+ * the shorter path ranks first.
+ */
+export function pathLengthPenalty(path: string): number {
+  return Math.min(path.length / 8, 60);
 }
 
 function pathSegmentStartsWith(path: string, query: string): boolean {

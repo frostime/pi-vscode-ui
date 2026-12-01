@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 
 import type { WorkspaceFileCandidateView } from "../../shared/model/workspaceFileModel.js";
-import { parseFdOutput, rankFileCandidate, type FdEntry } from "./fdResults.js";
+import { parseFdOutput, pathLengthPenalty, rankFileCandidate, type FdEntry } from "./fdResults.js";
 
 /** A larger workspace is not indexed; its queries keep going to fd one by one. */
 export const MAX_INDEX_ENTRIES = 1_000_000;
@@ -153,9 +153,11 @@ export async function rankIndexedEntries(
     if (lowerPrefix && !entry.lowerPath.startsWith(lowerPrefix)) continue;
     // Every candidate contains the query's characters in order; most paths fail this cheaply.
     if (needle && !containsInOrder(entry.lowerPath, needle)) continue;
-    // Without a query, an unboosted path scores lower the longer it is (`rankFileCandidate`),
-    // so one that scores below a full list's last needs no ranking.
-    if (!needle && top.length >= limit && !boosts.has(entry.path) && lengthPenalty(entry.path) > lengthPenalty(top.at(-1)?.path ?? "")) continue;
+    // Without a query, `rankFileCandidate` gives every path the same score less
+    // `pathLengthPenalty`, and a boost only adds to it. An unboosted path with a larger
+    // penalty than a full list's last entry therefore scores below that entry, whether or
+    // not the entry is boosted, and cannot enter the list: it is skipped without being ranked.
+    if (!needle && top.length >= limit && !boosts.has(entry.path) && pathLengthPenalty(entry.path) > pathLengthPenalty(top.at(-1)?.path ?? "")) continue;
     const candidate = rankFileCandidate(entry.path, query, boosts, entry.isDirectory);
     if (!candidate) continue;
     const last = top.at(-1);
@@ -169,10 +171,6 @@ export async function rankIndexedEntries(
 
 export function compareCandidates(left: WorkspaceFileCandidateView, right: WorkspaceFileCandidateView): number {
   return right.score - left.score || left.path.localeCompare(right.path);
-}
-
-function lengthPenalty(path: string): number {
-  return Math.min(path.length / 8, 60);
 }
 
 function containsInOrder(value: string, needle: string): boolean {

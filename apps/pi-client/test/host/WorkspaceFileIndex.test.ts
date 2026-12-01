@@ -7,10 +7,11 @@ import { PassThrough } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { rankIndexedEntries, WorkspaceFileIndex } from "../../src/host/file-search/WorkspaceFileIndex.js";
+import { compareCandidates, rankIndexedEntries, WorkspaceFileIndex } from "../../src/host/file-search/WorkspaceFileIndex.js";
 import { WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
 import { MAX_FD_RESULTS, type WorkspaceFileSearchOptions } from "../../src/host/file-search/fdArgs.js";
 import type { FdExecutable } from "../../src/host/file-search/fdExecutable.js";
+import { rankFileCandidate } from "../../src/host/file-search/fdResults.js";
 
 const searchOptions: WorkspaceFileSearchOptions = { excludeRules: [], respectIgnoreFiles: true, followSymlinks: false };
 const modernFd: FdExecutable = { command: "fd", version: "10.4.2", supportsDirectoryMarkers: true };
@@ -85,6 +86,37 @@ describe("workspace file index", () => {
     const entries = ["a/b/c/long.ts", "short.ts", "mid/file.ts", "z/zz/zzz/boosted.ts"].map((path) => ({ path, lowerPath: path, isDirectory: false }));
     const ranked = await rankIndexedEntries(entries, "", "", 2, new Set(["z/zz/zzz/boosted.ts"]));
     expect(ranked?.map((item) => item.path)).toEqual(["z/zz/zzz/boosted.ts", "short.ts"]);
+  });
+
+  it("keeps, for an empty query, exactly the paths that ranking every path keeps", async () => {
+    // Paths skipped without ranking must be ones `rankFileCandidate` would rank below the list.
+    const deep = "packages/".repeat(60);
+    const entries = [
+      { path: `${deep}capped-a.ts`, isDirectory: false },
+      { path: "src/features/conversation", isDirectory: true },
+      { path: "src/features/conversation/AgentTurn.svelte", isDirectory: false },
+      { path: "b.ts", isDirectory: false },
+      { path: `${deep}boosted.ts`, isDirectory: false },
+      { path: "docs", isDirectory: true },
+      { path: "src/main.ts", isDirectory: false },
+      { path: `${deep}capped-b.ts`, isDirectory: false },
+      { path: "a.ts", isDirectory: false },
+      { path: "src/features/composer/Composer.svelte", isDirectory: false },
+    ].map((entry) => ({ ...entry, lowerPath: entry.path.toLowerCase() }));
+    const boosts = new Set([`${deep}boosted.ts`, "src/features/composer/Composer.svelte"]);
+    const everyPathRanked = entries
+      .map((entry) => rankFileCandidate(entry.path, "", boosts, entry.isDirectory)!)
+      .sort(compareCandidates)
+      .map((candidate) => candidate.path);
+
+    // The list fills in listing order, so both orders are tried: a path met after the list is
+    // full is the one that can be skipped.
+    for (const listing of [entries, [...entries].reverse()]) {
+      for (const limit of [1, 2, 3, 5, 8, entries.length]) {
+        const ranked = await rankIndexedEntries(listing, "", "", limit, boosts);
+        expect(ranked?.map((item) => item.path)).toEqual(everyPathRanked.slice(0, limit));
+      }
+    }
   });
 
   it("limits a query to its directory whatever case the query names it in", async () => {
