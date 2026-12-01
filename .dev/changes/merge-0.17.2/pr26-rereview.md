@@ -1,6 +1,6 @@
 # PR #26：紧凑速度 badge 与计数修复复审
 
-核对时间：2026-12-02。PR：[Show live response speed in a compact footer badge](https://github.com/frostime/pi-vscode-ui/pull/26)。审查 head：`345bbb59214cf1bd5685fe8c9a177ffd119a7c6c`（包含复审期间新增的五个提交）；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。结论为 **Ready to merge**，没有发现阻塞问题。尚未获合并授权，未修改产品代码、发布评论/review、合并或推送。
+核对时间：2026-12-02。PR：[Show live response speed in a compact footer badge](https://github.com/frostime/pi-vscode-ui/pull/26)。审查 head：`345bbb59214cf1bd5685fe8c9a177ffd119a7c6c`（包含复审期间新增的五个提交）；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。结论为 **Ready to merge**，没有发现阻塞问题。维护者随后授权准备本地 F5 测试分支，现已 checkout `test/pr26-f5`，完整检查通过，等待手动验收；未修改贡献者代码、发布评论/review、合入主线或推送。
 
 ## 范围与结构判断
 
@@ -56,10 +56,23 @@ Stage 0 的七个轴：
 | Chrome 实际 ClientApp + 受控宿主 snapshot | 32 组布局/状态检查，零布局断言失败；弹层/键盘检查通过；无捕获到的运行时异常 |
 | notice 生成器隔离执行 | 必要 attribution 保留；确认 CRLF 输入多带 Desktop theme 段的 Minor |
 
-本轮没有运行完整 `pnpm check`、原生 VS Code Extension Host、Desktop GUI、真实模型请求、重新打包或原生主题验收。浏览器截图使用默认暗色样式；浅色/高对比原生宿主未复验，新增样式沿用语义变量。作者自报的全量检查和打包结果不计入本轮证据。最终合入内容仍须执行 `pnpm check`。
+复审阶段的证据不包含原生 VS Code Extension Host、Desktop GUI、真实模型请求、重新打包或原生主题验收。浏览器截图使用默认暗色样式；浅色/高对比原生宿主未复验，新增样式沿用语义变量。作者自报的全量检查和打包结果不计入本轮证据。后续本地测试分支的完整 `pnpm check` 已通过，见下节；加入其他 PR 后仍须验证最终组合内容。
 
 最新 head 的本地运行材料在 `tmp/pr26-r3/`：`core-tests.log`、`dom-tests.log`、`core-typecheck.log`、`shared-typecheck.log`、`ui-typecheck.log`、`webview-build.log`、`probe.ts`、`replay.log`、`browser-check.mjs`、`browser-results.json`、`notices-probe.mjs` 和 `notices-results.json`。这些文件不随 Git 同步；本报告和保留截图已包含审查结论所需事实。
 
+## 本地 F5 验收
+
+维护者授权准备独立分支供手动 F5。已从 `quasi-main @ a61e361` 创建并 checkout `test/pr26-f5`，通过 merge commit `8658c74` 纳入精确 #26 `345bbb5`；产品源码与该候选一致，未纳入 #46，未修改 `main`/`quasi-main` 或推送。
+
+`pnpm check` 在 `8658c74` 全部通过：版本策略、lint、全产品类型检查、测试、两产品 JS 构建和 bundle 预算。五个包的测试分别为 RPC 45、provider usage 162、pi-client 478、VS Code 517 通过/1 跳过、Desktop 229；另有 13 项工程脚本测试通过。保留既有 ExtensionUiRequestCard a11y warning 和构建 advisory，没有错误。随后执行与 F5 prelaunch 相同的 `FROSTPI_SOURCEMAP=1 pnpm build:vscode`，成功产出调试 bundle/source maps。检查及构建后工作区干净；日志为 `tmp/pr26-f5/check.log` 和 `tmp/pr26-f5/debug-build.log`。
+
+维护者可以直接按 F5，选择 **Run FrostPi Extension**；现有 `build:debug` prelaunch 会再次构建，无需安装依赖或改配置。Agent 没有启动 GUI，以下仍待维护者实际验收：
+
+1. 在调试窗口中用新建或 Temporary Session 发一条正常请求。等待时显示 `---`，输出后速度随内容变化；结束后数值稳定，provider 提供正式计数时详情去掉 `≈`。
+2. 点击 Usage 左边的仪表盘 badge，确认 Average speed、Output tokens、Elapsed 三行可读。按 Escape 关闭，再检查 Usage/Context 弹层没有异常。
+3. 缩窄侧栏至约 280px，确认指标保持单行、弹层不越界、输入框可用。
+4. 在一次流式回复中按 Stop，确认计量清除；再次发送后正常从等待状态开始。
+
 ## 下一步
 
-#26 可等待合并授权，无需再次发布首轮反馈。#46 的 head 仍为 `324fabc9ccc7d5a2169f8b8aefc018603c6505a5`，没有作者更新，其窄栏发送/停止操作组收缩问题仍为 Changes required；见 `.dev/changes/merge-0.17.2/pr46-review.md`。由维护者决定先向作者反馈，还是接管最小布局修复；本轮未代作决定。
+等待 F5 验收结果及主线合并授权，无需再次发布首轮反馈。#46 的 head 仍为 `324fabc9ccc7d5a2169f8b8aefc018603c6505a5`，没有作者更新，其窄栏发送/停止操作组收缩问题仍为 Changes required；见 `.dev/changes/merge-0.17.2/pr46-review.md`。由维护者决定先向作者反馈，还是接管最小布局修复；本轮未代作决定。
