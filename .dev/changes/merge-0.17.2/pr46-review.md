@@ -1,6 +1,6 @@
 # PR #46：对话与模型名可用宽度评审
 
-核对时间：2026-12-01。PR：[Use the available width for conversations and model names](https://github.com/frostime/pi-vscode-ui/pull/46)。审查 head：`324fabc9ccc7d5a2169f8b8aefc018603c6505a5`；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。当前结论为 **Changes required**。未修改产品代码、未向作者发布反馈、未合并或推送。
+核对时间：2026-12-02。PR：[Use the available width for conversations and model names](https://github.com/frostime/pi-vscode-ui/pull/46)。审查 head：`324fabc9ccc7d5a2169f8b8aefc018603c6505a5`；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。原始 PR 仍为 **Changes required**。已在 `fix/pr46-composer-width @ 48a265b` 加入维护者一行补丁，主问题解决且完整检查通过；补丁后的 Steer/Queue 菜单有一项非阻塞窄栏越界，待维护者决定是否一并修复。没有合入 `quasi-main`/`main`、向作者发布反馈或推送。
 
 ## 范围与结构判断
 
@@ -39,7 +39,25 @@ Stage 0 的七个轴中，只有展示契约变化：VS Code 从固定最大内�
 .composer-toolbar-right { flex-shrink: 0; }
 ```
 
-该最小方案在 Sidebar / Session Tab、280 / 330 / 430px、空闲 / 流式有草稿的 12 组检查中均保留完整操作组，没有引入模型与 thinking 控件重叠。正式修改仍需作者采用、验证，并提供上述窄栏场景的回归证据；不建议恢复任意模型名称固定宽度上限来掩盖布局分配问题。
+此规则已作为维护者补丁 `48a265b` 加入共享 `composer.css`，没有恢复固定模型名称宽度上限。实际源码构建的验证确认右侧操作组保留完整宽度、模型名称让出剩余空间；菜单的独立边界见下节。
+
+## 维护者补丁复核与待决 Minor
+
+维护者授权：若确认主问题、仅需小修且有高把握，由维护者拉取并修复，不再要求作者来回修改，实际合入后在 PR 告知。当前分支从 `quasi-main @ a61e361` 创建；`4a1d461` 纳入精确 PR #46 `324fabc9`，`48a265b` 只增加 `.composer-toolbar-right` 的 `flex-shrink: 0`。尚未合入主线。
+
+复核采用分别构建的真实源码：main `b5b24e9`、未补丁集成点 `4a1d461`、实际补丁 `48a265b`，另检查保留 Desktop 960px 约束的共享 ClientApp，以及仅用于验证的 #26 + #46 + 补丁合成 tree `4ef2e8d0556f6654b1c8e4b5636414375ff65314`。没有切换/合并 #26 测试分支或建立依赖 junction。Chrome 实际渲染组件，宿主快照与输入是合成数据；布局测量禁用动画，避免测到 120ms 入场动画的中间帧。
+
+- 共 600 组：五种构建/约束 × Sidebar/Session Tab × 280/330/430/800/1600px × 13/16px 字号 × idle/streaming-empty/streaming-draft × reasoning 开/关。补丁、Desktop 约束、#26 合成各 120 组的按钮宽度、点击命中、相邻控件重叠、图标和页面溢出断言均通过；未补丁候选有 108 条失败断言，证明检查可捕获回归。没有运行时异常。
+- 宽窗口对话/Composer/widget 填满、模型名可完整显示及 full ID title 均通过。每种构建检查模型菜单及搜索聚焦；280px 下检查 Steer/Queue 菜单、Queue 发送与 Stop 的 bridge 动作。独立只读复审未提出其他阻塞项；主 Agent 另查到了下述菜单边界，不能把静态复审当作 GUI 通过。
+- `pnpm check` 在 `48a265b` 全部通过：版本策略、lint、全产品类型、五包 1412 项测试通过/1 跳过、另 13 项工程脚本测试通过、两产品 JS 构建和 bundle 预算。随后 `FROSTPI_SOURCEMAP=1 pnpm build:vscode` 通过；源码与分支未变。既有 a11y warning 与 build advisory 保留。没有原生 GUI、真实 Pi 模型调用或重新打包。
+
+### 🔵 Minor：补丁后 280px 的 Steer/Queue 菜单左边越界 6px
+
+定位：`apps/pi-client/src/ui/features/composer/StreamingSendButton.svelte` 的 `.streaming-send-panel` 按自身 split Send 按钮右对齐，宽度为 `min(245px, calc(100vw - 20px))`。保护整个操作组后，Stop 恢复完整 27px，split Send 菜单锚点相应左移；280px 下弹层为 `left: -6px, right: 239px`。相同场景 main 为 `left: 5.30px`，未补丁候选为 `25.23px`。这是维护者一行补丁引入的边界变化，不是原始 PR 的第二个独立缺陷。
+
+选项文本和点击仍正常，但弹层左外框被裁切：[补丁后菜单](pr46-layout-evidence/fixed-280-menu.png)；对照 [main 菜单](pr46-layout-evidence/main-280-menu.png)。严重度为 Minor，不自动升级成合入阻塞；但维护者的接管条件包含“只改这一处即可”，因此尚未自行合入。建议一并限制弹层在窄栏中的宽度，给尾部 Stop 预留空间；具体修复和验证未执行，等待维护者选择是否接受该小边界或授权一起修。
+
+最新脚本、矩阵和日志在 `tmp/pr46-r2/`：`fixed-browser-check.mjs`、`fixed-browser-results.json`、`resumed-check.log`、`resumed-debug-build.log`；快照与构建也在该目录。它们不随 Git 同步，本报告保留结论与截图。先前中断的 `check.log` 不作通过证据。
 
 ## Watchpoints 与非问题
 
@@ -49,7 +67,7 @@ Stage 0 的七个轴中，只有展示契约变化：VS Code 从固定最大内�
 - **维护成本：未发现其他实质问题。** 使用已有 CSS token 和有限宿主样式入口，没有新增兼容层、配置或状态。未把既有重复 CSS 规则列为本 PR 问题。
 - **相关 PR：#26 和 #25。** #26 修改输入框上方指标，后续组合时需保留紧凑底栏；#25 涉及提示信息面板。它们共享界面区域或宽度 token，但未发现需要先合并设计或绑定合入的依赖。
 
-## 验证方法与边界
+## 初次审查的验证方法与边界
 
 没有建立带依赖 junction 的 review worktree，也没有修改主工作区产品文件。将 PR 的三个运行时文件（Webview `main.ts`、新增 `styles.css`、共享 `pickers.css`）通过 Vite 只读源码覆盖插件加载到当前 main UI 上，输出独立浏览器构建。`git merge-tree` 也确认该 PR 与基线可干净合并，合成 tree 为 `a2f7e51b7d995ddfa7527d3a4dac016bb038722d`。
 
@@ -57,8 +75,8 @@ Chrome 运行真实 ClientApp、Composer、ModelPicker、ThinkingLevelPicker 和
 
 临时 flex 修正另检查 12 组窄栏组合，均通过。运行脚本和完整矩阵保存在本地忽略目录 `tmp/pr46-review/`：`build.mjs`、`browser-check.mjs`、`browser-results.json`；该 scratch 目录不随 Git 同步，关键结论及截图已保存在本 change。
 
-未运行原生 VS Code Extension Host E2E、Desktop 原生 GUI、真实 Pi 模型请求或 PR 独立 checkout 的全量 `pnpm check`。本次证据确认的是实际共享 UI 的布局和候选入口/CSS 可构建性，不将作者自报测试视为本轮验证。修改完成后需复审更新 head，并在最终集成内容上执行 `pnpm check`。
+初次审查未运行原生 VS Code Extension Host E2E、Desktop 原生 GUI、真实 Pi 模型请求或独立 checkout 的全量 `pnpm check`。后续维护者补丁已在 `48a265b` 完成全量检查，见上节；原生 GUI/模型调用仍未验证。若继续修改菜单，需对后续补丁重新检查，不将作者自报测试作为证据。
 
 ## 下一步
 
-向维护者汇报上述单一阻塞问题。获得指示后再准备作者反馈或执行维护者修复；当前未获接管、发布反馈、合并或推送授权。修复前不标记为可合并。
+主问题在本地补丁中已解决。维护者决定是否接受 Steer/Queue 菜单外框的 6px 越界，或一并授权修复；决定后完成对应验证，再本地集成。实际合入后才在 PR 告知维护者附加修正，不发布要求作者返工的反馈。当前停在 `fix/pr46-composer-width`，`main`/`origin/main` 仍为 `b5b24e9`，`quasi-main` 仍为 `a61e361`，未推送。
