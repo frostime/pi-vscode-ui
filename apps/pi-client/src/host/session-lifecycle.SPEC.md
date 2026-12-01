@@ -22,7 +22,9 @@ An existing Runtime's cwd and configuration scope must not follow later editor, 
 
 VS Code's default anchor is the active editor's workspace folder, otherwise the first root; New/Resume does not aggregate unrelated repositories. Desktop Project ownership and selection policy are in `apps/desktop/SPEC.md`. Neither policy creates a second lifecycle or changes an already-running Pi's context.
 
-A regular or temporary new chat starts with the active Pi chat's provider and model when available. Selection runs before the new chat accepts prompts. If Pi rejects the model, the chat uses Pi's startup choice. Custom launches, explicit provider/model/key arguments and resumed chats follow Pi's own startup selection.
+For the Pi runtime, a regular or temporary new chat inherits its source Session's provider and model before accepting prompts. VS Code supports this only with one workspace folder, including its authorized worktrees; multi-root workspaces skip inheritance for both ordinary and tab-new Sessions. A tab-new uses its source tab's model, while ordinary New uses the sidebar selection. Desktop inherits from the selected Project's active Session regardless of how many Projects are registered. Without an available source model, the new chat keeps Pi's startup choice.
+
+If Pi rejects the model, the chat uses Pi's startup choice. Custom launches, explicit provider/model/key arguments and resumed chats follow Pi's own startup selection; non-Pi runtimes do not inherit.
 
 ## Readiness and turn completion
 

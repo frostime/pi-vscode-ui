@@ -80,6 +80,8 @@ export interface SessionRegistryOptions {
   questionToolArtifactPath?: string;
   /** Native VS Code keeps its historical fallback; Desktop restores only an explicitly saved selection. */
   restoreSelection?: "saved-or-first" | "saved-only";
+  /** Defaults to VS Code's single-folder scope; Desktop enables inheritance within its selected Project. */
+  newSessionModelInheritance?: "single-workspace-folder" | "enabled";
   /** Host metadata may associate New/Resume identities before presentation; forks name their source. */
   onSessionOpened?: (sessionId: string, sourceSessionId?: string) => void;
 }
@@ -105,6 +107,7 @@ export class SessionRegistry {
   readonly #sessionTreeArtifactPath: string | undefined;
   readonly #questionToolArtifactPath: string | undefined;
   readonly #restoreOnlySavedSelection: boolean;
+  readonly #newSessionModelInheritance: NonNullable<SessionRegistryOptions["newSessionModelInheritance"]>;
   readonly #onSessionOpened: SessionRegistryOptions["onSessionOpened"];
 
   #activeSessionId: string | null = null;
@@ -137,6 +140,7 @@ export class SessionRegistry {
     this.#sessionTreeArtifactPath = options.sessionTreeArtifactPath;
     this.#questionToolArtifactPath = options.questionToolArtifactPath;
     this.#restoreOnlySavedSelection = options.restoreSelection === "saved-only";
+    this.#newSessionModelInheritance = options.newSessionModelInheritance ?? "single-workspace-folder";
     this.#onSessionOpened = options.onSessionOpened;
     this.#changeEmitter = host.createEventEmitter<void>();
     this.#toastEmitter = host.createEventEmitter<RegistryToast>();
@@ -225,9 +229,11 @@ export class SessionRegistry {
 
   async createSession(ephemeral = false, options: CreateSessionOptions = {}): Promise<string | undefined> {
     return this.#withSessionCreation(async () => {
+      const canInheritModel = this.#newSessionModelInheritance === "enabled"
+        || this.#host.workspace.getWorkspaceFolders().length === 1;
       const sourceId = options.workingDirectoryOf ?? this.#activeSessionId;
       const source = sourceId ? this.#runtimes.get(sourceId) : undefined;
-      const inheritedModel = source?.view.model ?? undefined;
+      const inheritedModel = canInheritModel ? source?.view.model ?? undefined : undefined;
       const inherited = options.workingDirectoryOf
         ? await this.#workingDirectoryOfSession(options.workingDirectoryOf)
         : undefined;
