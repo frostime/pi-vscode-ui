@@ -1,7 +1,7 @@
 ---
 title: 0.17.2 PR 批次交接：继续审查 #26
 created: 2026-12-01T18:06:30+08:00
-consumed: false # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
+consumed: true # Read; current review status and next steps are in ../PLAN.md.
 ---
 
 ## Assume Reader

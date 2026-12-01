@@ -1,11 +1,13 @@
 # merge-0.17.2
 
-**状态：进行中，下一项为 #26 评审。** 建立于 2026-11-30，整理于 2026-12-01。采用 `change-based-development`、`manage-merge-tasks` 和 `review-code`。
+**状态：进行中，#26 已评审，需要修改；反馈草稿待确认，尚未发布。** 建立于 2026-11-30，更新于 2026-12-01。采用 `change-based-development`、`manage-merge-tasks` 和 `review-code`。
 
 本单元只协调 0.17.2 的 PR 批次，不承载源码实现。#28、#44 及维护者补丁已合入并推送到 `main`（`b5b24e9`）；产品版本仍为 0.17.1，尚未打标签或发布 0.17.2。
 
-- [PLAN.md](PLAN.md)：当前阶段、已完成结果、#26 的接手步骤和挂起事项；这是批次状态的权威记录。
-- [handover/R1-continue-pr26.HANDOVER.md](handover/R1-continue-pr26.HANDOVER.md)：本轮交接，新会话从这里进入。
+- [PLAN.md](PLAN.md)：当前阶段、评审证据、下一步和挂起事项；这是批次状态的权威记录，新会话从这里进入。
+- [pr26-feedback.DRAFT.md](pr26-feedback.DRAFT.md)：面向贡献者的英文反馈草稿，包含 UI 建议及计数 bug 的公开证据；尚未发布。
+- [pr26-response-metrics.PROTOTYPE.html](pr26-response-metrics.PROTOTYPE.html)：与草稿配套的独立交互原型，直接用浏览器打开；用于布局和交互参考，不是产品实现。
+- [handover/R1-continue-pr26.HANDOVER.md](handover/R1-continue-pr26.HANDOVER.md)：已消费的接手背景，历史状态不替代 PLAN。
 - [PRE-REVIEW.md](PRE-REVIEW.md)：2026-11-30 的粗筛快照，表列 16 个候选 PR。包含已完成事项的旧状态，不是当前待办；仅在评审对应 PR 时读取相关章节。
 
 #19+#30 的队列合并、#27 的图片预算仍挂起；其他 PR 不在本阶段，不预排下一批。已完成 #28 的收尾 change 和 #28/#44 的 pending 记录已清理，历史可从 Git 查询。
