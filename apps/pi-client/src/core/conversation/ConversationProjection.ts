@@ -73,7 +73,8 @@ interface AssistantPlacement {
 }
 
 interface ResponseMeter {
-  id: string;
+  /** Absent between turn_start and the first assistant message. */
+  id?: string;
   metrics: ResponseMetricsView;
 }
 
@@ -280,6 +281,10 @@ export class ConversationProjection {
       case "agent_start":
         this.#startAgentTurn();
         break;
+      case "turn_start":
+        // The provider can withhold message_start until its first output arrives.
+        this.#responseMetrics = { metrics: { startedAt: Date.now() } };
+        return;
       case "agent_end":
         this.#endAgentAttempt(event.willRetry === true);
         break;
@@ -558,8 +563,9 @@ export class ConversationProjection {
     this.#resetStreamingAssistant();
   }
 
-  #resetStreamingAssistant(): void {
+  #resetStreamingAssistant({ keepPendingResponse = false } = {}): void {
     this.#assistantMessageAdapter.reset();
+    if (keepPendingResponse && this.#responseMetrics?.id === undefined) return;
     if (this.#responseMetrics?.metrics.durationMs === undefined) this.#responseMetrics = undefined;
   }
 
@@ -656,8 +662,10 @@ export class ConversationProjection {
       this.#responseMetrics = undefined;
       return;
     }
-    const previous = this.#responseMetrics?.id === id ? this.#responseMetrics : undefined;
-    const startedAt = previous?.metrics.startedAt ?? message.timestamp;
+    const meter = this.#responseMetrics;
+    const observed = meter?.id === undefined || meter.id === id ? meter : undefined;
+    // A turn begins before request preparation. Prefer Pi's request timestamp once known.
+    const startedAt = observed?.id === id ? observed.metrics.startedAt : message.timestamp ?? observed?.metrics.startedAt;
     if (message.phase === "streaming") {
       // Some providers repeat the opening usage count in every delta.
       const outputTokens = estimateOutputTokens(message.parts);
@@ -671,8 +679,9 @@ export class ConversationProjection {
     const output = recordValue(rawMessage.usage).output;
     const reported = typeof output === "number" && Number.isSafeInteger(output) && output > 0 ? output : undefined;
     const nativeDuration = rawMessage.durationMs;
+    const observedDuration = observed && startedAt !== undefined ? Math.max(0, Date.now() - startedAt) : undefined;
     const durationMs = typeof nativeDuration === "number" && Number.isFinite(nativeDuration) && nativeDuration > 0
-      ? nativeDuration : previous && Math.max(0, Date.now() - previous.metrics.startedAt);
+      ? nativeDuration : observedDuration;
     const outputTokens = reported ?? estimateOutputTokens(message.parts);
     this.#responseMetrics = outputTokens > 0 && startedAt !== undefined && durationMs ? { id, metrics: {
       startedAt, durationMs, outputTokens,
@@ -805,7 +814,7 @@ export class ConversationProjection {
     // in Pi's selected-but-undelivered race. It must not supply transcript content.
     this.#takeNextQueuedPrompt();
     if (active?.status === "running") this.#setTurnStatus(active.id, "completed", timestamp);
-    this.#resetStreamingAssistant();
+    this.#resetStreamingAssistant({ keepPendingResponse: true });
     const turn = this.#createUserTurn("", [], timestamp);
     turn.userMessage.blocks = this.#validatedBlocks(message.content, message.attachments, turn.userMessage.id);
     this.#store.appendItem(turn);
@@ -825,7 +834,7 @@ export class ConversationProjection {
       const prior = this.#turn(this.#activeTurnId);
       if (prior.status === "running") this.#setTurnStatus(prior.id, "completed", Date.now());
     }
-    this.#resetStreamingAssistant();
+    this.#resetStreamingAssistant({ keepPendingResponse: true });
 
     const timestamp = numericValue(message.timestamp) ?? promoted.timestamp;
     const turn = this.#createUserTurn(promoted.text, promoted.images, timestamp);

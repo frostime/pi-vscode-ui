@@ -26,6 +26,69 @@ describe("ConversationProjection", () => {
     });
   });
 
+  it("replaces the last measurement while waiting for the next provider stream", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "message_end", message: {
+        role: "assistant", timestamp: 100, content: "first", usage: { output: 21 }, durationMs: 500, stopReason: "toolUse",
+      } });
+      projection.applyEvent({ type: "tool_execution_start", toolCallId: "tool-1", toolName: "read" });
+      expect(projection.read().responseMetrics?.outputTokens).toBe(21);
+      projection.applyEvent({ type: "tool_execution_end", toolCallId: "tool-1", toolName: "read", result: "done" });
+
+      const revision = projection.read().contentRevision;
+      projection.applyEvent({ type: "turn_start" });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_000 });
+      expect(projection.read().contentRevision).toBe(revision);
+      clock.mockReturnValue(3_500);
+      projection.applyEvent({ type: "message_start", message: {
+        role: "assistant", timestamp: 1_100, content: "a".repeat(400), usage: { output: 1 },
+      } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_100, outputTokens: 100, estimated: true });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps the pending request through steering delivery (recovering: %s)", (recovering) => {
+    const projection = new ConversationProjection();
+    projection.appendUserPrompt("initial", [], 1);
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "initial", timestamp: 1 } });
+    projection.enqueueSteer("queued", [], 2);
+    if (recovering) projection.beginQueueRecovery();
+    projection.applyEvent({ type: "turn_start" });
+    const waiting = projection.read().responseMetrics;
+    expect(waiting).toEqual({ startedAt: expect.any(Number) });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "queued", timestamp: 2 } });
+    expect(projection.read().responseMetrics).toEqual(waiting);
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    expect(projection.read().responseMetrics).toBeUndefined();
+
+    projection.applyEvent({ type: "turn_start" });
+    projection.finalizeLiveState();
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "turn_start" });
+    projection.replaceEntries([], []);
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("uses an observed request duration when the provider supplies no usable duration", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "turn_start" });
+      const message = { role: "assistant", id: "r", content: "done", usage: { output: 3 }, stopReason: "stop" };
+      projection.applyEvent({ type: "message_start", message });
+      clock.mockReturnValue(800);
+      projection.applyEvent({ type: "message_end", message: { ...message, durationMs: 0 } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 100, durationMs: 700, outputTokens: 3 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("estimates growing output when streamed usage stays at the initial count", () => {
     const projection = new ConversationProjection();
     const message = { role: "assistant", timestamp: 100, content: [], usage: { output: 1 } };
