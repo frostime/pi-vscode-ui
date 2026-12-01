@@ -1,13 +1,13 @@
 ---
 created: 2026-11-25
-updated: 2026-11-27
+updated: 2026-12-01
 source: https://github.com/frostime/pi-vscode-ui/pull/28
 ---
 
-# PR #28：只在同一工作区或 Project 内继承模型
+# PR #28：继承模型的范围限制已处理
 
-**状态：暂缓，未纳入 0.17.0，也不在 0.17.1 候选内。**
+**状态：已解除挂起，维护者收尾已合入本地 `quasi-main`，计划纳入 0.17.2；尚未进入 `main`。**
 
-在同一工作环境下新开会话时，用户希望继续使用正在用的提供商和模型。#28 从全局激活会话取模型，没有验证它是否属于新会话的目标工作环境。VS Code 从会话标签页发起新建时，目标目录可来自源标签，侧栏激活的会话却可能属于另一个工作区。
+VS Code 单根 workspace 支持模型继承（含该根授权的 worktree），multi-root 的普通和标签页新建均跳过继承，保留 Pi 的启动选择。Desktop 从选中 Project 的活动会话继承，不按注册 Project 总数禁用。没有来源模型时保留 Pi 的启动选择；显式启动配置优先，不新增项目模型偏好，不改变 Resume 或 `/new`。
 
-**重新评估前：** 先核对继承来源能否按新会话的目标范围选定。建议 Desktop 只从目标 Project 中当前选中的会话继承；VS Code 只从同一 workspace folder 的会话继承，从会话标签页发起时以源标签为准。没有合适来源或模型不可用时，保留 Pi 的启动选择；显式启动配置优先。不增加独立的项目模型偏好，不改变 Resume 或 `/new`。
+原 PR 合并提交 `7c65ca0`；范围与启动失败处理补丁经 `c0c3d3b` 集成，全量检查通过。维护者已[告知作者无需再修改](https://github.com/frostime/pi-vscode-ui/pull/28#issuecomment-7306496780)。批次当前状态见 `.dev/changes/merge-0.17.2/PLAN.md` 的 I1，实施证据见 `.dev/changes/pr28-model-inheritance/README.md`。

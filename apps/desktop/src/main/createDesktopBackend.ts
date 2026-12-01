@@ -116,6 +116,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const registry = new SessionRegistry(host, {
     logger,
     restoreSelection: "saved-only",
+    newSessionModelInheritance: "enabled",
     onSessionOpened: (id, sourceId) => navigation.sessionOpened(id, sourceId),
     ...(options.discoverWorkingDirectories ? { discoverWorkingDirectories: options.discoverWorkingDirectories } : {}),
     sessionTreeArtifactPath: join(options.artifacts, "pi-extensions/session-tree.js"),

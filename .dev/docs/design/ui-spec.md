@@ -4,7 +4,7 @@ description: Cross-feature layout, stylesheet ownership, accessibility and user-
 scope:
   - /apps/pi-client/src/ui/**
   - /apps/desktop/src/renderer/**
-updated: 2026-11-15
+updated: 2026-11-30
 ---
 
 # UI Design Specification
@@ -43,7 +43,7 @@ An explicit annotation review may temporarily replace conversation/Composer, but
 
 Collapsing or hiding an input panel does not cancel its Host-owned request. Keep the request bound to its Session and retain a visible route to required input. Do not auto-confirm it or answer through whichever Pi became foreground later.
 
-Turn folding has one setting per phase of a turn. A finished turn (`collapseTurnTrace`) folds everything before its final reply, interim replies included, into one summary, because the model treats only its last reply as its answer; the summary at the top and a Reply line just above the final reply toggle it, so a reader at the end of a long turn need not scroll up. Inside an opened summary each run of steps stays folded, unless the summary holds nothing but one run. A running turn (`collapseRunningTurnTrace`, the Focus View) folds each run of consecutive tool calls and reasoning into one row; replies, notices and structural markers stay visible in order, and a lone step stays its own row. A folded run names what it did, or what it is doing now, and shows activity while a step is in progress. Opening a run is the user's choice and holds while more steps arrive. A collapsed reasoning row shows one plain-text line of its content, the newest while thinking and the first afterwards, and an opened one stays open when its run folds.
+Turn folding has two settings with one job each, in every phase of a turn. `collapseTurnTrace` folds everything before a finished turn's final reply, interim replies included, into one summary, because the model treats only its last reply as its answer; the summary at the top and a Reply line just above the final reply toggle it, so a reader at the end of a long turn need not scroll up. `collapseRunningTurnTrace` (the Focus View) folds each run of consecutive tool calls and reasoning into one row wherever the run shows: in a running turn, in a finished one, and inside an opened summary. Replies, notices and structural markers stay visible in order, and a lone step stays its own row; with the setting off, every step is its own row in all three places. A summary that holds nothing but one run shows its steps directly when opened, because a row inside it would only repeat the summary. A folded run names what it did, or what it is doing now, and shows activity while a step is in progress. Opening a run is the user's choice and holds while more steps arrive and when the turn ends. A collapsed reasoning row shows one plain-text line of its content, the newest while thinking and the first afterwards, and an opened one stays open when its run folds.
 
 ## Accessibility
 
