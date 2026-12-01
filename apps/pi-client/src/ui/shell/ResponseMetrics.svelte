@@ -67,7 +67,7 @@
 <div bind:this={wrap} class="response-metrics">
   <button bind:this={trigger} class="metrics-trigger response-trigger" type="button" aria-label={label} title={label}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => { open = !open; }}>
-    <span class="codicon codicon-zap" aria-hidden="true"></span><span>{badge}</span>
+    <span class="codicon codicon-dashboard" aria-hidden="true"></span><span>{badge}</span>
   </button>
   {#if open}
     <dialog open class="metrics-popover response-panel" aria-label={heading}>

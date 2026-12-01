@@ -199,7 +199,7 @@ Third-party Pi extensions can read these variables to detect that they are runni
 
 ### Provider usage
 
-Open the lightning badge beside **Usage** to see the average output speed, output tokens and elapsed time for the current or last response. The details mark streaming estimates with `≈`.
+Open the speedometer badge beside **Usage** to see the average output speed, output tokens and elapsed time for the current or last response. The details mark streaming estimates with `≈`.
 
 The sidebar's **Usage** view shows supported providers' quotas, balances and credits; the active provider loads automatically.
 

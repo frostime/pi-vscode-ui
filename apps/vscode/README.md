@@ -49,7 +49,7 @@ FrostPi keeps Pi's functional workflows available from the GUI:
 - Display PNG, JPEG, WebP, GIF, AVIF, BMP, and SVG images in conversations; remote HTTPS images load only when clicked.
 - Review command output and tool details; open files and Git-base diffs in native VS Code editors.
 - Inspect context, token categories, tool/message counts, and estimated session cost.
-- Open the lightning badge beside **Usage** to see the average output speed, output tokens and elapsed time. The details mark streaming estimates with `≈`.
+- Open the speedometer badge beside **Usage** to see the average output speed, output tokens and elapsed time. The details mark streaming estimates with `≈`.
 
 <table>
   <tr>
