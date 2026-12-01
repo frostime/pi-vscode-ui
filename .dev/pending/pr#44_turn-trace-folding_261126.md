@@ -1,19 +1,19 @@
 ---
 created: 2026-11-26
-updated: 2026-11-30
+updated: 2026-12-01
 source: https://github.com/frostime/pi-vscode-ui/pull/44
 ---
 
 # PR #44：运行中和结束后的步骤折叠
 
-- 对象：外部 PR #44 `Keep a finished turn's step runs folded when the Worked summary is off`
-- 分支 / head：`contrib/fold-finished-runs`，已核 head `ca5140e`
-- 体量：9 files，+47/−11。产品代码只改 `collapseTurnTrace.ts` 的一个分支判断，其余为注释、文档、设置说明、生成文件和测试
+- 初评对象（历史）：外部 PR #44 `Keep a finished turn's step runs folded when the Worked summary is off`
+- 初评分支 / head：`contrib/fold-finished-runs`，`ca5140e`
+- 初评体量：9 files，+47/−11。产品代码只改 `collapseTurnTrace.ts` 的一个分支判断，其余为注释、文档、设置说明、生成文件和测试
 - 记录：2026-11-26 初评；2026-11-29 按维护者决定改为请求修改
 
 ## 结论
 
-**状态：已请求修改（反馈已于 2026-11-29 发布，[评论](https://github.com/frostime/pi-vscode-ui/pull/44#issuecomment-7257468440)），PR 仍 OPEN，等待作者按复审要求调整后重提。** 认可把步骤折叠扩展到结束后轮次的方向，但两个设置需按功能划分，摘要内外的分组行为一致后再复审。要求清单以下方「复审要求」为准，不再另附草稿。
+**状态：作者返工后的 `ace11f2` 已复审通过，保留完整 head，经 `80892d7` 集成、`09abf45` 合入 `main`，计划随 0.17.2 发布；全量检查通过。** 当前结论见 `.dev/changes/merge-0.17.2/PLAN.md` 的 I5。以下保留的是 `ca5140e` 的历史初评和 2026-11-29 [修改要求](https://github.com/frostime/pi-vscode-ui/pull/44#issuecomment-7257468440)，不再是待办；其中 CHANGELOG 由维护者发版时处理。
 
 ## 决定
 

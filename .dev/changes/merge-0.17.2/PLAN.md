@@ -6,7 +6,7 @@
 
 - **基线（已完成）**：0.17.1 发版（`main` @ `910c774`，2026-11-29）。PR #19–#29 及相关新 PR 粗筛完成，批次划定：前置 #26、#28；挂起 #19+#30（互锁）、#27（预算未定）。证据：PRE-REVIEW 第 1–5 节。残余约束：后续阶段不得引入与挂起项冲突的第二套队列/继承机制（watchpoints 见 PRE-REVIEW 第 4 节）。
 - **Phase 2：前置批评审与合入（#28、#44、#26）** `<< CURRENT`
-  - 目标：把 #28、#44、#26 评审到可合入，先集成到 `quasi-main`，最终合入 `main`。解决 [I1]、[I2]、[I5]。#44 与 #28（含维护者收尾）已在本地 `quasi-main` 集成并通过全量检查，剩余 #26；最终 `main` 出口门不变。
+  - 目标：把 #28、#44、#26 评审到可合入，先集成到 `quasi-main`，最终合入 `main`。解决 [I1]、[I2]、[I5]。#44 与 #28（含维护者收尾）已通过 `09abf45` 合入 `main` 并通过全量检查，剩余 #26；本批最终出口门不变。
   - 出口门（exit gate）：三个 PR 经 `review-code` 评审通过、（如需）修改完成，合入后的 `main` 上 `pnpm check` 通过。
   - 分支预案：若正式评审发现超出粗筛判断的结构性问题 → 该 PR 转 `blocked` 并从本批移除（记一行原因），Phase 3 改为按剩余内容由维护者决定是否发版；其余项不受阻。
 - **Phase 3：发版 0.17.2**
@@ -26,27 +26,27 @@
 1. [I1] 已定并落实：VS Code 单根继承、多根跳过；Desktop 从选中 Project 的活动会话继承。维护者接管 #28 的范围限制与两处启动错误处理，未要求作者返工。
 2. #28、#44 已完成评审，#28 的维护者补丁另经独立复核；剩余 #26 使用 `review-code`，带入 PRE-REVIEW 的相关 watchpoints。
 3. #28 已留言告知作者无需再改，计划随 0.17.2 发布。#26 若需作者修改，发布要求后再决定是否接管，不沿用 #28 的接管授权。CHANGELOG 由维护者在发版时编写。
-4. 本地 `quasi-main` 已集成 #44（`80892d7`）、#28（`7c65ca0`）及 #28 收尾（`c0c3d3b`），全量检查通过；继续处理 #26 的 rebase 与评审，冲突基于届时基线重新核对。本批完成后再合入 `main` 并执行最终出口检查。
+4. #44（`80892d7`）、#28（`7c65ca0`）及 #28 收尾（`c0c3d3b`）已通过 `09abf45` 同步到 `main`，该合并内容的全量检查通过。维护者选择先同步这两项，再回 `quasi-main` 处理 #26；其 rebase 与冲突需按新基线重新核对，合入后仍执行本批最终出口检查。
 
 **出口门**：#28、#44、#26 均合入 `main`，合并后 `pnpm check` 通过。
 
-**Now:** #28、#44 已合入本地 `quasi-main`，未推送、未合入 `main`；下一项为 [I2]（#26 rebase + 评审）。本次未升级版本或发布。
+**Now:** #28、#44 及维护者补丁已合入 `main`（`09abf45`，全量 `pnpm check` 通过）；在 `quasi-main` 继续 [I2]（#26 rebase + 评审）。当前版本仍为 0.17.1，0.17.2 尚未发布。
 
 ## Issues
 
-### I1 · #28 范围已定，维护者收尾已集成
+### I1 · #28 范围已定，维护者收尾已合入 main
 
-- **Status:** integrated（本地 `quasi-main` 已合入；等待批次进入 `main`）
+- **Status:** done（已合入 `main`，计划随 0.17.2 发布）
 - **Causal context:** 维护者选择限制支持范围而非实现多根匹配：VS Code 只有一个 workspace folder 时继承（含授权 worktree），multi-root 的普通和标签页新建均跳过；Desktop 保持选中 Project 的活动会话来源，不按注册 Project 总数禁用。深审另复现 stderr 包装丢失错误类型、模型切换超时被吞掉后迟到生效两项问题，维护者授权本地修复。
-- **Blocked by:** 本批其余 PR 完成后进入 `main`；无 #28 自身阻塞项。
-- **Resolution:** 原 head `c341889` 合并于 `7c65ca0`；范围补丁 `46304b9`、RPC 失败语义补丁 `f49f614` 经 `c0c3d3b` 合回 `quasi-main`。全量 `pnpm check` 在 `f49f614` 通过，最终合并的 `apps/`、`packages/` 内容与该检查点一致；独立复核未发现本次补丁的阻塞问题，未运行真实 GUI/native 检查。相对原 PR 的补丁涉及预定 9 个源码/测试/SPEC 文件，无结构性 SHAPE 漂移。已向作者反馈无需再改，计划纳入 0.17.2：[PR 留言](https://github.com/frostime/pi-vscode-ui/pull/28#issuecomment-7306496780)。实施与证据见 `.dev/changes/pr28-model-inheritance/README.md`。#38 后续合入时仍需核对 fork 的源模型选择与新建继承互不覆盖。
+- **Blocked by:** 无。
+- **Resolution:** 已经 `09abf45` 合入 `main` 并通过该合并点的全量检查。原 head `c341889` 合并于 `7c65ca0`；范围补丁 `46304b9`、RPC 失败语义补丁 `f49f614` 经 `c0c3d3b` 合回 `quasi-main`。全量 `pnpm check` 在 `f49f614` 通过，最终合并的 `apps/`、`packages/` 内容与该检查点一致；独立复核未发现本次补丁的阻塞问题，未运行真实 GUI/native 检查。相对原 PR 的补丁涉及预定 9 个源码/测试/SPEC 文件，无结构性 SHAPE 漂移。已向作者反馈无需再改，计划纳入 0.17.2：[PR 留言](https://github.com/frostime/pi-vscode-ui/pull/28#issuecomment-7306496780)。实施与证据见 `.dev/changes/pr28-model-inheritance/README.md`。#38 后续合入时仍需核对 fork 的源模型选择与新建继承互不覆盖。
 
-### I5 · #44 复审通过，已合入 quasi-main
+### I5 · #44 复审通过，已合入 main
 
-- **Status:** integrated（本地 `quasi-main` 已合入；等待批次进入 `main`）
+- **Status:** done（已合入 `main`，计划随 0.17.2 发布）
 - **Causal context:** 已核对 #44 head `ace11f2` 相对 `main @ 1341fed` 的完整 diff（9 文件 +228/−47）、规划逻辑、渲染组件和测试。两个设置的分工、四种组合、展开状态保持及停止后回复下方步骤的分组均符合目标。维护者同意合并，保留额外提交 `ace11f2`。
-- **Blocked by:** 本批其余 PR 完成后进入 `main`；无 #44 自身阻塞项。
-- **Resolution:** 以 `--no-ff` 合入 `quasi-main`，合并提交 `80892d7`（父提交 `1341fed`、`ace11f2`），未推送。合并内容的全量 `pnpm check` 通过，覆盖 lint、类型检查、测试、两产品 JS 构建及 bundle 预算；未运行真实 GUI/native 检查。摘要分组丢失结构性分隔点的已有问题已记入 `.dev/backlog/pr44-summary-step-group-boundaries.md`，维护者明确不阻塞合并。#27 恢复时需适配 `planStepGroups` 的多区段输入并保留带图工具例外。CHANGELOG 留待维护者发版时编写。
+- **Blocked by:** 无。
+- **Resolution:** 以 `--no-ff` 合入 `quasi-main`，合并提交 `80892d7`（父提交 `1341fed`、`ace11f2`），后经 `09abf45` 同步到 `main`。合并内容的全量 `pnpm check` 通过，覆盖 lint、类型检查、测试、两产品 JS 构建及 bundle 预算；未运行真实 GUI/native 检查。摘要分组丢失结构性分隔点的已有问题已记入 `.dev/backlog/pr44-summary-step-group-boundaries.md`，维护者明确不阻塞合并。#27 恢复时需适配 `planStepGroups` 的多区段输入并保留带图工具例外。CHANGELOG 留待维护者发版时编写。
 
 ### I2 · #26 正式评审未执行
 
