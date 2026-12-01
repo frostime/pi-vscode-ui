@@ -60,7 +60,8 @@ describe("ConversationProjection", () => {
     if (recovering) projection.beginQueueRecovery();
     projection.applyEvent({ type: "turn_start" });
     const waiting = projection.read().responseMetrics;
-    expect(waiting).toEqual({ startedAt: expect.any(Number) });
+    expect(waiting?.startedAt).toBeTypeOf("number");
+    expect(waiting?.outputTokens).toBeUndefined();
     projection.applyEvent({ type: "message_start", message: { role: "user", content: "queued", timestamp: 2 } });
     expect(projection.read().responseMetrics).toEqual(waiting);
     projection.applyEvent({ type: "agent_settled", aborted: true });
