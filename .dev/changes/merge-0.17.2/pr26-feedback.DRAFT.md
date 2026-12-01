@@ -1,10 +1,12 @@
 ---
 pr: https://github.com/frostime/pi-vscode-ui/pull/26
 reviewed_head: 8575bceb839e0c8fef102083c8eb38b765a06954
-status: draft-not-published
-updated: 2026-12-01T22:57:38+08:00
+status: published-with-edits-local-draft-retained
+updated: 2026-12-02T01:21:11+08:00
+published_comment: https://github.com/frostime/pi-vscode-ui/pull/26#issuecomment-7315415895
 prototype: pr26-response-metrics.PROTOTYPE.html
-publication_note: Upload the adjacent HTML as a downloadable attachment (ZIP if needed) and replace its relative link below with the attachment URL before posting. Do not include this metadata in the PR comment.
+published_prototype: https://github.com/user-attachments/files/35689216/pr26-response-metrics.PROTOTYPE.html
+publication_note: Original local draft retained. GitHub confirms frostime posted the feedback with edits and the prototype attachment. The published comment is authoritative; do not repost this draft or upload the attachment again.
 ---
 
 Thanks for adding live output metrics! Being able to see output progress and speed while Pi is responding is useful. I have some concerns about how the UI fits into the existing footer, and found a counting issue that needs fixing before merge.
