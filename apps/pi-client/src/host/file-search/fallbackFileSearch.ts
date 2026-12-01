@@ -23,11 +23,14 @@ const FALLBACK_SEARCH_OPTIONS: WorkspaceFileSearchOptions = {
  * keep their own missing-target behavior. A directory match never counts,
  * because the reference named a file. Both hosts share this policy so a link
  * behaves the same way in VS Code and Desktop.
+ *
+ * The lookup's own search is used once and nothing disposes it, so it keeps no workspace
+ * listing: it runs fd for this reference alone.
  */
 export async function findWorkspaceFile(
   referencePath: string,
   baseDirectory: string | undefined,
-  search: Pick<WorkspaceFileSearch, "search"> = new WorkspaceFileSearch(),
+  search: Pick<WorkspaceFileSearch, "search"> = new WorkspaceFileSearch({ indexFiles: false }),
 ): Promise<string | undefined> {
   if (!baseDirectory) return undefined;
   const query = isAbsolute(referencePath) ? basename(referencePath) : referencePath;

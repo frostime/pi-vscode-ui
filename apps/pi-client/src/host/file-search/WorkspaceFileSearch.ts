@@ -27,7 +27,11 @@ export interface WorkspaceFileSearchDependencies {
   spawnFd?: (command: string, args: readonly string[]) => ChildProcess;
   timeoutMs?: number;
   onLegacyFd?: (fd: FdExecutable) => void;
-  /** Off, every query runs fd; tests of the per-query path turn it off. */
+  /**
+   * Off, every query runs fd and nothing is kept between queries. A search that keeps
+   * listings starts a long fd run on its first query and must be disposed by its owner, so a
+   * search made for a single lookup turns this off.
+   */
   indexFiles?: boolean;
   indexOptions?: Pick<WorkspaceFileIndexOptions, "now" | "ttlMs" | "buildTimeoutMs" | "retryMs" | "maxEntries">;
 }
