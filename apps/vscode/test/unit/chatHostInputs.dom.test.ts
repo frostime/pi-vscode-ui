@@ -122,6 +122,46 @@ describe("response metrics", () => {
     }
   });
 
+  it.each([false, true])("limits live footer changes to once per second and publishes the final result immediately (estimated=%s)", async (estimated) => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const current = session();
+      const view = render(SessionMetrics, { session: { ...current, responseMetrics: { startedAt } } });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      await fireEvent.click(trigger);
+      vi.advanceTimersByTime(2_430);
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 420, estimated: true } } });
+      expect(trigger.textContent?.trim()).toBe("172");
+      const label = trigger.getAttribute("aria-label");
+      for (const [delay, outputTokens, detail] of [[150, 800, "≈310.1 tok/s"], [550, 1000, "≈319.5 tok/s"]] as const) {
+        vi.advanceTimersByTime(delay);
+        await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens, estimated: true } } });
+        expect(trigger.textContent?.trim()).toBe("172");
+        expect(trigger.getAttribute("aria-label")).toBe(label);
+        expect(trigger.getAttribute("title")).toBe(label);
+        expect(view.getByText(detail)).toBeTruthy();
+      }
+      vi.advanceTimersByTime(370);
+      await tick();
+      expect(trigger.textContent?.trim()).toBe("285");
+      expect(trigger.getAttribute("aria-label")).toBe("Model request: 285 tokens per second");
+      vi.advanceTimersByTime(50);
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 1200, durationMs: 4000, ...(estimated ? { estimated: true as const } : {}) } } });
+      expect(trigger.textContent?.trim()).toBe("300");
+      expect(view.getByText((estimated ? "≈" : "") + "300.0 tok/s")).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(2000);
+      await tick();
+      expect(trigger.textContent?.trim()).toBe("300");
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt: Date.now() } } });
+      expect(trigger.textContent?.trim()).toBe("---");
+      expect(trigger.getAttribute("aria-label")).toBe("Model request: waiting for output speed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([[999.9, "999"], [1_000, "1.0K"], [1_299, "1.2K"], [9_999, "9.9K"], [10_000, "10K"], [19_999, "19K"]])(
     "truncates %s tokens per second to %s", (rate, badge) => {
       const view = render(SessionMetrics, { session: { ...session(), responseMetrics: {
