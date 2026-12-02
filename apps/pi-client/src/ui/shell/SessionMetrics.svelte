@@ -13,6 +13,7 @@
   // The shell supplies a stable source; snapshots belong to this metrics mount, not the displayed session/model.
   const usageSource = untrack(() => providerUsageSource ? cacheProviderUsage(providerUsageSource) : undefined);
   let usageOpen = $state(false);
+  let usageStarted = $state(false);
   let usageTrigger = $state<HTMLButtonElement>();
 
   async function closeUsage(restoreFocus = true): Promise<void> {
@@ -35,13 +36,17 @@
       {/if}
       {#if session.stats}
         {#if usageSource}
-          <button bind:this={usageTrigger} class="metrics-trigger usage-trigger" type="button" aria-label="Provider usage" aria-expanded={usageOpen} onclick={() => usageOpen ? void closeUsage() : usageOpen = true}>
+          <button bind:this={usageTrigger} class="metrics-trigger usage-trigger" type="button" aria-label="Provider usage" aria-expanded={usageOpen} onclick={() => {
+            usageStarted = true;
+            if (usageOpen) void closeUsage();
+            else usageOpen = true;
+          }}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8m5 4V4m5 8V6" /></svg>
             <span>Usage</span>
           </button>
-          {#if usageOpen}
+          {#if usageStarted}
             {#key session.model?.provider}
-              <ProviderUsagePanel source={usageSource} currentProviderId={session.model?.provider} anchor={usageTrigger} onclose={(restoreFocus) => void closeUsage(restoreFocus)} />
+              <ProviderUsagePanel source={usageSource} open={usageOpen} currentProviderId={session.model?.provider} anchor={usageTrigger} onclose={(restoreFocus) => void closeUsage(restoreFocus)} />
             {/key}
           {/if}
         {/if}
