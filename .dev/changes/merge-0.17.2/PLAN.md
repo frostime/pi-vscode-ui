@@ -1,6 +1,6 @@
 # PLAN：merge-0.17.2
 
-更新于 2026-12-02。`main` / `origin/main` 基线为 `b5b24e9`；#28、#44 及维护者补丁已推送，产品版本仍为 0.17.1，未发布 0.17.2。文档整理继续在 `quasi-main`，不改变产品源码。
+更新于 2026-12-02。`main` / `origin/main` 基线为 `b5b24e9`；#28、#44 及维护者补丁已推送，产品版本仍为 0.17.1，未发布 0.17.2。当前 checkout 为独立的 `test/pr26-f5`，包含 #26 供手动验收；`main`/`quasi-main` 尚未纳入 #26 或 #46。
 
 ## Mainline
 
@@ -27,9 +27,9 @@
 1. 已按 `review-code` 复审最新 `345bbb59214cf1bd5685fe8c9a177ffd119a7c6c`（含复审期间新增的五个提交），基线为 `origin/main @ b5b24e9`，结论为 **Ready to merge**。新 head 已重基，可干净合并，不再有旧 head 的 README/投影测试冲突。完整报告见 [pr26-rereview.md](pr26-rereview.md)。
 2. 已落实公开反馈中的紧凑 UI：badge 位于 Usage 左边；waiting 为 `---`，整数/K 级速度向下截断，badge 不含 `≈`；详情保留标题/关闭按钮及平均速度、输出 token、耗时三行。作者将原型闪电换为开口仪表盘图标，供维护者判断外观。280/330/430/1280px、Sidebar/Session Tab、四种计量状态共 32 组实际 ClientApp 受控渲染检查通过，弹层和 Escape/焦点返回通过。最终方向参考仍为 [pr26-response-metrics.PROTOTYPE.html](pr26-response-metrics.PROTOTYPE.html)；实测截图和版本边界见报告。
 3. 非零初始 usage 冻结问题已修复并新增回归测试。最新 head 独立回放累计 message 和当前 Pi 的 indexed delta-only 两种事件形式：usage 保持 `1`，正文 400 → 4,000 字符时估算为 100 → 1,000 tokens；结束采用正式 `937` 与 `2500ms`。新增的 `turn_start` 等待、steer delivery 保留、请求时间戳及输出到达采样回归测试通过；还验证了 queue 隔离、deferred 清理及 opening fragment 重放。Pi 仍拥有正式计数和会话文件，未新增队列机制。
-4. 最新精确 head 的 76 项 core + 39 项 DOM 测试通过；shared core/shared/UI 类型检查及候选 Webview build 通过；32 组浏览器验证也已重跑。没有调用真实模型；未运行完整 `pnpm check`、原生 VS Code/Desktop 或重新打包。完整检查留待获授权后的最终集成内容。仅有非阻塞项：notice 生成器未兼容 CRLF 标题筛选，会把 Desktop theme attribution 多带进 VS Code notice，但必要许可不丢失；另建议为 opening fragment 重放分支保留 adapter 回归测试。
-5. 首轮反馈已由维护者账号 `frostime` 于 2026-12-01T23:08:36+08:00 [发布](https://github.com/frostime/pi-vscode-ui/pull/26#issuecomment-7315415895)，`pr26-feedback.DRAFT.md` 只作原稿留档，不要重复发布。本轮没有发布评论/review、修改贡献者分支、合并或推送。
-6. 下一步等待维护者合并授权。#46 尚未通过，不因 #26 通过而自动接管或合并。推送、打标签和发版仍需分别授权。
+4. 最新精确 head 的 76 项 core + 39 项 DOM 测试通过；shared core/shared/UI 类型检查及候选 Webview build 通过；32 组浏览器验证也已重跑。维护者随后授权准备 F5 测试分支，已在 `test/pr26-f5 @ 8658c74` 完整 `pnpm check` 通过，调试构建就绪，等待手动验收；没有调用真实模型或运行原生 GUI/重新打包。仅有非阻塞项：notice 生成器未兼容 CRLF 标题筛选，会把 Desktop theme attribution 多带进 VS Code notice，但必要许可不丢失；另建议为 opening fragment 重放分支保留 adapter 回归测试。
+5. 首轮反馈已由维护者账号 `frostime` 于 2026-12-01T23:08:36+08:00 [发布](https://github.com/frostime/pi-vscode-ui/pull/26#issuecomment-7315415895)，`pr26-feedback.DRAFT.md` 只作原稿留档，不要重复发布。本轮没有发布评论/review、修改贡献者分支、合入主线或推送。
+6. 当前 checkout 为 `test/pr26-f5`，从 `quasi-main @ a61e361` 创建，通过本地 merge commit `8658c74` 纳入精确 #26 `345bbb5`；未纳入 #46，未修改 `main`/`quasi-main`，未推送。完整检查的五个包共 1431 项通过/1 跳过，另有 13 项工程脚本测试通过；调试构建 `FROSTPI_SOURCEMAP=1 pnpm build:vscode` 通过。日志在 `tmp/pr26-f5/`。维护者可直接 F5 → Run FrostPi Extension；验收步骤见 `pr26-rereview.md`。验收后再决定合入，推送、打标签和发版仍需分别授权。
 
 ## 交接入口与操作安全
 
@@ -42,8 +42,8 @@
 
 ### I2 · #26 复审通过，待合并授权
 
-- **Status:** ready-to-merge；最新 head `345bbb5` 已评审通过、可干净合并，但尚未集成。
-- **待解决：** 维护者授权后集成，并在最终组合内容运行 `pnpm check`。公开评论及本轮验证边界见上方 Current Phase 与 `pr26-rereview.md`。
+- **Status:** ready-to-merge / awaiting-manual-test；最新 head `345bbb5` 已评审通过，在 `test/pr26-f5 @ 8658c74` 本地集成且完整检查通过；尚未合入 `main` 或 `quasi-main`。
+- **待解决：** 维护者在当前分支 F5 验收后决定合入；如再加入 #46，仍需对最终组合内容检查。公开评论及验证边界见上方 Current Phase 与 `pr26-rereview.md`。
 - **完成判据：** 修改后正式评审通过、合入 `main` 且最终内容通过检查；或维护者决定移出本批并记录原因。
 
 ### I6 · #46 窄栏操作组收缩导致裁切

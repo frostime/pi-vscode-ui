@@ -23,7 +23,7 @@
 </script>
 
 <div class="context-usage-wrap" role="presentation" onmouseenter={show} onmouseleave={scheduleClose}>
-  <button class="context-usage-trigger" type="button" aria-label={contextLabel} title={contextLabel} aria-expanded={open} onfocus={show} onblur={scheduleClose}>
+  <button class="metrics-trigger context-usage-trigger" type="button" aria-label={contextLabel} title={contextLabel} aria-expanded={open} onfocus={show} onblur={scheduleClose}>
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <circle class="context-ring-track" cx="8" cy="8" r="5.3" stroke-dasharray={contextPercent === null ? "2 2" : undefined} />
       {#if contextPercent !== null && contextPercent > 0}
@@ -33,7 +33,7 @@
     <span>{contextReading}</span>
   </button>
   {#if open && stats}
-    <div class="context-usage-popover" role="dialog" tabindex="-1" aria-label="Context and session usage" onmouseenter={show} onmouseleave={scheduleClose}>
+    <div class="metrics-popover context-usage-popover" role="dialog" tabindex="-1" aria-label="Context and session usage" onmouseenter={show} onmouseleave={scheduleClose}>
       <div class="usage-heading">
         <div class="usage-heading-copy">
           <strong>Context window</strong>
@@ -97,34 +97,10 @@
 
 <style>
 .context-usage-wrap { position: relative; }
-.context-usage-trigger {
-  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px;
-  border: 0; border-radius: 4px; background: transparent; color: var(--frost-muted);
-  cursor: pointer; font: inherit; white-space: nowrap;
-}
 .context-usage-trigger svg { width: 1.4em; height: 1.4em; fill: none; }
 .context-ring-track { stroke: currentColor; stroke-width: 1.2; opacity: .4; }
 .context-ring-progress { stroke: var(--frost-link); stroke-width: 1.5; stroke-linecap: round; }
-.context-usage-trigger:hover { color: var(--frost-text); background: var(--frost-hover); }
-.context-usage-trigger:focus-visible { color: var(--frost-text); background: var(--frost-hover); }
-.context-usage-popover {
-  position: absolute;
-  z-index: 70;
-  right: 0;
-  bottom: calc(100% + 6px);
-  width: min(var(--metrics-popover-width), calc(100vw - 20px));
-  max-height: min(480px, 70vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 10px;
-  border: 1px solid var(--frost-border);
-  border-radius: 8px;
-  background: var(--frost-surface-raised);
-  color: var(--frost-text);
-  box-shadow: var(--frost-shadow);
-  font-size: var(--font-size-detail);
-  line-height: 1.35;
-}
+.context-usage-popover { z-index: 70; overflow: auto; overscroll-behavior: contain; }
 .usage-heading {
   display: flex;
   align-items: flex-start;

@@ -199,6 +199,8 @@ Third-party Pi extensions can read these variables to detect that they are runni
 
 ### Provider usage
 
+Open the speedometer badge beside **Usage** to see the average output speed, output tokens and elapsed time for the current or last response. The details mark streaming estimates with `≈`.
+
 The sidebar's **Usage** view shows supported providers' quotas, balances and credits; the active provider loads automatically.
 
 This feature reads Pi's `auth.json`, provider-level `models.json` and the workspace Extension Host environment. It does not refresh/login or use model-specific/extension-injected authentication. These files are read in memory per query only; credentials are never stored, sent elsewhere, or logged. Only a few providers, such as `openai-codex` and `opencode-go`, are supported.
