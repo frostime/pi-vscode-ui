@@ -1,6 +1,6 @@
 # PR #26：紧凑速度 badge 与计数修复复审
 
-核对时间：2026-12-02。PR：[Show live response speed in a compact footer badge](https://github.com/frostime/pi-vscode-ui/pull/26)。审查 head：`2f6f0733a5d53629870c4071df5c07072f8a4094`（含底栏节流）；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。完整复审 `345bbb5` 与新增节流的增量复审均通过，没有阻塞问题。维护者已 F5 验收原功能并明确授权合入 quasi-main，已通过本地 merge commit `bed874f` 纳入最新 head，当前 checkout 为 `quasi-main`。未修改贡献者代码、发布评论/review、同步 main 或推送。
+核对时间：2026-12-02。PR：[Show live response speed in a compact footer badge](https://github.com/frostime/pi-vscode-ui/pull/26)。审查 head：`2f6f0733a5d53629870c4071df5c07072f8a4094`（含底栏节流）；基线：`origin/main @ b5b24e918c912d19a7eb5c78ff081783c8bfa022`。完整复审 `345bbb5` 与新增节流的增量复审均通过，没有阻塞问题。维护者已 F5 验收原功能并明确授权合入 quasi-main，已通过本地 merge commit `bed874f` 纳入最新 head，随后通过 `002db65` 按授权同步本地 main，当前 checkout 为 `main`，`origin/main` 仍为 `b5b24e9`。没有修改贡献者代码、代发 #26 评论/review 或推送。
 
 ## 范围与结构判断
 
@@ -87,4 +87,4 @@ Stage 0 的七个轴：
 
 ## 下一步
 
-#26 已按授权合入本地 quasi-main，不重复发送其公开反馈。维护者随后明确授权 #46 的两处布局修复，#46 已通过 `1a66c5e` 本地合入 quasi-main；最终 #26 + #46 组合在 `474d673` 完整检查通过，菜单边界已修复。详见 `.dev/changes/merge-0.17.2/pr46-review.md`。main 同步与推送仍需维护者授权。
+#26 已按授权合入本地 quasi-main，不重复发送其公开反馈。维护者随后明确授权 #46 的两处布局修复，#46 已通过 `1a66c5e` 本地合入 quasi-main；最终 #26 + #46 组合在 `474d673` 完整检查通过，菜单边界已修复。详见 `.dev/changes/merge-0.17.2/pr46-review.md`。本地 main 已按授权通过 `002db65` 同步，文件树与 quasi-main `da50209` 一致；推送仍需维护者授权。

@@ -1,6 +1,6 @@
 # PR #46：可用宽度与维护者布局修复
 
-核对时间：2026-12-02。PR：[Use the available width for conversations and model names](https://github.com/frostime/pi-vscode-ui/pull/46)。作者 head 为 `324fabc9ccc7d5a2169f8b8aefc018603c6505a5`。结论为 **Ready to merge**；经维护者授权，两处附加修复已通过 `1a66c5e` 本地合入 `quasi-main`，包含最新 #26 `2f6f073` 的组合检查通过。`main`/`origin/main` 仍为 `b5b24e9`，未推送或发版。
+核对时间：2026-12-02。PR：[Use the available width for conversations and model names](https://github.com/frostime/pi-vscode-ui/pull/46)。作者 head 为 `324fabc9ccc7d5a2169f8b8aefc018603c6505a5`。结论为 **Ready to merge**；经维护者授权，两处附加修复已通过 `1a66c5e` 本地合入 `quasi-main`，包含最新 #26 `2f6f073` 的组合检查通过。随后已按授权通过 `002db65` 同步本地 main，文件树与 quasi-main `da50209` 一致，当前 checkout 为 main。`origin/main` 仍为 `b5b24e9`，未推送或发版。
 
 ## 范围与结构判断
 
@@ -63,4 +63,4 @@ Stage 0 的七个轴：
 
 原始作者提交通过 `4a1d461` 纳入维护者分支；`21b473e` 将含 #26 的最新 quasi-main 合入验证分支，产品自动合并干净，只对两份任务记录选取较新的 quasi-main 版本。最终经 `1a66c5e` 本地合入 quasi-main，保留两处修复提交和贡献者历史。
 
-已按维护者要求以 `frostime` 账号[告知作者](https://github.com/frostime/pi-vscode-ui/pull/46#issuecomment-7334331229)：本地集成、两处布局修正、组合检查通过，无需作者继续修改，main 同步仍待进行。不要重复发布。PR 仍为 OPEN，因为尚未同步/推送 main；推送、主线同步和发版仍需维护者授权。
+已按维护者要求以 `frostime` 账号[告知作者](https://github.com/frostime/pi-vscode-ui/pull/46#issuecomment-7334331229)：本地集成、两处布局修正、组合检查通过，无需作者继续修改，main 同步仍待进行。不要重复发布。本地 main 已按授权同步，但远端尚未推送，PR 仍为 OPEN；推送和发版仍需维护者授权。
