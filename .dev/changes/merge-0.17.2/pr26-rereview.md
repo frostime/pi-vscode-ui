@@ -87,4 +87,4 @@ Stage 0 的七个轴：
 
 ## 下一步
 
-#26 已按授权合入本地 quasi-main；main 同步与推送仍需授权，不重复发送公开反馈。#46 的 `324fabc9` 及维护者补丁仅保存在独立 `fix/pr46-composer-width @ 1c8d071`：主问题解决且完整检查通过，但 280px 的 Steer/Queue 菜单外框有 6px 越界 Minor，等待维护者决定是否一并修复。见 `.dev/changes/merge-0.17.2/pr46-review.md`，不要把本次 #26 合入授权当作 #46 合入授权。
+#26 已按授权合入本地 quasi-main，不重复发送其公开反馈。维护者随后明确授权 #46 的两处布局修复，#46 已通过 `1a66c5e` 本地合入 quasi-main；最终 #26 + #46 组合在 `474d673` 完整检查通过，菜单边界已修复。详见 `.dev/changes/merge-0.17.2/pr46-review.md`。main 同步与推送仍需维护者授权。
