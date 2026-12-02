@@ -146,7 +146,8 @@ describe("injected provider usage source", () => {
       await fireEvent.click(view.getByRole("button", { name: "Provider usage" }));
       await waitFor(() => expect(view.getByText("42 credits")).toBeTruthy());
       await fireEvent.click(view.getByRole("button", { name: "Close provider usage" }));
-      expect(view.queryByText("42 credits")).toBeNull();
+      expect(view.queryByRole("dialog", { name: "Provider usage" })).toBeNull();
+      expect(view.getByText("42 credits").closest("dialog")!.open).toBe(false);
     } finally { presentationStore.set(EMPTY_PRESENTATION); }
   });
 });
