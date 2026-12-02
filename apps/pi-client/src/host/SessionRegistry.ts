@@ -183,6 +183,10 @@ export class SessionRegistry {
     return runtime ? this.#withWorkingDirectoryLabel(runtime.view) : null;
   }
 
+  toolImage(sessionId: string, toolCallId: string, imageId: string) {
+    return this.#runtimes.get(sessionId)?.toolImage(toolCallId, imageId);
+  }
+
   /** The directory whose settings apply to this Session: its workspace folder, also for a worktree outside it. */
   configurationScope(sessionId: string): string | undefined {
     const runtime = this.#runtimes.get(sessionId);

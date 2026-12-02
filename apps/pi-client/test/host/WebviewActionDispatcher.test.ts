@@ -12,6 +12,7 @@ describe("Session Tab Host authorization", () => {
   function setup(editorTabs = true) {
     const registry = {
       hasSession: vi.fn(() => true),
+      toolImage: vi.fn<(sessionId: string, toolCallId: string, imageId: string) => { dataUrl: string } | undefined>(),
       sessionView: vi.fn(() => ({ cwd: "C:/workspace", attachmentLimits: { maxImageBytes: 1024 } })),
       createSession: vi.fn(),
       activateSession: vi.fn(),
@@ -125,6 +126,42 @@ describe("Session Tab Host authorization", () => {
     expect(registry.closeSession).toHaveBeenCalledWith("other");
     expect(registry.stopSession).toHaveBeenCalledWith("other");
     expect(registry.deleteSession).toHaveBeenCalledWith("other");
+  });
+
+  it("returns just the requested recorded image or an inline failure to its originating connection", async () => {
+    const { dispatcher, registry, connection, posted } = setup();
+    const dataUrl = "data:image/png;base64,AQID";
+    registry.toolImage.mockReturnValueOnce({ dataUrl });
+    const request = {
+      type: "loadToolImage" as const, bridgeVersion: BRIDGE_VERSION, requestId: "image-1",
+      sessionId: "source", toolCallId: "read-1", imageId: "selected",
+    };
+    await dispatcher.dispatch(request, connection);
+    expect(registry.toolImage).toHaveBeenCalledWith("source", "read-1", "selected");
+    await dispatcher.dispatch({ ...request, requestId: "image-2", imageId: "removed" }, connection);
+    expect(registry.toolImage).toHaveBeenLastCalledWith("source", "read-1", "removed");
+    expect(posted).toEqual([
+      { type: "toolImageResult", requestId: "image-1", sessionId: "source", result: { ok: true, dataUrl } },
+      { type: "toolImageResult", requestId: "image-2", sessionId: "source", result: { ok: false, error: expect.stringMatching(/no longer available/i) as string } },
+    ]);
+  });
+
+  it("settles tool image requests for a different or closed Session without looking up any bytes", async () => {
+    const { dispatcher, registry, sidebarConnection, connection, posted } = setup();
+    const request = {
+      type: "loadToolImage" as const, bridgeVersion: BRIDGE_VERSION, requestId: "stale-panel",
+      sessionId: "other", toolCallId: "read-1", imageId: "selected",
+    };
+    await dispatcher.dispatch(request, connection);
+    await dispatcher.dispatch({ ...request, requestId: "stale-sidebar" }, sidebarConnection);
+    registry.hasSession.mockReturnValue(false);
+    await dispatcher.dispatch({ ...request, sessionId: "source", requestId: "closed" }, connection);
+    expect(registry.toolImage).not.toHaveBeenCalled();
+    expect(posted).toEqual([
+      { type: "toolImageResult", sessionId: "other", requestId: "stale-panel", result: { ok: false, error: expect.any(String) as string } },
+      { type: "toolImageResult", sessionId: "other", requestId: "stale-sidebar", result: { ok: false, error: expect.any(String) as string } },
+      { type: "toolImageResult", sessionId: "source", requestId: "closed", result: { ok: false, error: expect.any(String) as string } },
+    ]);
   });
 
   it("returns local Markdown image failures inline to the originating connection", async () => {
