@@ -62,6 +62,144 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+describe("response metrics", () => {
+  it("keeps the badge compact and displays estimates and elapsed time in the open panel", async () => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const current = { ...session(), extensionStatuses: [{ key: "build", text: "Build running" }] };
+      const providerUsageSource: ProviderUsageSource = { listProviders: () => Promise.resolve([]), queryUsage: () => Promise.resolve([]) };
+      const view = render(SessionMetrics, { session: { ...current, responseMetrics: { startedAt } }, providerUsageSource });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      expect(trigger.textContent?.trim()).toBe("---");
+      expect(view.getAllByRole("button")).toEqual([trigger, view.getByRole("button", { name: "Provider usage" }), view.getByRole("button", { name: /Context usage/ })]);
+      expect(view.queryByText("Average speed")).toBeNull();
+      await fireEvent.click(trigger);
+      expect(view.getByRole("dialog", { name: "Model request" })).toBeTruthy();
+      expect(document.activeElement).toBe(view.getByRole("button", { name: "Close request metrics" }));
+      vi.advanceTimersByTime(2_000);
+      await tick();
+      expect(view.getByText("2.0 s")).toBeTruthy();
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 279, estimated: true } }, providerUsageSource });
+      expect(trigger.textContent?.trim()).toBe("139");
+      expect(view.getByText("≈139.5 tok/s")).toBeTruthy();
+      expect(view.getByText("≈279")).toBeTruthy();
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 600, durationMs: 4_000 } }, providerUsageSource });
+      expect(trigger.textContent?.trim()).toBe("150");
+      expect(view.getByText("150.0 tok/s")).toBeTruthy();
+      expect(view.getByText("600")).toBeTruthy();
+      expect(view.getByText("4.0 s")).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
+      await fireEvent.keyDown(window, { key: "Escape" });
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      await fireEvent.click(trigger);
+      await fireEvent.pointerDown(document.body);
+      expect(view.queryByRole("dialog")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("averages newly delivered output at its arrival time between clock ticks", async () => {
+    vi.useFakeTimers();
+    const clock = vi.spyOn(globalThis, "setInterval");
+    try {
+      const startedAt = Date.now();
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics: { startedAt } } });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      await fireEvent.click(trigger);
+      const clocksBeforeOutput = clock.mock.calls.length;
+      vi.advanceTimersByTime(2_430);
+      await view.rerender({ session: { ...session(), responseMetrics: { startedAt, outputTokens: 420, estimated: true } } });
+      expect(trigger.textContent?.trim()).toBe("172");
+      expect(view.getByText("≈172.8 tok/s")).toBeTruthy();
+      expect(view.getByText("2.4 s")).toBeTruthy();
+      expect(clock.mock.calls.length).toBe(clocksBeforeOutput);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([false, true])("limits live footer changes to once per second and publishes the final result immediately (estimated=%s)", async (estimated) => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const current = session();
+      const view = render(SessionMetrics, { session: { ...current, responseMetrics: { startedAt } } });
+      const trigger = view.getByRole("button", { name: /Model request/ });
+      await fireEvent.click(trigger);
+      vi.advanceTimersByTime(2_430);
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 420, estimated: true } } });
+      expect(trigger.textContent?.trim()).toBe("172");
+      const label = trigger.getAttribute("aria-label");
+      for (const [delay, outputTokens, detail] of [[150, 800, "≈310.1 tok/s"], [550, 1000, "≈319.5 tok/s"]] as const) {
+        vi.advanceTimersByTime(delay);
+        await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens, estimated: true } } });
+        expect(trigger.textContent?.trim()).toBe("172");
+        expect(trigger.getAttribute("aria-label")).toBe(label);
+        expect(trigger.getAttribute("title")).toBe(label);
+        expect(view.getByText(detail)).toBeTruthy();
+      }
+      vi.advanceTimersByTime(370);
+      await tick();
+      expect(trigger.textContent?.trim()).toBe("285");
+      expect(trigger.getAttribute("aria-label")).toBe("Model request: 285 tokens per second");
+      vi.advanceTimersByTime(50);
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt, outputTokens: 1200, durationMs: 4000, ...(estimated ? { estimated: true as const } : {}) } } });
+      expect(trigger.textContent?.trim()).toBe("300");
+      expect(view.getByText((estimated ? "≈" : "") + "300.0 tok/s")).toBeTruthy();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(2000);
+      await tick();
+      expect(trigger.textContent?.trim()).toBe("300");
+      await view.rerender({ session: { ...current, responseMetrics: { startedAt: Date.now() } } });
+      expect(trigger.textContent?.trim()).toBe("---");
+      expect(trigger.getAttribute("aria-label")).toBe("Model request: waiting for output speed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([[999.9, "999"], [1_000, "1.0K"], [1_299, "1.2K"], [9_999, "9.9K"], [10_000, "10K"], [19_999, "19K"]])(
+    "truncates %s tokens per second to %s", (rate, badge) => {
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics: {
+        startedAt: 0, outputTokens: Number(rate) * 10, durationMs: 10_000,
+      } } });
+      expect(view.getByRole("button", { name: /Last model request/ }).textContent?.trim()).toBe(badge);
+    },
+  );
+
+  it("removes the live clock and disclosure on reset, session change and unmount", async () => {
+    const startClock = vi.spyOn(globalThis, "setInterval");
+    const stopClock = vi.spyOn(globalThis, "clearInterval");
+    try {
+      const responseMetrics = { startedAt: Date.now() };
+      const view = render(SessionMetrics, { session: { ...session(), responseMetrics } });
+      const initialClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(initialClock).toBeDefined();
+      await fireEvent.click(view.getByRole("button", { name: /Model request/ }));
+      await view.rerender({ session: { ...session("next"), responseMetrics } });
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(stopClock).toHaveBeenCalledWith(initialClock);
+      const nextClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(nextClock).not.toBe(initialClock);
+      await view.rerender({ session: session("next") });
+      expect(view.queryByRole("button", { name: /Model request/ })).toBeNull();
+      expect(stopClock).toHaveBeenCalledWith(nextClock);
+      await view.rerender({ session: { ...session(), responseMetrics } });
+      const finalClock: unknown = startClock.mock.results.at(-1)?.value;
+      expect(finalClock).not.toBe(nextClock);
+      view.unmount();
+      expect(stopClock).toHaveBeenCalledWith(finalClock);
+    } finally {
+      startClock.mockRestore();
+      stopClock.mockRestore();
+    }
+  });
+});
+
 describe("explicit Composer host inputs", () => {
   it("sends with Enter and inserts a newline with Shift+Enter when enabled", async () => {
     setDraft("session", "webview", { text: "First line", images: [] });

@@ -79,4 +79,4 @@ Chrome 运行真实 ClientApp、Composer、ModelPicker、ThinkingLevelPicker 和
 
 ## 下一步
 
-主问题在本地补丁中已解决。维护者决定是否接受 Steer/Queue 菜单外框的 6px 越界，或一并授权修复；决定后完成对应验证，再本地集成。实际合入后才在 PR 告知维护者附加修正，不发布要求作者返工的反馈。当前停在 `fix/pr46-composer-width`，`main`/`origin/main` 仍为 `b5b24e9`，`quasi-main` 仍为 `a61e361`，未推送。
+主问题在本地补丁中已解决。维护者决定是否接受 Steer/Queue 菜单外框的 6px 越界，或一并授权修复；决定后完成对应验证，再本地集成。实际合入后才在 PR 告知维护者附加修正，不发布要求作者返工的反馈。维护者补丁与复查记录保存在 `fix/pr46-composer-width @ 1c8d071`。当前 checkout 为 quasi-main，已单独通过 `bed874f` 合入最新 #26 `2f6f073`，没有带入 #46；`main`/`origin/main` 仍为 `b5b24e9`，未推送。后续处理 #46 需基于新的 quasi-main 验证最终组合。

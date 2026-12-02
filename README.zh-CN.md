@@ -195,6 +195,8 @@ PI_INSIDE_FROSTPI_VERSION=<extension version>
 
 ### Provider 用量
 
+点击 **Usage** 旁的速度表图标，可以查看当前或上一次回复的平均输出速度、输出 Token 数和耗时。流式输出期间的估算值以 `≈` 标记。
+
 侧栏的 **Usage** 视图展示受支持 Provider 的额度、余额和积分；当前 Provider 可用时会自动查询。
 
 该功能读取 Pi 的 `auth.json`、Provider 级 `models.json` 和 workspace Extension Host 环境。它不刷新令牌、不登录，也不读取模型级或扩展注入的认证。这些文件只在每次查询时临时读入内存；凭据不会被存储、发送到别处或记录。仅支持少数 Provider，例如 `openai-codex` 和 `opencode-go`。

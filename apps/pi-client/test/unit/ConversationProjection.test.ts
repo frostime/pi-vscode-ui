@@ -26,6 +26,158 @@ describe("ConversationProjection", () => {
     });
   });
 
+  it("replaces the last measurement while waiting for the next provider stream", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "message_end", message: {
+        role: "assistant", timestamp: 100, content: "first", usage: { output: 21 }, durationMs: 500, stopReason: "toolUse",
+      } });
+      projection.applyEvent({ type: "tool_execution_start", toolCallId: "tool-1", toolName: "read" });
+      expect(projection.read().responseMetrics?.outputTokens).toBe(21);
+      projection.applyEvent({ type: "tool_execution_end", toolCallId: "tool-1", toolName: "read", result: "done" });
+
+      const revision = projection.read().contentRevision;
+      projection.applyEvent({ type: "turn_start" });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_000 });
+      expect(projection.read().contentRevision).toBe(revision);
+      clock.mockReturnValue(3_500);
+      projection.applyEvent({ type: "message_start", message: {
+        role: "assistant", timestamp: 1_100, content: "a".repeat(400), usage: { output: 1 },
+      } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_100, outputTokens: 100, estimated: true });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps the pending request through steering delivery (recovering: %s)", (recovering) => {
+    const projection = new ConversationProjection();
+    projection.appendUserPrompt("initial", [], 1);
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "initial", timestamp: 1 } });
+    projection.enqueueSteer("queued", [], 2);
+    if (recovering) projection.beginQueueRecovery();
+    projection.applyEvent({ type: "turn_start" });
+    const waiting = projection.read().responseMetrics;
+    expect(waiting?.startedAt).toBeTypeOf("number");
+    expect(waiting?.outputTokens).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "queued", timestamp: 2 } });
+    expect(projection.read().responseMetrics).toEqual(waiting);
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    expect(projection.read().responseMetrics).toBeUndefined();
+
+    projection.applyEvent({ type: "turn_start" });
+    projection.finalizeLiveState();
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "turn_start" });
+    projection.replaceEntries([], []);
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("uses an observed request duration when the provider supplies no usable duration", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "turn_start" });
+      const message = { role: "assistant", id: "r", content: "done", usage: { output: 3 }, stopReason: "stop" };
+      projection.applyEvent({ type: "message_start", message });
+      clock.mockReturnValue(800);
+      projection.applyEvent({ type: "message_end", message: { ...message, durationMs: 0 } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 100, durationMs: 700, outputTokens: 3 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("estimates growing output when streamed usage stays at the initial count", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 100, content: [], usage: { output: 1 } };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_update", usage: message.usage, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    for (const [added, expected] of [[400, 100], [3_600, 1_000]] as const) {
+      projection.applyEvent({ type: "message_update", usage: message.usage, assistantMessageEvent: {
+        type: "text_delta", contentIndex: 0, delta: "a".repeat(added),
+      } });
+      expect(projection.read().responseMetrics).toMatchObject({ outputTokens: expected, estimated: true });
+    }
+    projection.applyEvent({ type: "message_end", message: { ...message,
+      content: [{ type: "text", text: "a".repeat(4_000) }], usage: { output: 937 }, durationMs: 2_500, stopReason: "stop",
+    } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 937, durationMs: 2_500 });
+  });
+
+  it("tracks output for each response and freezes Pi's final measurement", () => {
+    const projection = new ConversationProjection();
+    const first = { role: "assistant", id: "first", timestamp: 100, content: [] };
+    projection.applyEvent({ type: "message_start", message: first });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100 });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    projection.applyEvent({ type: "message_update", usage: { output: 3 }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 2, estimated: true });
+    projection.applyEvent({ type: "message_end", message: { ...first, usage: { output: 8 }, durationMs: 400, stopReason: "toolUse" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, durationMs: 400, outputTokens: 8 });
+
+    const next = { ...first, id: "next", timestamp: 700 };
+    projection.applyEvent({ type: "message_start", message: next });
+    projection.applyEvent({ type: "message_end", message: { ...first, usage: { output: 99 }, durationMs: 900 } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 700 });
+    projection.applyEvent({ type: "message_end", message: { ...next, usage: { output: 10 }, durationMs: 500, stopReason: "stop" } });
+    projection.applyEvent({ type: "agent_settled" });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 700, durationMs: 500, outputTokens: 10 });
+    projection.replaceEntries([], []);
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("keeps the final estimate when Pi supplies no positive output count", () => {
+    const projection = new ConversationProjection();
+    projection.applyEvent({ type: "message_end", message: {
+      role: "assistant", timestamp: 100, content: "finished", usage: { output: 0 }, durationMs: 800, stopReason: "stop",
+    } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 2, durationMs: 800, estimated: true });
+  });
+
+  it("clears the failed attempt before retrying with a new estimate", () => {
+    const projection = new ConversationProjection();
+    const failed = { role: "assistant", timestamp: 100, content: "abcd" };
+    projection.applyEvent({ type: "message_start", message: failed });
+    projection.applyEvent({ type: "message_end", message: { ...failed, stopReason: "error", errorMessage: "Offline" } });
+    projection.applyEvent({ type: "agent_end", willRetry: true });
+    projection.applyEvent({ type: "auto_retry_start", attempt: 2 });
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { ...failed, timestamp: 500, content: "retrying" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 500, estimated: true, outputTokens: 2 });
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("clears an aborted response and discards a live timer when the process stops", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 100, content: [] };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_end", message: { ...message, usage: { output: 9 }, durationMs: 250, stopReason: "aborted" } });
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { ...message, timestamp: 400 } });
+    projection.finalizeLiveState();
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("keeps thinking and text from a buffered response in its token estimate", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 1_000, content: [] };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "abcd".repeat(200) } });
+    expect(projection.read().responseMetrics).toMatchObject({ outputTokens: 200, estimated: true });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 1 } });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "abcd".repeat(220) } });
+    expect(projection.read().responseMetrics).toEqual({
+      startedAt: 1_000, outputTokens: 420, estimated: true,
+    });
+    projection.applyEvent({ type: "message_end", message: { ...message, usage: { output: 420 }, durationMs: 3_500, stopReason: "stop" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 1_000, outputTokens: 420, durationMs: 3_500 });
+  });
+
   it("does not report content changes for lifecycle events with no projected effect", () => {
     const projection = new ConversationProjection();
     const initialRevision = projection.read().contentRevision;
