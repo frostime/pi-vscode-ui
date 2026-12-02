@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrostPi · Compact response metrics prototype</title>
+<style>
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #d7dae0; background: #101216; }
+body { margin: 0; padding: 28px; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 1px solid #77a9eb; outline-offset: 2px; }
+button:disabled { cursor: default; opacity: .45; }
+[hidden] { display: none !important; }
+.prototype { max-width: 1320px; margin: auto; }
+.kicker { margin: 0 0 8px; font-size: 11px; color: #91b9eb; letter-spacing: .12em; }
+h1 { margin: 0; font-weight: 600; font-size: 23px; }
+.lead { margin: 10px 0 23px; font-size: 13px; line-height: 1.7; color: #969eac; }
+.review-layout { display: grid; grid-template-columns: 238px minmax(0, 1fr); align-items: start; gap: 28px; }
+.controls { border: 1px solid #2d333d; border-radius: 9px; background: #181c23; padding: 17px; font-size: 12px; }
+.controls h2 { margin: 0 0 13px; font-size: 13px; font-weight: 600; }
+.control-buttons { display: flex; gap: 7px; }
+.control-button { border: 1px solid #3d4654; border-radius: 5px; padding: 6px 10px; color: #cbd4e0; background: #252c37; }
+.control-button:hover { background: #303b4b; }
+.control-group { margin-top: 19px; padding-top: 16px; border-top: 1px solid #2b313c; }
+.control-label { display: flex; justify-content: space-between; color: #9da8b7; margin-bottom: 10px; }
+.control-label output { font-variant-numeric: tabular-nums; color: #bdd4f2; }
+input[type=range] { width: 100%; margin: 4px 0; accent-color: #7ca9df; }
+.width-presets { display: flex; gap: 6px; margin-top: 8px; }
+.width-presets button { flex: 1; padding: 5px 0; font-size: 11px; }
+.timeline { margin: 15px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.timeline button { width: 100%; display: flex; align-items: center; gap: 9px; text-align: left; padding: 7px 3px; border: 0; border-radius: 4px; background: transparent; color: #7c8796; font-size: 12px; }
+.timeline button:before { content: ''; width: 5px; height: 5px; border: 1px solid #626d7d; border-radius: 50%; }
+.timeline button.done { color: #acb7c7; }
+.timeline button.active { color: #b8d7ff; background: #253346; }
+.timeline button.active:before { border-color: #84b9fa; background: #84b9fa; }
+.timeline small { margin-left: auto; font-size: 10px; color: #68778b; }
+.check { display: flex; align-items: center; gap: 7px; color: #a3afbf; line-height: 1.6; margin-top: 10px; }
+.check input { accent-color: #7ca9df; }
+.controls p { color: #8996a7; line-height: 1.7; font-size: 11px; margin: 12px 0 0; }
+.stage-hint { font-size: 12px; color: #9eacc0; line-height: 1.7; margin: 0 0 10px; }
+.stage-scroll { overflow-x: auto; padding: 1px 2px 18px; }
+.stage { width: var(--preview-width, 520px); }
+.stage-caption { display: flex; justify-content: space-between; font-size: 11px; margin: 0 0 9px; color: #7d8b9d; }
+.stage-caption strong { color: #b6c5d8; font-weight: 500; }
+/* Source vocabulary: SessionMetrics / ContextUsagePopover / ProviderUsagePanel.
+   256px panels, 10px padding, 8px radius; UI body 13px, details 11px, headings 12px.
+   The application around this strip is schematic. No production code is imported. */
+.app {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, monospace;
+  --font-size-ui: 13px; --font-size-compact: calc(var(--font-size-ui) - 1px); --font-size-detail: calc(var(--font-size-ui) - 2px);
+  --frost-bg: #181a1f; --frost-surface-raised: #252930; --frost-text: #d7dae0;
+  --frost-muted: #9298a4; --frost-faint: color-mix(in srgb, var(--frost-muted) 58%, transparent);
+  --frost-border: rgba(255,255,255,.11); --frost-border-soft: color-mix(in srgb, var(--frost-border) 58%, transparent);
+  --frost-link: #4daafc; --frost-hover: rgba(255,255,255,.06); --frost-shadow: 0 12px 34px rgba(0,0,0,.28);
+  container-type: inline-size; position: relative; height: 640px; width: 100%; display: flex; flex-direction: column;
+  border: 1px solid #3a414d; border-radius: 8px; background: var(--frost-bg);
+  color: var(--frost-text); font: var(--font-size-ui)/1.55 var(--font-ui);
+}
+.app button { font-family: var(--font-ui); }
+.session-header { padding: 12px 13px; border-bottom: 1px solid var(--frost-border-soft); display: flex; align-items: center; gap: 8px; font-size: 12px; flex: none; }
+.session-header .header-meta { margin-left: auto; color: var(--frost-muted); font-size: 10px; }
+.pi-mark { border-radius: 4px; background: #263e57; color: #92bde8; font: 600 12px var(--font-mono); width: 21px; height: 21px; display: grid; place-items: center; }
+.conversation { flex: 1; min-height: 0; overflow: auto; padding: 20px 15px 12px; scrollbar-width: thin; scrollbar-color: #464c56 transparent; }
+.previous { opacity: .6; padding-bottom: 21px; margin-bottom: 17px; border-bottom: 1px solid var(--frost-border-soft); }
+.previous p { margin: 0; font-size: 12px; line-height: 1.8; }
+.previous time { display: block; font-size: 9px; color: var(--frost-muted); margin-top: 8px; text-align: right; }
+.user-message { margin: 0 0 16px auto; padding: 9px 11px; background: #252b35; border: 1px solid #2c3440; border-radius: 9px; font-size: 12px; max-width: 94%; width: fit-content; }
+.turn-running { display: flex; align-items: center; gap: 7px; color: var(--frost-muted); font-size: 10px; margin: 0 0 14px; }
+.pulse { display: inline-block; width: 4px; height: 4px; background: #76adcf; border-radius: 50%; animation: pulse 1.3s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.thinking { color: var(--frost-muted); font-size: 11px; margin: 0 0 14px; }
+.thinking summary { cursor: pointer; }
+.thinking p { font-size: 11px; line-height: 1.8; padding-left: 12px; }
+.response-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.85; min-height: 0; }
+.response-text.streaming:after { content: '▎'; color: #99b0c8; animation: pulse 1s infinite; }
+.message-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--frost-muted); font-size: 10px; }
+.message-actions time { margin-left: auto; color: var(--frost-faint); }
+.stopped { color: var(--frost-muted); font-size: 11px; font-style: italic; margin-top: 9px; }
+.composer-region { position: relative; z-index: 5; padding: 11px 12px 13px; flex: none; }
+.session-metrics { width: 100%; min-height: 20px; margin: 0 auto 4px; display: flex; align-items: center; gap: 8px; color: var(--frost-faint); font-size: calc(var(--font-size-ui) - 4px); }
+.extension-statuses { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-dot { display: inline-block; width: 4px; height: 4px; margin-right: 4px; border-radius: 50%; background: var(--frost-link); }
+.metrics-right { position: relative; display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.metric-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; color: var(--frost-muted); background: transparent; font: inherit; white-space: nowrap; }
+.metric-button:hover, .metric-button[aria-expanded=true] { color: var(--frost-text); background: var(--frost-hover); }
+.metric-button svg { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.response-badge { width: calc(4ch + 1.4em + 6px); padding: 0 2px; justify-content: center; gap: 2px; }
+.badge-value { flex: none; font-variant-numeric: tabular-nums; }
+.context-track { opacity: .4; stroke-width: 1.2; }
+.context-progress { stroke: var(--frost-link); stroke-width: 1.5; }
+.composer-box { border: 1px solid #3d4650; border-radius: 11px; background: #202329; box-shadow: 0 4px 18px rgba(0,0,0,.11); overflow: hidden; }
+.composer-box.running { border-color: #3e5548; }
+.composer-input { display: block; width: 100%; resize: none; height: 76px; border: 0; outline: none; background: transparent; color: var(--frost-text); padding: 12px 13px; font: 12px/1.6 var(--font-ui); }
+.composer-input::placeholder { color: #6e7580; }
+.composer-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 4px 8px 8px; font-size: 11px; color: var(--frost-muted); }
+.composer-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send-button { flex: none; width: 25px; height: 25px; border: 0; border-radius: 5px; display: grid; place-items: center; background: #304237; color: #a3c5af; font-size: 15px; }
+.popover { position: absolute; z-index: 90; right: 0; bottom: calc(100% + 6px); width: min(256px, calc(var(--preview-width, 520px) - 24px)); max-height: 450px; overflow: auto; overscroll-behavior: contain; padding: 10px; border: 1px solid var(--frost-border); border-radius: 8px; background: var(--frost-surface-raised); color: var(--frost-text); box-shadow: var(--frost-shadow); font: var(--font-size-detail)/1.35 var(--font-ui); text-align: left; }
+.pane-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.heading-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.heading-copy strong { font-size: var(--font-size-compact); font-weight: 600; }
+.heading-copy > span { color: var(--frost-muted); font-size: 10px; }
+.hero { margin-left: auto; text-align: right; flex: none; }
+.hero strong { display: block; font: 600 16px/1.15 var(--font-mono); font-variant-numeric: tabular-nums; }
+.close-pane { border: 0; background: transparent; color: var(--frost-muted); padding: 0; width: 18px; height: 18px; font-size: 16px; line-height: 1; flex: none; }
+.close-pane:hover { color: var(--frost-text); background: var(--frost-hover); border-radius: 3px; }
+.highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 8px 0 7px; border-bottom: 1px solid var(--frost-border-soft); }
+.highlight { display: flex; flex-direction: column; gap: 2px; }
+.highlight > span { color: var(--frost-muted); font-size: 10px; }
+.highlight strong { color: var(--frost-text); font: 600 12px/1.35 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pane-section { padding-top: 8px; }
+.section-title { display: block; color: var(--frost-faint); font-size: 9.5px; letter-spacing: .04em; font-weight: 600; margin-bottom: 5px; }
+.stats-list { margin: 0; display: grid; gap: 8px; }
+.stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.stat-row dt { color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 2.5px); }
+.stat-row dd { margin: 0; font: 600 calc(var(--font-size-ui) - 1.5px)/1.35 var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+#response-pane .pane-heading { align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--frost-border-soft); }
+#response-pane .heading-copy strong { white-space: nowrap; }
+.request-stats .stat-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 12px; }
+.request-stats dt, .request-stats dd { white-space: nowrap; }
+.usage-current { padding: 0 0 8px; border-bottom: 1px solid var(--frost-border-soft); }
+.usage-current-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.usage-current-line > span { font-size: 10.5px; color: var(--frost-muted); }
+.usage-current-line strong { font: 600 11.5px/1.35 var(--font-mono); }
+.usage-bar { height: 4px; margin-top: 6px; background: color-mix(in srgb, var(--frost-muted) 15%, transparent); border-radius: 99px; overflow: hidden; }
+.usage-bar span { display: block; height: 100%; background: var(--frost-link); border-radius: inherit; }
+.context-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 10px; }
+.context-grid .stat-row { min-width: 0; }
+.context-grid dd { font-size: 11px; font-weight: 400; }
+.context-grid .wide { grid-column: 1 / -1; }
+.usage-picker { display: flex; align-items: center; justify-content: space-between; flex: 1; padding: 3px 5px; background: #2e333c; border: 1px solid var(--frost-border); border-radius: 4px; font-size: 11px; }
+.report-heading { padding: 0 0 8px; border-bottom: 1px solid var(--frost-border-soft); }
+.report-heading p { color: var(--frost-muted); font-size: 10.5px; margin: 0; }
+.report-heading small { display: block; margin-top: 3px; color: var(--frost-faint); font-size: 10px; }
+.bucket { padding-top: 9px; }
+.bucket + .bucket { padding-top: 13px; }
+.bucket-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bucket-label span { color: var(--frost-muted); font-size: 10.5px; }
+.bucket-label strong { font: 600 11.5px var(--font-mono); }
+.bucket-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; color: var(--frost-muted); font-size: 10px; }
+.prototype-footer { margin-top: 18px; color: #728092; font-size: 11px; line-height: 1.7; }
+@container (max-width: 430px) { .composer-region { padding-left: 5px; padding-right: 5px; } .conversation { padding-left: 11px; padding-right: 11px; } }
+@media (max-width: 850px) { body { padding: 18px; } .review-layout { grid-template-columns: 1fr; gap: 18px; } .controls { max-width: 760px; } .timeline { display: flex; flex-wrap: wrap; } .timeline li { flex: 1; min-width: 70px; } .timeline small { display: none; } .control-group { margin-top: 12px; padding-top: 12px; } .app { height: 600px; } }
+</style>
+</head>
+<body>
+<main class="prototype">
+<p class="kicker">FROSTPI · INTERACTIVE PROTOTYPE</p>
+<h1>Live speed. Details on demand.</h1>
+<p class="lead">Watch a simulated request from send to completion. Open the lightning badge for request metrics, or compare it with Usage and Context.</p>
+<div class="review-layout">
+<aside class="controls" aria-label="Prototype playback controls">
+<h2>Playback</h2>
+<div class="control-buttons"><button class="control-button" id="play">Pause</button><button class="control-button" id="replay">↻ Replay</button></div>
+<ol class="timeline">
+<li><button data-time="0">Draft<small>0 s</small></button></li>
+<li><button data-time="2">Waiting<small>2 s</small></button></li>
+<li><button data-time="5.5">Thinking<small>5.5 s</small></button></li>
+<li><button data-time="10">Streaming<small>10 s</small></button></li>
+<li><button data-time="15.2">Completed<small>15.2 s</small></button></li>
+</ol>
+<div class="control-group"><label class="control-label" for="progress">Timeline<output id="clock">0.0 / 15.2 s</output></label><input id="progress" type="range" min="0" max="15.2" step="0.1" value="0"></div>
+<div class="control-group"><label class="control-label" for="width">Window width<output id="width-value">520 px</output></label><input id="width" type="range" min="280" max="760" step="10" value="520"><div class="width-presets"><button class="control-button" data-width="360">360 narrow</button><button class="control-button" data-width="520">520</button><button class="control-button" data-width="760">760 wide</button></div></div>
+<div class="control-group"><label class="check"><input id="extension-status" type="checkbox" checked>Extension status</label><label class="check"><input id="baseline" type="checkbox">Hide request badge</label><p>Pause or scrub the timeline to inspect each state.</p></div>
+</aside>
+<section>
+<p class="stage-hint">Click a footer icon to open its panel. Click outside or press Esc to close.</p>
+<div class="stage-scroll"><div class="stage" id="stage">
+<div class="stage-caption"><strong>Proposed footer</strong><span id="stage-label">Draft</span></div>
+<div class="app" id="app">
+<header class="session-header"><span class="pi-mark">π</span><span>Compact request metrics</span><span class="header-meta" id="header-state">Ready</span></header>
+<div class="conversation" id="conversation">
+<div class="previous"><p>The previous change is verified. We can check the pending queue next.</p><time>20:58</time></div>
+<div class="user-message" id="user-message" hidden>Check the pending queue and suggest a minimal fix.</div>
+<div class="turn-running" id="turn-running" hidden><span class="pulse"></span><span id="turn-label">Waiting for response…</span></div>
+<details class="thinking" id="thinking" hidden><summary id="thinking-summary">Thinking…</summary><p>Checking state transitions and the cleanup paths for cancellation and completion.</p></details>
+<div class="response-text" id="response-text"></div>
+<div class="message-actions" id="message-actions" hidden><span>▢ Copy</span><span>♧ Annotate</span><time>21:04</time></div>
+<div class="stopped" id="stopped" hidden>Turn stopped</div>
+</div>
+<div class="composer-region">
+<div class="session-metrics" id="metrics-strip"><div class="extension-statuses" id="extension-copy"><span class="status-dot"></span>Project ready · 2 background workers</div>
+<div class="metrics-right" id="metrics-right">
+<button class="metric-button response-badge" id="response-trigger" data-pane="response" aria-label="Model request metrics" aria-controls="response-pane" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 1.5 3 9h4L6.5 14.5 13 7H9z"/></svg><span class="badge-value" id="badge-value">---</span></button>
+<button class="metric-button" id="usage-trigger" data-pane="usage" aria-label="Provider usage" aria-controls="usage-pane" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8m5 4V4m5 8V6"/></svg><span>Usage</span></button>
+<button class="metric-button" id="context-trigger" data-pane="context" aria-label="Context and session usage" aria-controls="context-pane" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="context-track" cx="8" cy="8" r="5.3"/><circle class="context-progress" id="context-ring" cx="8" cy="8" r="5.3" pathLength="100" stroke-dasharray="27 100" transform="rotate(-90 8 8)"/></svg><span id="context-value">27%</span></button>
+<section class="popover" id="response-pane" role="dialog" aria-modal="false" aria-label="Model request metrics" hidden>
+<div class="pane-heading"><div class="heading-copy"><strong id="request-heading">Model request</strong></div><button class="close-pane" aria-label="Close model request metrics">×</button></div>
+<dl class="stats-list request-stats">
+<div class="stat-row"><dt title="Average since the request started, including the wait for the first token.">Average speed</dt><dd id="request-speed">—</dd></div>
+<div class="stat-row"><dt title="Estimated while streaming; replaced by the provider count on completion.">Output tokens</dt><dd id="request-output">—</dd></div>
+<div class="stat-row"><dt>Elapsed</dt><dd id="request-elapsed">0.0 s</dd></div>
+</dl>
+</section>
+<section class="popover" id="usage-pane" role="dialog" aria-modal="false" aria-label="Provider usage" hidden>
+<div class="pane-heading"><div class="usage-picker">OpenAI Codex <span>⌄</span></div><button class="close-pane" aria-label="Close provider usage">×</button></div>
+<div class="report-heading"><p>Subscription usage</p><small>Demo account · Updated 21:04</small></div>
+<div class="bucket"><div class="bucket-label"><span>5-hour window</span><strong>24% used</strong></div><div class="usage-bar"><span style="width:24%"></span></div><div class="bucket-footer"><span>Resets at 23:14</span><span>76% remaining</span></div></div>
+<div class="bucket"><div class="bucket-label"><span>7-day window</span><strong>38% used</strong></div><div class="usage-bar"><span style="width:38%"></span></div><div class="bucket-footer"><span>Resets Dec 5, 09:00</span><span>62% remaining</span></div></div>
+</section>
+<section class="popover" id="context-pane" role="dialog" aria-modal="false" aria-label="Context and session usage" hidden>
+<div class="pane-heading"><div class="heading-copy"><strong>Context window</strong><span id="context-state">Ready</span></div><div class="hero"><strong id="context-percent">27%</strong></div></div>
+<div class="usage-current"><div class="usage-current-line"><span>In use</span><strong id="context-tokens">54K / 200K</strong></div><div class="usage-bar"><span id="context-bar" style="width:27%"></span></div></div>
+<div class="highlights"><div class="highlight"><span>Cache hit</span><strong>94%</strong></div><div class="highlight"><span>Cost</span><strong>$0.124</strong></div></div>
+<div class="pane-section"><span class="section-title">TOKENS</span><dl class="context-grid"><div class="stat-row"><dt>Input</dt><dd>5,824</dd></div><div class="stat-row"><dt>Output</dt><dd id="session-output">7,354</dd></div><div class="stat-row"><dt>Cache read</dt><dd>48K</dd></div><div class="stat-row"><dt>Cache write</dt><dd>0</dd></div><div class="stat-row wide"><dt>Total</dt><dd id="session-total">61.2K</dd></div></dl></div>
+<div class="pane-section"><span class="section-title">SESSION</span><dl class="context-grid"><div class="stat-row"><dt>Messages</dt><dd id="session-messages">4u · 4a</dd></div><div class="stat-row"><dt>Tools</dt><dd>12</dd></div><div class="stat-row wide"><dt>Model</dt><dd>gpt-5.3-codex</dd></div></dl></div>
+</section>
+</div></div>
+<div class="composer-box" id="composer-box"><textarea class="composer-input" id="composer-input" aria-label="Demo message" placeholder="Send a message…"></textarea><div class="composer-toolbar"><span class="composer-model">gpt-5.3-codex　⌄　 ·　high　⌄</span><button class="send-button" id="send" aria-label="Send demo message" title="Send demo message">↑</button></div></div>
+</div>
+</div></div></div>
+</section>
+</div>
+<p class="prototype-footer">Standalone prototype. All conversations and metrics are simulated; no network requests. Panels use FrostPi's existing typography, spacing and colors.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const endTime = 15.2;
+const promptText = 'Check the pending queue and suggest a minimal fix.';
+const answer = 'The completion path leaves a stale queue entry: the message is marked completed, but it remains in the pending list.\n\nKeep the fix in the code that owns the state transition:\n\n1. Remove the matching pending item when completion is confirmed.\n2. Preserve the order of the remaining messages.\n3. Test the sequence: send, complete, then start the next message.\n\nThis fixes the stale state without adding another queue or recovery mechanism.';
+const phaseLabels = ['Draft', 'Waiting', 'Thinking', 'Streaming', 'Completed'];
+let time = 0;
+let playing = true;
+let aborted = false;
+let openPane = null;
+let panePinned = false;
+let hoverTimer;
+let previousPhase = -1;
+let lastTick = performance.now();
+$('composer-input').readOnly = true;
+
+function phaseAt(value) {
+  if (value < 1.2) return 0;
+  if (value < 4.2) return 1;
+  if (value < 7.2) return 2;
+  return value < endTime ? 3 : 4;
+}
+function requestMetrics() {
+  const phase = phaseAt(time);
+  const elapsed = Math.max(0, Math.min(14, time - 1.2));
+  let output = 0;
+  if (phase === 2) output = Math.floor((time - 4.2) / 3 * 320);
+  if (phase === 3) {
+    // Accelerate the mock output to show two-digit, three-digit and K-scale rates.
+    const early = Math.min(1, (time - 7.2) / 4);
+    const late = Math.max(0, (time - 11.2) / 4);
+    output = Math.floor(320 + 11680 * early + 5200 * late);
+  }
+  if (phase === 4) output = 16840;
+  return { phase, elapsed, output, rate: output && elapsed ? output / elapsed : 0 };
+}
+function formatBadgeRate(rate) {
+  const value = rate < 1000 ? Math.round(rate) : rate;
+  if (value < 1000) return String(value);
+  if (value < 10000) return (Math.floor(value / 100) / 10).toFixed(1) + 'K';
+  return Math.floor(value / 1000) + 'K';
+}
+function text(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+function updatePaneVisibility() {
+  for (const name of ['response', 'usage', 'context']) {
+    $(name + '-pane').hidden = openPane !== name;
+    $(name + '-trigger').setAttribute('aria-expanded', String(openPane === name));
+  }
+}
+function closePane(restoreFocus = false) {
+  const previous = openPane;
+  openPane = null;
+  panePinned = false;
+  clearTimeout(hoverTimer);
+  updatePaneVisibility();
+  if (restoreFocus && previous && !$(previous + '-trigger').hidden) $(previous + '-trigger').focus();
+}
+function showPane(name, pinned) {
+  clearTimeout(hoverTimer);
+  openPane = name;
+  panePinned = pinned;
+  updatePaneVisibility();
+  if (pinned) {
+    const close = $(name + '-pane').querySelector('.close-pane');
+    if (close) close.focus();
+  }
+}
+function render() {
+  const m = requestMetrics();
+  const busy = m.phase > 0 && m.phase < 4 && !aborted;
+  const visible = m.phase > 0 && !aborted && !$('baseline').checked;
+  $('response-trigger').hidden = !visible;
+  if (!visible && openPane === 'response') closePane();
+  const count = m.output ? m.output.toLocaleString('en-US') : '—';
+  const rate = m.output ? m.rate.toFixed(1) : '—';
+  const estimatePrefix = m.phase < 4 ? '≈' : '';
+  text('badge-value', m.output ? formatBadgeRate(m.rate) : '---');
+  const requestLabel = m.phase === 4 ? 'Last model request' : 'Model request';
+  text('request-heading', requestLabel);
+  text('request-speed', m.output ? estimatePrefix + rate + ' tok/s' : '—');
+  text('request-output', m.output ? estimatePrefix + count : '—');
+  text('request-elapsed', m.elapsed.toFixed(1) + ' s');
+  $('response-trigger').title = `${requestLabel}: ${m.output ? rate + ' tokens/s average' : 'waiting for output'}. Includes the wait for the first token.`;
+  $('response-trigger').setAttribute('aria-label', $('response-trigger').title);
+  $('user-message').hidden = m.phase === 0;
+  $('turn-running').hidden = !busy;
+  text('turn-label', m.phase === 1 ? 'Waiting for response…' : m.phase === 2 ? 'Thinking…' : 'Writing response…');
+  $('thinking').hidden = m.phase < 2;
+  text('thinking-summary', m.phase === 2 && !aborted ? 'Thinking…' : 'Thought for 3.0 s');
+  const characters = m.phase < 3 ? 0 : m.phase === 4 ? answer.length : Math.max(1, Math.floor((time - 7.2) / 8 * answer.length));
+  text('response-text', answer.slice(0, characters));
+  $('response-text').classList.toggle('streaming', busy && m.phase === 3);
+  $('message-actions').hidden = m.phase !== 4 || aborted;
+  $('stopped').hidden = !aborted;
+  $('composer-box').classList.toggle('running', busy);
+  if (m.phase === 0) $('composer-input').value = promptText.slice(0, Math.floor(time / 1.05 * promptText.length));
+  else if (previousPhase === 0 || previousPhase === -1) $('composer-input').value = '';
+  $('composer-input').placeholder = busy ? 'Send a follow-up message…' : 'Send a message…';
+  text('send', busy ? '■' : '↑');
+  $('send').title = busy ? 'Stop demo response' : 'Send demo message';
+  $('send').setAttribute('aria-label', $('send').title);
+  const status = aborted ? 'Stopped' : busy ? 'Running' : 'Ready';
+  text('header-state', status);
+  text('context-state', status);
+  const percent = m.phase === 4 ? 35 : 27;
+  text('context-value', percent + '%');
+  text('context-percent', percent + '%');
+  text('context-tokens', m.phase === 4 ? '70.8K / 200K' : '54K / 200K');
+  $('context-bar').style.width = percent + '%';
+  $('context-ring').setAttribute('stroke-dasharray', percent + ' 100');
+  text('session-output', (7354 + (m.phase === 4 ? m.output : 0)).toLocaleString('en-US'));
+  text('session-total', m.phase === 4 ? '78.0K' : '61.2K');
+  text('session-messages', m.phase === 4 ? '5u · 5a' : m.phase > 0 ? '5u · 4a' : '4u · 4a');
+  $('extension-copy').hidden = !$('extension-status').checked;
+  $('clock').textContent = time.toFixed(1) + ' / 15.2 s';
+  $('progress').value = time;
+  text('stage-label', aborted ? 'Stopped' : phaseLabels[m.phase]);
+  document.querySelectorAll('[data-time]').forEach((button, index) => {
+    button.classList.toggle('active', index === m.phase && !aborted);
+    button.classList.toggle('done', index < m.phase);
+  });
+  if (time >= endTime) playing = false;
+  text('play', playing ? 'Pause' : time >= endTime ? 'Finished' : 'Resume');
+  $('play').disabled = time >= endTime || aborted;
+  if (previousPhase !== m.phase || (playing && m.phase === 3)) $('conversation').scrollTop = $('conversation').scrollHeight;
+  previousPhase = m.phase;
+}
+function seek(value, autoplay = false) {
+  time = value;
+  aborted = false;
+  playing = autoplay;
+  previousPhase = -1;
+  lastTick = performance.now();
+  render();
+}
+function setWidth(value) {
+  $('width').value = value;
+  $('stage').style.setProperty('--preview-width', $('width').value + 'px');
+  text('width-value', $('width').value + ' px');
+}
+$('play').addEventListener('click', () => { playing = !playing; lastTick = performance.now(); render(); });
+$('replay').addEventListener('click', () => seek(0, true));
+$('progress').addEventListener('input', event => seek(Number(event.target.value)));
+$('width').addEventListener('input', event => setWidth(event.target.value));
+$('extension-status').addEventListener('change', render);
+$('baseline').addEventListener('change', render);
+document.querySelectorAll('[data-time]').forEach(button => button.addEventListener('click', () => seek(Number(button.dataset.time))));
+document.querySelectorAll('[data-width]').forEach(button => button.addEventListener('click', () => setWidth(button.dataset.width)));
+$('send').addEventListener('click', () => {
+  const phase = phaseAt(time);
+  if (phase > 0 && phase < 4 && !aborted) {
+    aborted = true; playing = false; render();
+  } else seek(1.2, true);
+});
+document.querySelectorAll('[data-pane]').forEach(button => button.addEventListener('click', () => {
+  const name = button.dataset.pane;
+  if (openPane === name && panePinned) closePane();
+  else showPane(name, true);
+}));
+document.querySelectorAll('.close-pane').forEach(button => button.addEventListener('click', () => closePane(true)));
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.popover, [data-pane]')) closePane();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && openPane) { event.preventDefault(); closePane(true); }
+});
+// Preserve the existing Context entry's hover-to-preview behavior; clicking pins it.
+$('context-trigger').addEventListener('mouseenter', () => { if (!panePinned) showPane('context', false); });
+for (const id of ['context-trigger', 'context-pane']) {
+  $(id).addEventListener('mouseenter', () => clearTimeout(hoverTimer));
+  $(id).addEventListener('mouseleave', () => { if (!panePinned) hoverTimer = setTimeout(() => closePane(), 120); });
+}
+const query = new URLSearchParams(location.search);
+setWidth(query.get('width') || 520);
+if (query.has('at')) time = Number(query.get('at'));
+if (query.get('paused') === '1') playing = false;
+render();
+if (query.has('panel')) showPane(query.get('panel'), true);
+const timer = setInterval(() => {
+  const now = performance.now();
+  if (playing) { time = Math.min(endTime, time + (now - lastTick) / 1000); render(); }
+  lastTick = now;
+}, 100);
+window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
+</script>
+</body>
+</html>

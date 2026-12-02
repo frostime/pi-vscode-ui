@@ -1,6 +1,6 @@
 # 开放 PR 之间的已知冲突与待决策点
 
-**用途：记录跨 PR 重叠，不作为批次清单。** 初扫基于 `main` @ `6a88072`（2026-11-25），使用 `git merge-tree` 和文件比对；重新评审时以最新 PR 为准。当前候选见 [0.17.1 批次表](../changes/merge-0.17.1/README.md)，暂缓事项见 [`.dev/pending`](../pending/README.md)。
+**历史记录：不作为当前 PR 状态或批次清单。** 各节保留原初扫日期的事实，基线为 `main` @ `6a88072`（2026-11-25），部分内容于 2026-11-29 更新；其中分支、版本、OPEN 状态和冲突都需重新核对。当前批次与较新的 watchpoints 见 [0.17.2 PLAN](../changes/merge-0.17.2/PLAN.md) 和 [粗筛快照](../changes/merge-0.17.2/PRE-REVIEW.md)，暂缓事项见 [`.dev/pending`](../pending/README.md)。
 
 ## 1. #19 × #30：同一队列语义，两个实现
 
@@ -12,7 +12,7 @@
 
 - #20 head `077d529` 已合入本地 `quasi-main`（`9609d5d`）；Desktop 链接复制菜单另由 I6 合入（`ea31da0`）。#29 head `2c72788` 仍 OPEN，未合入。原来的 `MarkdownHtml.svelte`/SPEC 重叠及同名新增 `markdownLinkClick.dom.test.ts` 冲突不能按旧基线直接忽略；#29 需基于当前集成代码重审。
 - #29 的普通链接去重已被 #20 覆盖，但 URL 校验、产品确认、Mermaid 路由、href/协议策略和图片移除是不同事项。维护者要求保留图片，接受统一确认方向但一次打开只能问一次；产品确认后再触发原生确认已在 VS Code 1.143.0 做真实 API 最小复现。
-- 是否允许 VS Code 可信网址免询问仍是未获批的提议，不将旧“只保留原生确认”当当前决定。状态与证据见[链接专项](../changes/merge-0.17.1/review/pr-20-29.md)和 [#29 接手记录](../pending/pr%2329_inert-markdown-images_261127.md)；旧作者反馈已归档，不可发布。其他章节保持各自初扫时间的快照，不等于本次重新评审。
+- 是否允许 VS Code 可信网址免询问仍是未获批的提议，不将旧“只保留原生确认”当当前决定。后续状态与证据从 [#29 接手记录](../pending/pr%2329_inert-markdown-images_261127.md) 接续；旧作者反馈已归档，不可发布。其他章节保持各自初扫时间的快照，不等于本次重新评审。
 
 ## 3. Bridge 版本号竞争：#35（3.7）× #14（3.6）× main（3.5）
 
@@ -30,4 +30,4 @@
 
 ## 6. #44 × #27：`collapseTurnTrace.ts` 的相邻改动
 
-- [#44 折叠规则](../pending/pr%2344_turn-trace-folding_261126.md) 与 [#27 工具结果图片](../pending/pr%2327_tool-result-images_261125.md) 都改 `apps/pi-client/src/ui/features/conversation/collapseTurnTrace.ts`，初扫时文本可合并。#27 让有图的工具卡片留在摘要和分组外，重新评审任一项时核对这一例外。
+- #44 已合入 `main`，[当前折叠规则](../docs/design/ui-spec.md)与 [#27 工具结果图片](../pending/pr%2327_tool-result-images_261125.md) 都涉及 `apps/pi-client/src/ui/features/conversation/collapseTurnTrace.ts`。恢复 #27 时需基于已落地的多区段分组核对带图卡片不进入摘要和分组的例外，不能沿用初扫时的文本合并结论。
