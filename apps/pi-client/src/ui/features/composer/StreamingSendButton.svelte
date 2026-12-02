@@ -87,7 +87,8 @@
     z-index: 50;
     right: 0;
     bottom: calc(100% + 7px);
-    width: min(245px, calc(100vw - 20px));
+    /* Reserve 30px for the trailing Stop button and its gap. */
+    width: min(245px, calc(100vw - 50px));
     padding: 4px;
     border: 1px solid var(--frost-border);
     border-radius: 8px;
