@@ -6,11 +6,11 @@
   import { clientCapabilities } from "../../state/clientCapabilities.svelte";
   import { presentDiff } from "./diffPresentation";
   import { isToolSectionId, planToolSections, sectionToShow, type ToolSectionId } from "./toolSectionPlan";
-  import ImageGallery from "./ImageGallery.svelte";
+  import ToolImages from "./ToolImages.svelte";
   import ToolElapsedTimer from "./ToolElapsedTimer.svelte";
   import { formatDurationMs, formatTurnDuration, isElapsedTimerTool } from "./toolElapsedTimers";
 
-  let { activity }: { activity: ToolActivityView } = $props();
+  let { activity, sessionId = "" }: { activity: ToolActivityView; sessionId?: string } = $props();
   let open = $state(false);
   /** Soft-wrap choice for this card's change preview; per-card like fence overrides. */
   let diffWrapped = $state(false);
@@ -75,6 +75,9 @@
     <span class={`codicon codicon-${icon} activity-leading`} aria-hidden="true"></span>
     <span class="tool-activity-name">{name}</span>
     <span class="tool-activity-label" title={label}>{label}</span>
+    {#if tool.state === "bound" && tool.images?.length}
+      <span class="tool-image-count" aria-label={`${tool.images.length} images`}><span class="codicon codicon-file-media" aria-hidden="true"></span> × {tool.images.length}</span>
+    {/if}
     {#if errorSummary && tool.state === "bound"}<span class="tool-error-summary" title={tool.output}>{errorSummary}</span>{/if}
     {#if tool.status === "running"}
       {#if elapsedTimer}
@@ -100,9 +103,6 @@
     {/if}
     <span class={`codicon codicon-chevron-${open ? "down" : "right"} activity-chevron`} aria-hidden="true"></span>
   </Collapsible.Trigger>
-  {#if tool.state === "bound" && tool.images?.length}
-    <ImageGallery images={tool.images} />
-  {/if}
   <Collapsible.Content class="activity-content tool-activity-content">
     <div class="tool-body">
       {#if plan.sections.length > 1}
@@ -160,7 +160,9 @@
     {#if sectionId === "input"}<pre class="tool-json">{tool.rawArguments}</pre>{/if}
   {:else}
     {@const diff = tool.recognized?.diff}
-    {#if sectionId === "changes"}
+    {#if sectionId === "images" && open && activeSection === "images" && tool.images?.length}
+      <ToolImages {sessionId} toolCallId={tool.id} images={tool.images} />
+    {:else if sectionId === "changes"}
       {#if diff}
         <div class="tool-diff-frame">
           <button
@@ -274,6 +276,8 @@
 </script>
 
 <style>
+.tool-image-count { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--frost-muted); font-size: var(--font-size-detail); }
+
 /* Quieter variant of the shared status dot: smaller, dimmed green, no halo.
    The deep-dim floor of the breathe gives the pulse enough contrast to read. */
 .running-dot {

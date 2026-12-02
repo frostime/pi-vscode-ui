@@ -1069,25 +1069,64 @@ describe("ConversationProjection", () => {
     projection.applyEvent({ type: "message_end", message: assistant.message });
     projection.applyEvent({ type: "tool_execution_update", toolCallId: "t1", toolName, partialResult: { content: [image] } });
     expect(projection.reconcileEntries([user, assistant], [])).toBe("applied");
-    expect(projectedTool(projection, "t1")).toMatchObject({
-      status: "running", output: "", images: [{ id: "t1-image-1", dataUrl: "data:image/png;base64,AA==" }],
-    });
+    const partial = projectedTool(projection, "t1");
+    expect(partial).toMatchObject({ status: "running", output: "" });
+    expect(partial?.images).toEqual([{ id: expect.any(String) as string, name: "Image 1", mimeType: "image/png", size: 1 }]);
+    const partialId = partial!.images![0]!.id;
+    expect(projection.toolImage("t1", partialId)?.dataUrl).toBe("data:image/png;base64,AA==");
+
     projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName, result: { content }, isError: false });
-    const expected = {
-      status: "complete", output: "Captured", images: [
-        { id: "t1-image-1", dataUrl: "data:image/gif;base64,AQI=", size: 2 },
-        { id: "t1-image-2", dataUrl: "data:image/png;base64,AA==", size: 1 },
-      ],
-    };
-    expect(projectedTool(projection, "t1")).toMatchObject(expected);
+    function checkFinalImages(source: ConversationProjection) {
+      const tool = projectedTool(source, "t1");
+      expect(tool).toMatchObject({ status: "complete", output: "Captured" });
+      expect(tool?.images).toEqual([
+        { id: expect.any(String) as string, name: "Image 1", mimeType: "image/gif", size: 2 },
+        { id: expect.any(String) as string, name: "Image 2", mimeType: "image/png", size: 1 },
+      ]);
+      expect(tool!.images!.map((ref) => source.toolImage("t1", ref.id)?.dataUrl)).toEqual([
+        "data:image/gif;base64,AQI=", "data:image/png;base64,AA==",
+      ]);
+      expect(JSON.stringify(source.read())).not.toMatch(/data:image|AQI=|AA==/);
+    }
+    checkFinalImages(projection);
+    expect(projection.toolImage("t1", partialId)).toBeUndefined();
 
     const restored = new ConversationProjection();
     restored.replaceEntries([user, assistant, result], []);
-    expect(projectedTool(restored, "t1")).toMatchObject(expected);
+    checkFinalImages(restored);
     expect(projection.reconcileEntries([result], [])).toBe("applied");
     projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName, result: "stale", isError: false });
     expect(projectedToolsInProjection(projection)).toHaveLength(1);
-    expect(projectedTool(projection, "t1")).toMatchObject(expected);
+    checkFinalImages(projection);
+  });
+
+  it("keeps references for unchanged live images and rejects changed, foreign and reset references", () => {
+    function update(projection: ConversationProjection, call: string, text: string, data: string) {
+      projection.applyEvent({
+        type: "tool_execution_update", toolCallId: call, toolName: "browser",
+        partialResult: { content: [{ type: "text", text }, { type: "image", mimeType: "image/png", data }] },
+      });
+      return projectedTool(projection, call)!.images![0]!.id;
+    }
+    const projection = new ConversationProjection();
+    const first = update(projection, "call", "first", "AA==");
+    expect(update(projection, "call", "more text", "AA==")).toBe(first);
+    const other = update(projection, "other", "other tool", "Ag==");
+    expect(projection.toolImage("call", other)).toBeUndefined();
+    expect(projection.toolImage("other", first)).toBeUndefined();
+
+    const second = update(projection, "call", "different image of the same size", "AQ==");
+    expect(second).not.toBe(first);
+    expect(projection.toolImage("call", first)).toBeUndefined();
+    expect(projection.toolImage("call", second)?.dataUrl).toBe("data:image/png;base64,AQ==");
+
+    projection.replaceEntries([], []);
+    const afterReset = update(projection, "call", "new branch", "AQ==");
+    expect(afterReset).not.toBe(second);
+    expect(projection.toolImage("call", second)).toBeUndefined();
+    const replacement = new ConversationProjection();
+    expect(update(replacement, "call", "replacement runtime", "AA==")).not.toBe(first);
+    expect(replacement.toolImage("call", first)).toBeUndefined();
   });
 
   it("keeps usable tool output when images are invalid or exceed configured limits", () => {
@@ -1098,11 +1137,14 @@ describe("ConversationProjection", () => {
       { type: "text", text: "Status" }, image, image,
     ];
     projection.applyEvent({ type: "tool_execution_update", toolCallId: "t1", toolName: "browser", partialResult: { content } });
-    expect(projectedTool(projection, "t1")).toMatchObject({
-      output: "Status\n4 images could not be displayed.", images: [{ dataUrl: "data:image/png;base64,AQI=" }],
-    });
+    const partial = projectedTool(projection, "t1");
+    expect(partial?.output).toBe("Status\n4 images could not be displayed.");
+    expect(partial?.images).toEqual([{ id: expect.any(String) as string, name: "Image 4", mimeType: "image/png", size: 2 }]);
+    const imageId = partial!.images![0]!.id;
+    expect(projection.toolImage("t1", imageId)?.dataUrl).toBe("data:image/png;base64,AQI=");
     projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName: "browser", result: "Done", isError: false });
     expect(projectedTool(projection, "t1")).toMatchObject({ output: "Done", images: [] });
+    expect(projection.toolImage("t1", imageId)).toBeUndefined();
   });
 
   it("projects per-call diffs from live and persisted tool results", () => {
@@ -1740,3 +1782,17 @@ function entry(
 ): RpcSessionEntry {
   return { type, id, parentId, ...fields };
 }
+
+it("keeps a tool result larger than the Desktop frame out of ordinary conversation updates", () => {
+  const projection = new ConversationProjection();
+  projection.appendUserPrompt("Inspect recorded screenshots", [], 1);
+  const data = Buffer.alloc(3 * 1024 * 1024, 1).toString("base64");
+  projection.applyEvent({ type: "tool_execution_end", toolCallId: "many", toolName: "browser", isError: false,
+    result: { content: Array.from({ length: 12 }, () => ({ type: "image", mimeType: "image/png", data })) },
+  });
+  const view = projectedTool(projection, "many");
+  expect(view?.images).toHaveLength(12);
+  expect(Buffer.byteLength(JSON.stringify(projection.read()))).toBeLessThan(8000);
+  expect(JSON.stringify(projection.read()).includes("dataUrl")).toBe(false);
+  expect(projection.toolImage("many", view!.images![11]!.id)?.size).toBe(3 * 1024 * 1024);
+});

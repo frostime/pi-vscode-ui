@@ -35,6 +35,9 @@ export interface RecognizedToolCallView {
   diff?: string;
 }
 
+/** A recorded Pi tool-result image; bytes remain owned by the backend projection. */
+export type ToolImageReference = Omit<ImageAttachmentView, "dataUrl">;
+
 export interface BoundToolCallView extends ToolCallBase {
   state: "bound";
   id: string;
@@ -42,7 +45,7 @@ export interface BoundToolCallView extends ToolCallBase {
   label: string;
   args: Record<string, unknown>;
   output?: string;
-  images?: ImageAttachmentView[];
+  images?: ToolImageReference[];
   recognized?: RecognizedToolCallView;
 }
 

@@ -108,6 +108,10 @@ export class ConversationProjection {
     this.#maxImages = maxImages;
   }
 
+  toolImage(toolCallId: string, imageId: string): ImageAttachmentView | undefined {
+    return this.#store.toolImage(toolCallId, imageId);
+  }
+
   read(): ConversationProjectionSnapshot {
     return {
       items: this.#store.read(),

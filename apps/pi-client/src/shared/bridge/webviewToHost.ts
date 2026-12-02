@@ -57,6 +57,13 @@ const usageActionSchemas = [
 ] as const;
 
 const payloadSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("loadToolImage"),
+    requestId: z.string().min(1).max(128),
+    sessionId: z.string().min(1).max(128),
+    toolCallId: z.string().min(1),
+    imageId: z.string().min(1).max(128),
+  }),
   z.object({ type: z.literal("ready") }),
   ...usageActionSchemas,
   z.object({ type: z.literal("openFolder") }),
