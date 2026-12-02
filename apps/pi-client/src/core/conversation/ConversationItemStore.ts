@@ -318,7 +318,8 @@ export class ConversationItemStore {
     const images = unchanged ? previousImages : input.images?.map((image) => ({
       ...image, id: `${this.#imageGeneration}-${++this.#imageSequence}`,
     }));
-    if (images) this.#toolImages.set(input.toolCallId, images);
+    if (images?.length) this.#toolImages.set(input.toolCallId, images);
+    else if (images) this.#toolImages.delete(input.toolCallId);
     const tool: ToolCallView = {
       ...created,
       ...currentTool,

@@ -5,6 +5,7 @@
   import ImageLightbox from "./ImageLightbox.svelte";
 
   let { sessionId, toolCallId, images }: { sessionId: string; toolCallId: string; images: ToolImageReference[] } = $props();
+  // A removed selection must stay clamped if later results add images again.
   let selectedIndex = $state(0);
   const index = $derived(Math.min(selectedIndex, Math.max(0, images.length - 1)));
   let retry = $state(0);
@@ -15,6 +16,9 @@
 
   const currentSession = $derived(sessionId);
   const currentCall = $derived(toolCallId);
+  $effect(() => {
+    if (selectedIndex >= images.length) selectedIndex = Math.max(0, images.length - 1);
+  });
   const imageId = $derived(selected?.id);
   const mimeType = $derived(selected?.mimeType);
 
@@ -28,6 +32,10 @@
     error = "";
     enlarged = false;
     if (!ref || !mime) return;
+    if (!session || !call) {
+      error = "This recorded tool image is not attached to a Session. Reopen it from its conversation.";
+      return;
+    }
     const requestId = createId("tool-image");
     let active = true;
     let url: string | null = null;
@@ -40,8 +48,11 @@
         return;
       }
       try {
-        const data = message.result.dataUrl.split(",", 2)[1]!;
-        const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+        const comma = message.result.dataUrl.indexOf(",");
+        if (comma < 0 || comma === message.result.dataUrl.length - 1) throw new Error("Empty image data");
+        const binary = atob(message.result.dataUrl.slice(comma + 1));
+        const bytes = new Uint8Array(binary.length);
+        for (let offset = 0; offset < binary.length; offset++) bytes[offset] = binary.charCodeAt(offset);
         url = URL.createObjectURL(new Blob([bytes], { type: mime }));
         src = url;
       } catch {
@@ -71,13 +82,13 @@
       <div role="alert">{error} <button type="button" onclick={() => retry++}>Retry</button></div>
     {:else if src}
       <button class="image-preview" type="button" aria-label={`Enlarge ${selected.name}`} onclick={() => enlarged = true}>
-        <img {src} alt={selected.name} onerror={() => error = "This recorded tool image could not be displayed. Try loading it again."} />
+        <img {src} alt={selected.name} onerror={() => { enlarged = false; error = "This recorded tool image could not be displayed. Try loading it again."; }} />
       </button>
     {:else}
       <div class="image-loading" role="status"><span class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></span> Loading recorded image…</div>
     {/if}
   </div>
-  {#if enlarged && src}
+  {#if enlarged && src && !error}
     <ImageLightbox {src} alt={selected.name} title={selected.name} onclose={() => enlarged = false} />
   {/if}
 {/if}

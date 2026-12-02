@@ -10,7 +10,7 @@
   import ToolElapsedTimer from "./ToolElapsedTimer.svelte";
   import { formatDurationMs, formatTurnDuration, isElapsedTimerTool } from "./toolElapsedTimers";
 
-  let { activity, sessionId = "" }: { activity: ToolActivityView; sessionId?: string } = $props();
+  let { activity, sessionId }: { activity: ToolActivityView; sessionId: string } = $props();
   let open = $state(false);
   /** Soft-wrap choice for this card's change preview; per-card like fence overrides. */
   let diffWrapped = $state(false);
@@ -76,7 +76,7 @@
     <span class="tool-activity-name">{name}</span>
     <span class="tool-activity-label" title={label}>{label}</span>
     {#if tool.state === "bound" && tool.images?.length}
-      <span class="tool-image-count" aria-label={`${tool.images.length} images`}><span class="codicon codicon-file-media" aria-hidden="true"></span> × {tool.images.length}</span>
+      <span class="tool-image-count" aria-label={`${tool.images.length} ${tool.images.length === 1 ? "image" : "images"}`}><span class="codicon codicon-file-media" aria-hidden="true"></span> × {tool.images.length}</span>
     {/if}
     {#if errorSummary && tool.state === "bound"}<span class="tool-error-summary" title={tool.output}>{errorSummary}</span>{/if}
     {#if tool.status === "running"}
@@ -161,7 +161,9 @@
   {:else}
     {@const diff = tool.recognized?.diff}
     {#if sectionId === "images" && open && activeSection === "images" && tool.images?.length}
-      <ToolImages {sessionId} toolCallId={tool.id} images={tool.images} />
+      {#key `${sessionId}:${tool.id}`}
+        <ToolImages {sessionId} toolCallId={tool.id} images={tool.images} />
+      {/key}
     {:else if sectionId === "changes"}
       {#if diff}
         <div class="tool-diff-frame">

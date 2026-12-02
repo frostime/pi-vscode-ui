@@ -132,3 +132,38 @@ it("opens Images first for image-bearing writes and errors, matching the prototy
     expect(request().imageId).toBe("ref-1"); view.unmount();
   }
 });
+it("reports a missing Session without sending an invalid bridge request", async () => {
+  const view = render(ToolActivity, { activity: activity(), sessionId: "" });
+  await open(view); expect(view.getByRole("alert").textContent).toContain("not attached to a Session");
+  expect(posted).toHaveLength(0); expect(listeners.size).toBe(0);
+});
+it("reports decode and display errors, closes enlargement, and permits retry", async () => {
+  const view = render(ToolActivity, { activity: activity(), sessionId: "session" });
+  await open(view); await deliver(request(), { ok: true, dataUrl: "data:image/png;base64," });
+  expect(view.getByRole("alert").textContent).toContain("could not be decoded");
+  await fireEvent.click(view.getByRole("button", { name: "Retry" })); await deliver();
+  await fireEvent.click(view.getByRole("button", { name: "Enlarge Image 1" }));
+  await fireEvent.error(view.container.querySelector(".image-preview img")!);
+  expect(view.queryByRole("dialog")).toBeNull(); expect(view.getByRole("alert").textContent).toContain("could not be displayed");
+  await fireEvent.click(view.getByRole("button", { name: "Retry" })); await deliver();
+  expect(view.getByRole("button", { name: "Enlarge Image 1" })).toBeTruthy();
+});
+it("keeps a removed selection reset after images grow again", async () => {
+  const original = activity(); const view = render(ToolActivity, { activity: original, sessionId: "session" });
+  await open(view); await fireEvent.click(view.getByRole("button", { name: "Next image" }));
+  const shrunk = activity(); if (shrunk.tool.state === "bound") shrunk.tool.images = [shrunk.tool.images![0]!];
+  await view.rerender({ activity: shrunk, sessionId: "session" });
+  const count = posted.length;
+  await view.rerender({ activity: original, sessionId: "session" });
+  expect(view.getByText("1 / 2")).toBeTruthy(); expect(posted).toHaveLength(count);
+});
+it("loads only after opening a folded running group and releases the preview on refold", async () => {
+  const turn: AgentTurnView = { type: "turn", id: "turn", startedAt: 1, status: "running", items: [
+    { type: "reasoning", id: "thinking", timestamp: 1, text: "Inspecting", status: "complete" }, activity(),
+  ] };
+  const view = render(AgentTurn, { turn, session: { id: "session", collapseRunningTurnTrace: true } as SessionViewModel });
+  await fireEvent.click(view.getByRole("button", { name: /Expand .*steps/ }));
+  await open(view); expect(request().sessionId).toBe("session"); await deliver();
+  await fireEvent.click(view.getByRole("button", { name: /Collapse .*steps/ }));
+  expect(view.queryByRole("img")).toBeNull(); expect(revokeUrl).toHaveBeenCalledTimes(1);
+});
