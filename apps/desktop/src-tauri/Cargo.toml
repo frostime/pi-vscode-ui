@@ -11,8 +11,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "~2.12.5", features = ["tray-icon"] }
-# Rust API only: never grant renderer updater permissions.
+# Rust APIs only: never grant renderer updater or notification permissions.
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tauri-plugin-notification = "=2.8.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dunce = "1"

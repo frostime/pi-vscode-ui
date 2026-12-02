@@ -55,6 +55,15 @@ export function createDesktopHost(options: DesktopHostOptions): ClientHost {
     clientVersion: () => options.clientVersion ?? "unknown",
     storage: options.storage ?? createInMemoryMemento(),
     proxyCredentials: { get: () => Promise.resolve(undefined) },
+    systemToast: async (title, message) => {
+      try {
+        await options.native.systemToast(title, message);
+        return true;
+      } catch {
+        // ClientHost uses false to select its existing in-app notification fallback.
+        return false;
+      }
+    },
     configuration: {
       getConfiguration: (section: string): HostConfiguration => ({
         get: (<T>(key: string, fallback: T): T => {

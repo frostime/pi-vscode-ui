@@ -26,6 +26,7 @@ const nativeCall = (operation: string, args: unknown[]): Promise<unknown> => new
 });
 const native: DesktopNative = {
   focused: () => focused,
+  systemToast: async (title, message) => { await nativeCall("systemToast", [title, message]); },
   message: async (level, message) => { await nativeCall("message", [level, message]); },
   confirm: async (level, message, actions) => await nativeCall("confirm", [level, message, actions]) as string | undefined,
   openFiles: async (options) => await nativeCall("openFiles", [options]) as string[] | undefined,

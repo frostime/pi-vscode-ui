@@ -4,6 +4,8 @@ import type { DesktopUpdateAction, DesktopUpdateNativeView } from "../shared/des
 /** Desktop-native operations are requested by the trusted Node host, never by raw renderer IPC. */
 export interface DesktopNative {
   focused(): boolean;
+  /** Submits a Windows toast; resolution is not proof that the OS displayed it. */
+  systemToast(title: string, message: string): Promise<void>;
   message(level: "info" | "warning" | "error", message: string): Promise<void>;
   confirm(level: "info" | "warning", message: string, actions: readonly string[]): Promise<string | undefined>;
   openFiles(options: HostOpenFileDialogOptions): Promise<string[] | undefined>;

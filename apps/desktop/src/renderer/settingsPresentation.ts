@@ -10,7 +10,6 @@ export interface SettingPresentation {
   unit?: string;
   scale?: number;
   placeholder?: string;
-  unavailable?: boolean;
 }
 
 export interface SettingsSection {
@@ -102,13 +101,13 @@ export const settingsPages: readonly SettingsPage[] = [
     ],
   },
   {
-    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and feature availability.",
+    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and notification delivery.",
     sections: [
       { title: "Diagnostics", settings: [
         { key: "frostpi.diagnostics.level", label: "Log detail level", description: "Controls diagnostic verbosity. Prompts and model content are not logged.", enumLabels: { error: "Errors only", info: "Standard", debug: "Debug" } },
       ] },
-      { title: "Availability", settings: [
-        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Not available in Desktop. This shared extension setting stays off.", unavailable: true },
+      { title: "Notifications", settings: [
+        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Notify when an agent turn completes, a session fails, or FrostPi needs your input, but only while the app is unfocused. Requires the Windows MSI installation." },
       ] },
     ],
   },

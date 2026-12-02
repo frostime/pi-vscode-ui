@@ -16,7 +16,7 @@ import { createDesktopHost as createHost, type DesktopHostOptions } from "../src
 import type { DesktopNative } from "../src/main/desktopNative.js";
 import type { DesktopUpdateNativeView } from "../src/shared/desktopUpdates.js";
 const native = {
-  focused: () => false, message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+  focused: () => false, systemToast: vi.fn(), message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
   writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
   updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
 } satisfies DesktopNative;
@@ -76,6 +76,14 @@ describe("createDesktopHost", () => {
     expect(targets).toHaveLength(3);
   });
 
+  it("reports native notification preparation failures through the shared unavailable result", async () => {
+    const host = createDesktopHost({ projects: new DesktopProjects(), interactions: interactions() as unknown as DesktopInteractions });
+    await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(true);
+
+    native.systemToast.mockRejectedValueOnce(new Error("Native notification preparation failed"));
+    await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(false);
+  });
+
   it("passes file filters to the finite native service", async () => {
     vi.mocked(native.openFiles).mockResolvedValueOnce(["/selected/session.jsonl"]);
     const host = createDesktopHost({
@@ -122,6 +130,7 @@ describe("createDesktopHost", () => {
     // Everything else comes from the shared defaults — Desktop defines none itself.
     expect(configuration.runtimeCompatibility).toBe("pi");
     expect(configuration.diagnosticsLevel).toBe("info");
+    expect(configuration.experimentalNotificationsEnabled).toBe(false);
     expect(configuration.proxy.mode).toBe("inherit");
     expect(configuration.maxImageBytes).toBe(10 * 1024 * 1024);
   });
