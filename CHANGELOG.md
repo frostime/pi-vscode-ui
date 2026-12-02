@@ -6,6 +6,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- View the current or last model request's average output speed in a compact badge beside **Usage**, with output tokens and elapsed time in its details. The details mark streaming estimates with `≈`. ([#26](https://github.com/frostime/pi-vscode-ui/pull/26))
+- Reuse the source session's Pi provider and model when creating regular or temporary chats in a single-folder VS Code workspace or Desktop Project. New chats opened from a Session Tab use that tab's model. ([#28](https://github.com/frostime/pi-vscode-ui/pull/28))
+
+### Changed
+
+- Apply **Focus View** step grouping to finished turns and opened **Worked** summaries, not only running turns. The settings for step grouping and the finished-turn summary now work independently. ([#44](https://github.com/frostime/pi-vscode-ui/pull/44))
+- Let VS Code conversations, Composer and supporting panels fill the available Webview width instead of stopping at 960px. Desktop keeps its existing content-width limit. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Let model names use the remaining Composer toolbar space instead of a fixed text-width cap, while leaving room for adjacent controls. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Automatically refresh the selected provider usage after **Usage** is first opened, including while its popover is closed. Refresh waits five minutes after each query finishes; reopening keeps the selection and latest result.
+
+### Fixed
+
+- Keep streaming output-token estimates advancing when a provider repeats its initial usage count. ([#26](https://github.com/frostime/pi-vscode-ui/pull/26))
+- Keep folded step runs collapsed when a turn ends, including with the **Worked** summary disabled and for steps after a stopped turn's last reply. ([#44](https://github.com/frostime/pi-vscode-ui/pull/44))
+
 ## [0.17.1] - 2026-11-29
 
 ### Added
