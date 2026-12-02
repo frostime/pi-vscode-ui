@@ -49,7 +49,7 @@
   padding: 5px 9px 7px;
 }
 .composer-toolbar-left { min-width: 0; display: flex; align-items: center; gap: 3px; }
-.composer-toolbar-right { min-width: 0; display: flex; align-items: center; gap: 3px; }
+.composer-toolbar-right { min-width: 0; display: flex; flex-shrink: 0; align-items: center; gap: 3px; }
 .composer-toolbar-left { flex: 1 1 auto; overflow: visible; }
 .send-hint { color: var(--frost-faint); font-size: calc(var(--font-size-ui) - 4px); white-space: nowrap; }
 .composer-expand-button {
