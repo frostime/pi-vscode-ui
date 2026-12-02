@@ -63,6 +63,7 @@
 - **原因：** 粗筛中的 dataUrl 图片内联方案缺少足够的总预算约束，可能超过 Desktop 32 MiB 帧上限，阻断对话更新。预算数值和最终取图方案尚未决定。
 - **后续：** 维护者先定范围/预算，再核对最新 PR。#27 还需适配已落地 #44 的多区段分组，并保留带图工具不进入步骤组和 Worked 的例外。详见 `PRE-REVIEW.md` 与 `.dev/pending/pr#27_tool-result-images_261125.md`。
 - **理解用原型：** [离线 HTML](pr27-tool-images.PROTOTYPE.html)与[伪代码](pr27-tool-images.LOGIC.md)依据原始 `4fcbb39` 展示缩略图、折叠例外及 Base64 先传后看的数据流；Chrome 验证原型交互通过，没有真实工具调用或产品源码修改。它不是按需取图提案，也不表示已批准 #27 合入。
+- **目标 UI 候选：** [按需查看 HTML](pr27-tool-images.PROPOSAL.html)为全英文、固定 620px，使用 read ×1 与 codemode ×2 示例，便于向贡献者反馈。首次展开默认 Images，之后保留标签选择，Input/Output 不取图；离开 Images/折叠即清理、多图逐张加载仍是待确认的交互候选。已实际在一次 codemode 调用中执行两次 read、输出两次 image()，确认返回两个不同 PNG 图片块；这不等同于 #27 的产品集成验证。Chrome 原型交互检查通过，HTML 的取图仍为模拟，未改产品源码；按维护者要求先不提交。
 
 ### I4 · #19+#30 单一队列机制与收尾归属未定
 
