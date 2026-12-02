@@ -62,6 +62,7 @@
 - **Status:** needs-discussion；仍挂起，不阻塞 #26。
 - **原因：** 粗筛中的 dataUrl 图片内联方案缺少足够的总预算约束，可能超过 Desktop 32 MiB 帧上限，阻断对话更新。预算数值和最终取图方案尚未决定。
 - **后续：** 维护者先定范围/预算，再核对最新 PR。#27 还需适配已落地 #44 的多区段分组，并保留带图工具不进入步骤组和 Worked 的例外。详见 `PRE-REVIEW.md` 与 `.dev/pending/pr#27_tool-result-images_261125.md`。
+- **理解用原型：** [离线 HTML](pr27-tool-images.PROTOTYPE.html)与[伪代码](pr27-tool-images.LOGIC.md)依据原始 `4fcbb39` 展示缩略图、折叠例外及 Base64 先传后看的数据流；Chrome 验证原型交互通过，没有真实工具调用或产品源码修改。它不是按需取图提案，也不表示已批准 #27 合入。
 
 ### I4 · #19+#30 单一队列机制与收尾归属未定
 
