@@ -20,6 +20,8 @@ On `ready` and supported VS Code Chat typography changes, the Host sends `setCha
 
 `conversationItems` is one Host-ordered collection per displayed Session. `upsert` requires unchanged prefix order; removal or reordering requires `replace`. Writers replace changed objects rather than mutate them so keyed Webview disclosure state survives reconciliation. `conversationContentRevision` identifies projected conversation-content changes for presentation behavior; scalar Session updates such as stats and runtime status do not advance it.
 
+Tool-image requests identify the displayed Session, tool and current image reference. The Host returns only that recorded image to the requesting Connection; stale or unauthorized references return a correlated failure. Ordinary conversation synchronization carries metadata only. The mounted Images viewer owns its request subscription and loaded preview, and releases both when hidden or replaced. Desktop wire rejection must settle the same request with a small inline error.
+
 ## Transport assembly
 
 The browser entry connects an explicit transport before mounting the UI and sending `ready`. Feature code uses `hostBridge` without acquiring a VS Code API or installing browser listeners at module import. The VS Code adapter alone owns native API acquisition, once per document. Missing transport is an assembly error, not a successful no-op. One connection serves one presentation document; disconnect releases its subscriptions, and stale cleanup cannot disconnect a later mount. This does not make the existing document-scoped UI stores safe for multiple independent chat roots in one document.

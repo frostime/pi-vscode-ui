@@ -1,7 +1,7 @@
 import type { BoundToolCallView, ToolCallView } from "$shared/model/toolCallModel";
 
 /** A tool card shows one section at a time; every section is derived from the tool view. */
-export type ToolSectionId = "changes" | "input" | "output";
+export type ToolSectionId = "images" | "changes" | "input" | "output";
 
 export interface ToolSection {
   id: ToolSectionId;
@@ -18,6 +18,7 @@ export interface ToolSectionPlan {
 }
 
 const SECTION_LABELS: Record<ToolSectionId, string> = {
+  images: "Images",
   changes: "Changes",
   input: "Input",
   output: "Output",
@@ -56,6 +57,7 @@ export function sectionToShow(plan: ToolSectionPlan, chosen: ToolSectionId | nul
 
 function availableSectionIds(tool: BoundToolCallView): ToolSectionId[] {
   const ids: ToolSectionId[] = [];
+  if (tool.images?.length) ids.push("images");
   if (tool.recognized?.diff) ids.push("changes");
   if (Object.keys(tool.args).length > 0) ids.push("input");
   if (tool.output) ids.push("output");
@@ -63,13 +65,14 @@ function availableSectionIds(tool: BoundToolCallView): ToolSectionId[] {
 }
 
 /**
- * A failed call is explained by its result, a successful change by its diff, anything else by
+ * Recorded images open first. Otherwise a failed call is explained by its result, a successful change by its diff, anything else by
  * its result. Input normally comes last because it repeats what the header already labels.
  *
  * A successful `write` is the exception: its arguments carry the file content, so they say what
  * the file now holds without the diff's addition marker on every written line.
  */
 function defaultSectionId(tool: BoundToolCallView, available: ToolSectionId[]): ToolSectionId | null {
+  if (available.includes("images")) return "images";
   if (tool.status === "error" || tool.status === "cancelled") {
     return preferred(available, ["output", "changes", "input"]);
   }

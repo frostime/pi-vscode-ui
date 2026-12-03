@@ -215,7 +215,7 @@ describe("explicit client UI capabilities", () => {
         recognized: { location: { path: "src/a.ts", line: 7 } },
       },
     };
-    const card = render(ToolActivity, { props: { activity } });
+    const card = render(ToolActivity, { props: { activity, sessionId: "session" } });
     await fireEvent.click(card.getByRole("button", { name: /read src\/a.ts:7/ }));
     const fileAction = card.getByRole("button", { name: enabled ? "Open file" : "src/a.ts:7" }) as HTMLButtonElement;
     expect(fileAction.disabled).toBe(!enabled);

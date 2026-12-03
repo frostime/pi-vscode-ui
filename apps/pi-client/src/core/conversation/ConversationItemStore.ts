@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   AgentActivityView,
   AgentTurnItemView,
@@ -5,6 +6,7 @@ import type {
   AgentTurnView,
   ConversationItemView,
   CustomMessageView,
+  ImageAttachmentView,
 } from "../../shared/model/conversationModel.js";
 import type { ToolCallView } from "../../shared/model/toolCallModel.js";
 import { createToolView } from "./messageAssembler.js";
@@ -92,6 +94,7 @@ export interface ToolPlacementUpdate {
   args: Record<string, unknown>;
   status: ToolCallView["status"];
   output?: string;
+  images?: ImageAttachmentView[];
   diff?: string;
   isError: boolean;
   startedAt?: number;
@@ -144,6 +147,9 @@ export class ConversationItemStore {
   readonly #persistedAssistants = new Map<string, AssistantOwner>();
   readonly #persistedAssistantKeys = new Map<MessageCorrelationKey, Set<string>>();
   readonly #toolItems = new Map<string, ToolOwner>();
+  readonly #toolImages = new Map<string, ImageAttachmentView[]>();
+  #imageSequence = 0;
+  readonly #imageGeneration = randomUUID();
   readonly #liveCompactions = new Map<string, CompactionOwner>();
   readonly #persistedCompactions = new Map<string, CompactionOwner>();
   readonly #persistedCompactionKeys = new Map<string, Set<string>>();
@@ -160,6 +166,7 @@ export class ConversationItemStore {
     this.#persistedAssistants.clear();
     this.#persistedAssistantKeys.clear();
     this.#toolItems.clear();
+    this.#toolImages.clear();
     this.#liveCompactions.clear();
     this.#persistedCompactions.clear();
     this.#persistedCompactionKeys.clear();
@@ -173,6 +180,14 @@ export class ConversationItemStore {
 
   hasLiveCustomMessages(): boolean {
     return this.#liveCustomMessages.length > 0 || this.#entryAppendedCustomMessages.size > 0;
+  }
+
+  toolImage(toolCallId: string, imageId: string): ImageAttachmentView | undefined {
+    const owner = this.#toolItems.get(toolCallId);
+    const current = owner ? this.turnItem(owner.location.turnId, owner.location.itemId) : undefined;
+    if (current?.type !== "tool" || current.tool.state !== "bound"
+      || !current.tool.images?.some((image) => image.id === imageId)) return undefined;
+    return this.#toolImages.get(toolCallId)?.find((image) => image.id === imageId);
   }
 
   hasTool(toolCallId: string): boolean {
@@ -293,6 +308,18 @@ export class ConversationItemStore {
       ...created.recognized,
       ...(input.diff !== undefined ? { diff: input.diff } : {}),
     };
+    const previousImages = this.#toolImages.get(input.toolCallId);
+    const unchanged = input.images && previousImages && input.images.length === previousImages.length
+      && input.images.every((image, index) => {
+        const previous = previousImages[index]!;
+        return image.dataUrl === previous.dataUrl && image.name === previous.name
+          && image.mimeType === previous.mimeType && image.size === previous.size;
+      });
+    const images = unchanged ? previousImages : input.images?.map((image) => ({
+      ...image, id: `${this.#imageGeneration}-${++this.#imageSequence}`,
+    }));
+    if (images?.length) this.#toolImages.set(input.toolCallId, images);
+    else if (images) this.#toolImages.delete(input.toolCallId);
     const tool: ToolCallView = {
       ...created,
       ...currentTool,
@@ -302,6 +329,7 @@ export class ConversationItemStore {
       status: input.status,
       isError: input.isError,
       ...(input.output !== undefined ? { output: input.output } : currentTool?.output !== undefined ? { output: currentTool.output } : {}),
+      ...(images ? { images: images.map((image) => ({ id: image.id, name: image.name, mimeType: image.mimeType, size: image.size })) } : {}),
       ...(Object.keys(recognized).length > 0 ? { recognized } : {}),
       ...(input.endedAt !== undefined ? { endedAt: input.endedAt } : currentTool?.endedAt !== undefined ? { endedAt: currentTool.endedAt } : {}),
       ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : currentTool?.durationMs !== undefined ? { durationMs: currentTool.durationMs } : {}),
@@ -444,6 +472,7 @@ export class ConversationItemStore {
           isError: current.tool.isError,
           startedAt: current.tool.startedAt,
           ...(current.tool.output !== undefined ? { output: current.tool.output } : {}),
+          ...(current.tool.images !== undefined ? { images: current.tool.images } : {}),
           ...(current.tool.endedAt !== undefined ? { endedAt: current.tool.endedAt } : {}),
           ...(current.tool.durationMs !== undefined ? { durationMs: current.tool.durationMs } : {}),
         },
@@ -460,7 +489,7 @@ export class ConversationItemStore {
     }
 
     for (const location of owner.locations) {
-      this.#removeOwnedAssistantLocation(location);
+      this.#removeOwnedAssistantLocation(location, activities);
     }
     const targetTurn = this.turn(turnId);
     this.replaceTurn({ ...targetTurn, items: [...targetTurn.items, ...activities] });
@@ -485,17 +514,25 @@ export class ConversationItemStore {
     }
     for (const location of owner.locations) {
       for (const [toolCallId, toolOwner] of this.#toolItems) {
-        if (sameLocation(toolOwner.location, location)) this.#toolItems.delete(toolCallId);
+        if (sameLocation(toolOwner.location, location)
+          && !activities.some((activity) => activity.type === "tool" && activity.tool.state === "bound" && activity.tool.id === toolCallId)) {
+          this.#toolItems.delete(toolCallId);
+          this.#toolImages.delete(toolCallId);
+        }
       }
     }
     this.replaceTurn({ ...turn, items });
     this.#recordAssistantLocations(owner, turnId, activities);
   }
 
-  #removeOwnedAssistantLocation(location: ItemLocation): void {
+  #removeOwnedAssistantLocation(location: ItemLocation, activities: AgentActivityView[]): void {
     this.#removeAt(location);
     for (const [toolCallId, toolOwner] of this.#toolItems) {
-      if (sameLocation(toolOwner.location, location)) this.#toolItems.delete(toolCallId);
+      if (sameLocation(toolOwner.location, location)
+        && !activities.some((activity) => activity.type === "tool" && activity.tool.state === "bound" && activity.tool.id === toolCallId)) {
+        this.#toolItems.delete(toolCallId);
+        this.#toolImages.delete(toolCallId);
+      }
     }
   }
 
@@ -503,7 +540,7 @@ export class ConversationItemStore {
     owner.locations = activities.map((activity) => ({ turnId, itemId: activity.id }));
     for (const activity of activities) {
       if (activity.type === "tool" && activity.tool.state === "bound") {
-        this.#toolItems.set(activity.tool.id, { location: { turnId, itemId: activity.id } });
+        this.#toolItems.set(activity.tool.id, { ...this.#toolItems.get(activity.tool.id), location: { turnId, itemId: activity.id } });
       }
     }
   }

@@ -47,7 +47,12 @@ export type RestoreQueuedPromptsResult = {
   | { ok: false; error: string }
 );
 
+export type ToolImageLoadResult =
+  | { ok: true; dataUrl: string }
+  | { ok: false; error: string };
+
 export type HostToWebviewPayload =
+  | { type: "toolImageResult"; requestId: string; sessionId: string; result: ToolImageLoadResult }
   | RestoreQueuedPromptsResult
   | { type: "usageProvidersResult"; requestId: string; providers: readonly ProviderUsageDescriptor[] }
   | { type: "providerUsageResult"; requestId: string; results: readonly ProviderUsageResult[] }
