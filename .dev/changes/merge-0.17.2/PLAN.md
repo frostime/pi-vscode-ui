@@ -1,6 +1,6 @@
 # PLAN：merge-0.17.2
 
-更新于 2026-12-02。`origin/main` 仍为 `b5b24e9`；#28、#44 及维护者补丁已推送，产品版本仍为 0.17.1，未发布 0.17.2。本地 main 已通过 `002db65` 纳入 #26、#46 及布局补丁，记录提交后为 `50c7776`。当前 checkout 为 quasi-main，先快进到 main `50c7776`，再按维护者新增指令通过 `58f2053` 纳入 usage 自动刷新；该新增功能尚未同步 main。没有推送或发版。
+更新于 2026-12-03。本轮 fetch 确认 `origin/main` 已为 `50c7776`，包含 #26、#46 及布局补丁；下方 12-02 集成记录中的“未推送”是当时状态。产品版本仍为 0.17.1。当前 checkout 为 quasi-main，受检基线为 `f2fe3d0`，包含通过 `58f2053` 纳入的 Usage 自动刷新；该功能尚未同步 main。#27 最新 `580955c` 已复审通过，等待维护者授权合入 quasi-main。本轮没有合并、推送或发版。
 
 ## Mainline
 
@@ -9,9 +9,9 @@
   - 目标：#26 最新 head `2f6f073` 已复审并获授权，本地合入 `quasi-main @ bed874f`；#46 两处维护者修复已获授权、验证通过，并经 `1a66c5e` 本地合入 quasi-main。以落定 #28/#44 后的 `main` 为基线协调修改并复审，通过且获授权后在 `quasi-main` 集成，再同步 `main`。
   - 出口门：#26、#46 均经 `review-code` 通过并合入 `main`，最终合并内容通过 `pnpm check`；若某项阻塞，由维护者明确决定是否移出本批。纳入待审范围不代表通过评审或授权合并。
 - **Phase 3：发版 0.17.2。** 按 `.dev/docs/release.md` 执行版本设置、CHANGELOG、打包和发布检查，内容以实际落地为准。当前未授权发版。
-- **Phase 4：挂起项与下一批。** 完成本批后再讨论 I3、I4，基于新 `main` 重新组合候选，不预排。维护者于 2026-12-02 明确 #21 不纳入 0.17.2；这不等同于关闭或拒绝该 PR。
+- **Phase 4：挂起项与下一批。** I3（#27）已按维护者要求恢复复审并通过，合并及发行批次待授权；I4 仍挂起，基于新 `main` 重新组合候选，不预排。维护者于 2026-12-02 明确 #21 不纳入 0.17.2；这不等同于关闭或拒绝该 PR。
 
-## Current Phase：quasi-main 继续开发；main 待推送与发版授权
+## Current Phase：quasi-main 继续开发；#27 复审通过、待合并授权
 
 ### 新增本地工作：Usage 自动刷新（已审查并合入 quasi-main）
 
@@ -57,13 +57,13 @@
 - **待解决：** 远端推送授权。复现、截图和组合检查见 [pr46-review.md](pr46-review.md)。
 - **完成判据：** 正式评审通过、必要修改完成、合入 `main` 且最终内容通过检查；或维护者决定移出本批并记录原因。
 
-### I3 · #27 工具结果图片预算未定
+### I3 · #27 工具结果图片按需查看（复审通过，待合并授权）
 
-- **Status:** needs-discussion；仍挂起，不阻塞 #26。
-- **原因：** 粗筛中的 dataUrl 图片内联方案缺少足够的总预算约束，可能超过 Desktop 32 MiB 帧上限，阻断对话更新。预算数值和最终取图方案尚未决定。
-- **后续：** 维护者先定范围/预算，再核对最新 PR。#27 还需适配已落地 #44 的多区段分组，并保留带图工具不进入步骤组和 Worked 的例外。详见 `PRE-REVIEW.md` 与 `.dev/pending/pr#27_tool-result-images_261125.md`。
-- **理解用原型：** [离线 HTML](pr27-tool-images.PROTOTYPE.html)与[伪代码](pr27-tool-images.LOGIC.md)依据原始 `4fcbb39` 展示缩略图、折叠例外及 Base64 先传后看的数据流；Chrome 验证原型交互通过，没有真实工具调用或产品源码修改。它不是按需取图提案，也不表示已批准 #27 合入。
-- **目标 UI 候选：** [按需查看 HTML](pr27-tool-images.PROPOSAL.html)为全英文、固定 620px，使用 read ×1 与 codemode ×2 示例，便于向贡献者反馈。首次展开默认 Images，之后保留标签选择，Input/Output 不取图；离开 Images/折叠即清理、多图逐张加载仍是待确认的交互候选。已实际在一次 codemode 调用中执行两次 read、输出两次 image()，确认返回两个不同 PNG 图片块；这不等同于 #27 的产品集成验证。Chrome 原型交互检查通过，HTML 的取图仍为模拟，未改产品源码；按维护者要求先不提交。
+- **Status:** ready-to-merge / awaiting-authorization。最新 head `580955cbab269035ebd28abcf5ae336a7714e221` 已按 `review-code` 复审通过；用户本轮只要求判断能否合入 quasi-main，尚未授权实际合并。
+- **已定需求：** 维护者已于 2026-12-02 [发布反馈](https://github.com/frostime/pi-vscode-ui/pull/27#issuecomment-7346739079)并附[按需查看原型](pr27-tool-images.PROPOSAL.html)。普通对话只传图片引用，卡片内 Images/Input/Output，逐张加载 Pi 记录图片，离开 Images 或折叠即释放前端资源，遵循 #44 普通分组与 Worked。不要再沿用旧 PRE-REVIEW 的预算待定或带图工具不折叠要求，也不要重复发布反馈。
+- **复审结果：** 上述要求均落实，未发现阻塞项。与 quasi-main `f2fe3d0` 试合并无冲突，完整组合 tree `bd1178d` 在隔离副本上 `pnpm check` 通过：1474 项通过、1 跳过（含 13 项工程脚本测试），两产品 JS 构建和预算通过。生产 webview + 受控宿主的真实浏览器检查通过，覆盖 280/430/1280px、切图、标签、折叠、迟到响应、放大/Escape 和资源释放。没有真实 Pi、原生 Desktop GUI 或本轮打包验证。
+- **后续：** 获得维护者授权后保留作者历史合入 quasi-main；若产品基线变化，补查实际组合。完整范围、证据和边界见 [pr27-rereview.md](pr27-rereview.md)。本轮只更新评审记录，未改产品源码、合并、推送或发版。
+- **历史材料：** [旧实现 HTML](pr27-tool-images.PROTOTYPE.html)和[伪代码](pr27-tool-images.LOGIC.md)仅解释原始 `4fcbb39`，不是新 head 的实现或验收标准。
 
 ### I4 · #19+#30 单一队列机制与收尾归属未定
 
