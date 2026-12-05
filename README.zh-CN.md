@@ -157,6 +157,8 @@ Remote SSH、WSL 和 Dev Container 工作区会在远程工作区 Extension Host
 
 使用 `@Selection`、`@CurrentFile` 或 `@path/to/file` 引用工作区内容。
 
+在空闲的 Pi 会话中，打开 **Session actions → View system prompt** 即可查看组装后的系统提示词。关闭查看器可返回对话。
+
 ### 对话命令
 
 FrostPi 自己应答少量斜杠命令；它们优先于同名的 Pi 扩展命令或提示词模板。
