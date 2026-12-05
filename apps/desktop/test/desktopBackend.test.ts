@@ -25,7 +25,7 @@ async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun 
   const handlers = new Map<string, (value: unknown) => Promise<unknown>>();
   const events: Array<{ channel: string; value: unknown }> = [];
   const native = {
-    focused: () => true, message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+    focused: vi.fn(() => true), systemToast: vi.fn(), message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
     writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
     updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
   } satisfies DesktopNative;
@@ -48,6 +48,26 @@ async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun 
 }
 
 describe("Desktop backend assembly", () => {
+  it("uses saved notification settings to deliver background Session events through the native host", async () => {
+    const { backend, native, handlers } = await fixture();
+    native.focused.mockReturnValue(false);
+    const settings = handlers.get("frostpi:settings:action")!;
+    expect(await settings({
+      type: "save", values: { ...backend.settingsStore.values, "frostpi.notifications.experimental.enabled": true },
+    })).toMatchObject({ ok: true });
+
+    const id = await backend.registry.createSession();
+    if (!id) throw new Error("Expected a new Session");
+    await vi.waitFor(() => expect(backend.registry.sessionView(id)?.status).toBe("ready"));
+    await backend.registry.sendPrompt(id, "notification-completion", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledOnce());
+
+    await backend.registry.sendPrompt(id, "fail-process", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledTimes(2));
+    expect(backend.registry.sessionView(id)?.status).toBe("failed");
+    expect(native.message).not.toHaveBeenCalled();
+  });
+
   it("requires exit confirmation for a running background Session, but not an idle Pi process", async () => {
     const { backend, directory } = await fixture();
     await backend.settingsStore.update("frostpi.pi.arguments", ["--persist-session-fixture", "--stream-084-release", join(directory, "release-stream")]);

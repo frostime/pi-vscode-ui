@@ -36,7 +36,7 @@
   <div class="setting-main">
     <div class="setting-copy">
       <div class="setting-heading">
-        {#if setting.unavailable}<span class="setting-label">{setting.label}</span>{:else}<label for={fieldId}>{setting.label}</label>{/if}
+        <label for={fieldId}>{setting.label}</label>
         {#if explicit}<span class="customized" title="Customized" aria-label="Customized"></span>{/if}
         <span class="details-control">
           <button type="button" class="details-toggle" aria-label={`Details for ${setting.label}`} aria-expanded={expanded} aria-controls={expanded ? detailId : undefined}
@@ -48,9 +48,7 @@
       {#if setting.effect}<span class="effect"><span class="codicon codicon-clock" aria-hidden="true"></span>{setting.effect}</span>{/if}
     </div>
     <div class="control">
-      {#if setting.unavailable}
-        <span class="unavailable">Unavailable in Desktop</span>
-      {:else if definition.enum}
+      {#if definition.enum}
         <select id={fieldId} aria-describedby={descriptionId} aria-invalid={Boolean(error)} disabled={busy} value={String(value)} onchange={(event) => onchange(event.currentTarget.value)}>
           {#if !definition.enum.includes(String(value))}<option value={String(value)} disabled>Unavailable value — choose an option</option>{/if}
           {#each definition.enum as option (option)}
@@ -93,7 +91,7 @@
   .setting-main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; align-items: start; gap: 18px; }
   .setting-copy { min-width: 0; }
   .setting-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-  label, .setting-label { font-size: var(--font-size-ui); font-weight: 550; overflow-wrap: anywhere; }
+  label { font-size: var(--font-size-ui); font-weight: 550; overflow-wrap: anywhere; }
   label { cursor: pointer; }
   p { color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 1.5px); line-height: 1.55; margin: 5px 0 0; overflow-wrap: anywhere; }
   .customized { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--frost-warning); }
@@ -120,7 +118,6 @@
   .reset:hover { color: var(--frost-text); background: var(--frost-hover); }
   .edit-structure, .copy-key { padding: 5px 9px; border: 1px solid var(--frost-border); background: var(--frost-secondary-bg); }
   .edit-structure:hover, .copy-key:hover { background: var(--frost-secondary-hover); }
-  .unavailable { font-size: var(--font-size-detail); color: var(--frost-muted); }
   .technical { padding: 11px 12px; margin-top: 11px; border: 1px solid var(--frost-border); border-radius: 5px; background: var(--frost-bg-alt); }
   .technical-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .technical-heading code { user-select: text; }

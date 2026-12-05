@@ -527,8 +527,9 @@ fn main() {
         }
     }
     tauri::Builder::default()
-        // Rust updater API only. No updater permissions are granted to the webview.
+        // Native plugin operations stay behind the trusted backend wire, not renderer permissions.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![desktop_connect, desktop_request])
         .setup(|app| {
             let config = serde_json::from_value::<tauri_plugin_updater::Config>(app.config().plugins.0.get("updater").cloned().unwrap_or_else(|| json!({"pubkey":""})))?;

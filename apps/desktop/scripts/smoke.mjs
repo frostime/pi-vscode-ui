@@ -363,6 +363,23 @@ async function verifySettingsAndComposition() {
   await client.evaluate("document.querySelector('dialog .save').click()");
   await until(() => client.evaluate("document.querySelector('dialog .save').disabled && document.querySelector('.save-status').textContent.includes('No unsaved')"), "settings UI saves");
   assert.equal((await client.evaluate("window.frostpiDesktop.settings({type:'read'})")).values["chat.fontSize"], 17);
+  await client.evaluate("[...document.querySelectorAll('.settings-dialog .categories button')].find(b=>b.textContent.includes('Advanced')).click()");
+  await until(() => client.evaluate("Boolean(document.getElementById('setting-frostpi.notifications.experimental.enabled'))"), "native notification switch");
+  assert.deepEqual(await client.evaluate("(()=>{const f=document.getElementById('setting-frostpi.notifications.experimental.enabled');return {checked:f.checked,disabled:f.disabled}})()"), { checked: false, disabled: false });
+  await client.evaluate("document.getElementById('setting-frostpi.notifications.experimental.enabled').click()");
+  await until(() => client.evaluate("!document.querySelector('dialog .save').disabled"), "notification opt-in draft");
+  await client.evaluate("document.querySelector('dialog .save').click()");
+  await until(() => client.evaluate("!document.getElementById('setting-frostpi.notifications.experimental.enabled').disabled && document.querySelector('dialog .save').disabled"), "notification opt-in saved");
+  assert.equal((await client.evaluate("window.frostpiDesktop.settings({type:'read'})")).values["frostpi.notifications.experimental.enabled"], true);
+  const notificationDenied = await client.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:notification|notify',{options:{title:'Must not display',body:'Renderer permission check'}}).then(()=>'',error=>String(error))");
+  assert.match(notificationDenied, /not allowed|denied/i, "Renderer must not send notifications directly through the plugin");
+  writeFileSync(join(directory, "native-notification-setting.png"), Buffer.from((await client.command("Page.captureScreenshot")).data, "base64"));
+  await client.evaluate("document.getElementById('setting-frostpi.notifications.experimental.enabled').click()");
+  await until(() => client.evaluate("!document.querySelector('dialog .save').disabled"), "disable notification draft");
+  await client.evaluate("document.querySelector('dialog .save').click()");
+  await until(() => client.evaluate("!document.getElementById('setting-frostpi.notifications.experimental.enabled').disabled && document.querySelector('dialog .save').disabled"), "notification opt-in disabled again");
+  assert.equal((await client.evaluate("window.frostpiDesktop.settings({type:'read'})")).values["frostpi.notifications.experimental.enabled"], false);
+  checks.push("native notifications default off, can be saved in Settings, and cannot bypass the backend through renderer plugin commands");
   await client.evaluate("document.querySelector('dialog header button').click()");
   await until(() => client.evaluate("!document.querySelector('#settings-title')"), "settings close");
   // Chromium composition delivery to the actual CodeMirror; no claim about every Windows IME.

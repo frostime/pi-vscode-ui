@@ -54,6 +54,12 @@ One Live process owns a data profile: a second launch over that profile wakes th
 
 Only explicit Exit or user-requested installation of a downloaded update ends normal application lifetime. Node checks activity across all Projects, including pending input and process/session operations; the native shell asks for confirmation when that work would be interrupted. Cancelling leaves tasks running. Approval uses the same bounded stop/metadata-drain path as before; renderer/browser failure still terminates through that path rather than hiding a broken window. Exit checks travel over the private shell/backend wire, not the renderer bridge.
 
+## Native notifications
+
+Windows MSI installations support opt-in, display-only system notifications through `ClientHost.systemToast`. The shared Registry owns event selection, focus suppression and message text; Desktop adapts delivery without introducing another notification policy. The MSI shortcut's application identity must match the notification sender. Portable application registration and notification-click navigation are outside this contract.
+
+A successful native submission means the notification API accepted the request, not that Windows displayed a banner. Windows notification settings may suppress display. Preparation failures return the shared Host's unavailable result and retain its existing message fallback; they must not reject out of the Registry's fire-and-forget notification path.
+
 ## Persistence
 
 Only Session ids admitted by shared `SessionPersistence` may appear in persisted Desktop Session-to-Project mappings or last-viewed selections. Eligibility is defined in `apps/pi-client/src/host/session-lifecycle.SPEC.md`.
