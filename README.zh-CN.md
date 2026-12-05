@@ -157,6 +157,8 @@ Remote SSH、WSL 和 Dev Container 工作区会在远程工作区 Extension Host
 
 使用 `@Selection`、`@CurrentFile` 或 `@path/to/file` 引用工作区内容。
 
+Pi 运行时，消息默认进入待发送队列。可以编辑、调整顺序或删除消息，也可以选择 **Steer**，将其中一条发送到当前任务。
+
 ### 对话命令
 
 FrostPi 自己应答少量斜杠命令；它们优先于同名的 Pi 扩展命令或提示词模板。
