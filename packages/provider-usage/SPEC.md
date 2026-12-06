@@ -3,7 +3,7 @@ title: Provider usage contract
 description: Read-only credential resolution and standalone provider quota/balance queries.
 scope:
   - /packages/provider-usage/**
-updated: 2026-10-13
+updated: 2026-12-06
 ---
 
 # Provider usage contract
@@ -14,44 +14,20 @@ makes no network requests. No operation refreshes OAuth, logs in, executes crede
 commands or writes configuration. The package never
 imports `vscode`, Pi SDK/TUI code, session state, RPC types or webview code.
 
-The engine operates on explicit input ([`ProviderResolutionInput`](src/types.ts)):
+The engine operates on explicit `ProviderResolutionInput` (`packages/provider-usage/src/types.ts`):
 `auth.json`/`models.json` paths (or a Pi agent directory) and an authoritative
 environment map. It does not discover agent directories itself and has no
 `ExtensionContext`/`modelRegistry` dependency.
 
 ## Public surface
 
-`@frostime/provider-usage/types` exposes only serializable descriptor/result contracts.
-It has no Node transport, credential or filesystem dependency and is the entry used
-by shared bridge definitions. The root entry retains its existing type exports.
+`resolveProviderCredentials` returns real credentials for trusted Node callers only.
+Browser consumers receive safe descriptors/reports, never resolver objects, credential
+values, environment variable names or file content. Official-page links come only from
+maintained provider metadata, not responses or credential configuration.
 
-- `resolveProviderCredentials(input)` — trusted Node output
-  (`ReadyProviderCredential` with the real bearer token, or an explicit
-  `UnavailableProviderCredential`). Never hand this result to browser code.
-- `listProviders(input, options?)` — safe descriptors (provider ID, display name,
-  availability, source category, safe reason, optional official-page `links`). Links
-  contain a label and URL from maintained predefined metadata, never a provider
-  response or user credential configuration. OpenAI and Codex expose the established
-  ChatGPT usage page; OpenCode Go exposes `https://opencode.ai/console`.
-  Providers without verified pages omit links. Navigation is
-  available even when credentials are unavailable. No credential values, no
-  environment variable names, no file content. Default listing omits unconfigured
-  entries; `{ includeUnconfigured: true }` returns the complete supported catalog,
-  with `not-configured` entries explicitly unavailable. This lets callers distinguish
-  unsupported Providers from inaccessible credentials without network requests.
-- `queryUsage(scope, input, signal?)` — safe per-provider results for one supported
-  provider ID or `all`. It reloads configuration, preserves configured-but-unavailable
-  entries, and returns independent successes/failures without credentials. Unknown
-  scope is rejected before reads/requests. Caller cancellation rejects with a safe
-  `AbortError`, rather than publishing partial or late results.
-- `maskSecret`, `maskEnvName`, `redactWithSecrets`, `sanitizeDisplayText` —
-  mandatory masking before any human-readable output of resolution results.
-- Inspect CLI (`node packages/provider-usage/dist/inspect.js --agent-dir
-  <dir> [provider ...]`) — opt-in development tooling with masked output and
-  safe failure output only. Not a test, not CI; run only with explicit
-  permission against real configuration. Exit codes: 0 on a masked report,
-  2 on usage/argument errors, 1 on an unexpected internal failure (safe
-  message, no raw error content).
+`@frostime/provider-usage/types` is the serializable-only entry for shared bridge
+contracts; it has no Node transport, credential or filesystem dependency.
 
 ## Package policy (decisions of this package, not Pi runtime parity)
 
@@ -88,17 +64,7 @@ that would otherwise resolve purely from auth.json, because endpoint and
 header facts are unverifiable while the file is unreliable. This is accepted
 conservatism until configuration is intact again.
 
-## Value syntax and runtime semantics (Pi-verified pieces)
-
-Value syntax (literals, `$NAME`, `${NAME}`, `$$`, `$!`, empty environment
-values treated as missing) mirrors Pi 1.1.0
-`dist/core/resolve-config-value.js`; auth.json/models.json validation mirrors
-Pi's `ReadOnlyAuthStorage` and `ModelConfig` shapes, including ENOENT being
-absent configuration. Provider metadata and official endpoint rules come from
-the maintained source snapshot (`providerDefinitions.ts`, UPSTREAM.md). Where
-Pi's runtime would resolve differently (keyless stored key, models.json key
-with missing references), this package applies the explicit no-substitution
-policy above instead of Pi's fallthrough.
+## Endpoint and account validation
 
 Endpoint safety: a configured models.json `baseUrl` must satisfy the source's
 official-origin rules (`query.ts` `hasOfficialUrlOrigin`; for Copilot the
@@ -114,17 +80,17 @@ saved OAuth access field; they cannot silently change the chosen account.
 ## Provider requests and results
 
 Provider endpoints, request sequences and normalization come from the pinned extension
-source; see [UPSTREAM.md](UPSTREAM.md). Credentials are a request snapshot, not live
+source; see `packages/provider-usage/UPSTREAM.md`. Credentials are a request snapshot, not live
 Pi authentication. No runtime matching, account switching or auth-change watcher is
 promised. Provider-supplied display text is sanitized and known credential values and
 predefined environment names are redacted before returning reports.
 
-- A provider's HTTP flow, including Fireworks account discovery and sequential xAI/
-  Z.AI requests, shares one 15-second deadline. `all` runs at most two provider flows
-  concurrently and preserves predefined result order. No automatic retries/polling.
-- Fixed official usage origins are checked before attaching credentials. Redirects
-  are rejected. Successful bodies are limited to 64 KiB; error bodies to 4 KiB. Error
-  bodies, parser excerpts, raw network errors and proxy URLs are never returned.
+- Each provider's complete HTTP flow shares one deadline. `all` uses bounded
+  concurrency and preserves predefined result order. Deadline and concurrency
+  values belong to `packages/provider-usage/src/query.ts`. No automatic retries/polling.
+- Check official usage origins before attaching credentials and reject redirects.
+  Success and error bodies are bounded by `packages/provider-usage/src/http.ts`.
+  Error bodies, parser excerpts, raw network errors and proxy URLs are never returned.
 - Each HTTP flow owns its dispatcher. Explicit environment HTTP(S) proxy variables
   and NO_PROXY are honored without global mutation or unintended process-env fallback.
   Unsupported proxy schemes and an unsupported all-protocol-only proxy fail before
@@ -135,10 +101,6 @@ predefined environment names are redacted before returning reports.
   `selection-required`; no account is chosen or aggregated. No account yields failure.
 - Native OpenAI OAuth returns local grant status and a fixed usage-page link, not numeric
   quota and not remote authentication verification. OpenAI API-key usage is unsupported.
-- MiniMax selects quota/balance from the actual source-defined credential prefix,
-  without probing alternative endpoints. Z.AI sends its monitor's raw authorization
-  key and treats non-cancellation plan-metadata failures as optional. xAI validates
-  its returned user ID before adding it only to the billing request.
 - Provider quotas, window/model groups, credits, currencies and balances retain their
   native meanings; no cross-provider/currency totals or inferred subscription quota.
   Codex reset availability is read-only. `capturedAt` uses epoch milliseconds;
@@ -150,9 +112,10 @@ paths, environment, headers or credential objects.
 
 ## Output security
 
-- Every human-facing value passes through the masking module first: short
-  values fully hidden, longer values keep a fixed 3-char prefix/suffix around
-  one fixed mask word; CLI failure output is safe text too.
+- Every human-facing value passes through `packages/provider-usage/src/masking.ts`:
+  short values are fully hidden; longer values retain fixed prefix/suffix fragments
+  around one fixed mask word, never a mask width derived from secret length.
+  CLI failure output is safe text too.
 - Unavailable reasons are fixed safe strings; they never embed file content,
   raw exceptions or complete environment names.
 - `ReadyProviderCredential.secrets` is the internal redaction pool for report

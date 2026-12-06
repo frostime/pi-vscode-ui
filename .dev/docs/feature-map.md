@@ -4,7 +4,7 @@ description: Product features, owning code, and nearest contracts.
 scope:
   - /apps/**
   - /packages/**
-updated: 2026-11-30
+updated: 2026-12-06
 ---
 
 # Feature → Code Map
@@ -57,7 +57,7 @@ Paths below are relative to `apps/pi-client/src/ui/` unless stated otherwise.
 - Pending-message recovery: `../core/sessions/QueuedPromptRecovery.ts` owns backend ordering/results; `features/composer/queuedPromptRecoveryStore.svelte.ts` owns UI correlation/feedback. Group entry: `features/conversation/ConversationView.svelte`; draft authority: bridge contract, not a second queue.
 - Conversation/scrolling: `features/conversation/ConversationView.svelte` and `scrolling/`; Markdown: `markdown/renderMarkdown.ts` and `markdown.SPEC.md`.
 - Response annotation: `features/annotation-review/` and its SPEC; shell coordination: `shell/SessionInteraction.svelte`.
-- Models/thinking: `features/models/ModelPicker.svelte`, `thinkingLevels.ts`, and adjacent SPECs.
+- Models: `features/models/ModelPicker.svelte` and `features/models/model-picker.SPEC.md`. Thinking-level metadata compatibility is documented beside `getSupportedThinkingLevels` in `features/models/thinkingLevels.ts`.
 - Extension/Question UI: `features/extension-ui/`, `features/question-tool/`; shared coordination: `../core/extension-ui/` and `../core/question-tool/`.
 - Provider usage surface: `features/provider-usage/` and its SPEC; credential/query engine remains `packages/provider-usage/`. Safe reports travel through the common validated bridge.
 - Styles/theme: `styles/`; preserve VS Code variables, FrostPi mappings and Codicons. Desktop palettes: `apps/desktop/src/renderer/theme.css`; application: `apps/desktop/src/renderer/theme.ts`; persisted choice: `desktop.theme` in the Desktop settings schema. Desktop interface typography: `apps/desktop/src/renderer/uiTypography.ts`; native Zoom/shortcuts: `apps/desktop/src/renderer/tauriBridge.ts` plus backend settings writes and `src-tauri/src/native.rs`. Cross-feature requirements: `.dev/docs/design/ui-spec.md`.
