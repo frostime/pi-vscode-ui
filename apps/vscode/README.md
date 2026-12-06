@@ -215,6 +215,7 @@ Proxy usernames and passwords are stored in VS Code SecretStorage instead of `se
 - `frostpi.composer.streamingBehavior`
 - `frostpi.conversation.collapseTurnTrace`
 - `frostpi.conversation.collapseRunningTurnTrace`
+- `frostpi.conversation.maxWidth`
 - `frostpi.composer.fileMentions.respectSearchExclude`
 - `frostpi.composer.fileMentions.respectIgnoreFiles`
 - `frostpi.composer.fileMentions.followSymlinks`

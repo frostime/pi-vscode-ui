@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-06
+
 ### Added
 
 - View images from tool results inside tool cards under an **Images** tab. Normal conversation updates carry only image references; each recorded image loads on demand when viewed, and leaving **Images** or folding the card releases its resources. ([#27](https://github.com/frostime/pi-vscode-ui/pull/27))
