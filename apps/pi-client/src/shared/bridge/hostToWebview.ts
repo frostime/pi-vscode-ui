@@ -59,6 +59,7 @@ export type HostToWebviewPayload =
   | { type: "providerUsageError"; requestId: string; message: string }
   | { type: "snapshot"; presentation: WebviewPresentationView; draft: ComposerDraftView | null }
   | { type: "setChatTypography"; typography: ChatTypographyView }
+  | { type: "setContentMaxWidth"; maxWidth: string }
   | { type: "presentationDelta"; presentation: PresentationDeltaView }
   | { type: "draftReplacement"; sessionId: string; draft: ComposerDraftView }
   | { type: "replaceComposerText"; sessionId: string; text: string }

@@ -23,7 +23,7 @@ Navigation may narrow or hide, giving space back to the conversation. Keep a key
 
 ### VS Code presentations
 
-VS Code conversations, Composer and supporting panels fill the available Webview width, including a maximized Secondary Sidebar. Keep their existing edge padding and narrow-width behavior; the shared Desktop content width remains independent.
+Conversations, Composer and supporting panels share one content column capped by the shared `--content-max-width`, set from `frostpi.conversation.maxWidth` (default `100%`, so the column fills the available host width including a maximized Secondary Sidebar). Keep the existing edge padding and narrow-width behavior; both hosts apply the same setting and the Host sends only a validated length value.
 
 The sidebar owns Session management. Session Tabs are pinned conversation projections, not another place to expose the whole collection or its Resume and administrative controls. A Session Tab has one compact header for its own Session: its name, which is renamed in place, its status, and actions that open a new Session, saved or Temporary, in a sibling tab. The sidebar's launcher is one flat list: new Session, new Session in an editor tab on a host with editor tabs, new Session with arguments, and Resume. Each new-Session entry carries a secondary button for its Temporary variant instead of a separate entry. The page shown while no Session exists offers a new Session, a Temporary one and Resume, each in the sidebar. When the selected Session is externalized, keep sidebar navigation and show its tab-reveal placeholder rather than a second editable conversation. Native placement and handoff rules are in `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md`.
 
