@@ -4,14 +4,7 @@
 
 `loadPiSettings()` is the client core's shared, read-only view of the settings files used by the externally selected Pi process. It owns Pi agent-directory resolution, settings-file parsing, project-trust inference, and deep merging. It does not write settings or introduce FrostPi preferences that duplicate Pi settings.
 
-The returned contract keeps source and effective views distinct:
-
-- `global`: the parsed agent-directory `settings.json`, or an empty object when absent or invalid.
-- `project`: the parsed `<cwd>/.pi/settings.json`, even when project settings are not trusted.
-- `projectTrust`: whether the loader expects headless Pi to apply the project source, plus the decision source.
-- `merged`: global settings deeply merged with project settings only when `projectTrust.trusted` is true.
-
-Consumers that inspect configured possibilities, such as session discovery and model-scope display, may intentionally read the source views. Consumers that must follow active Pi behavior use `merged`.
+Keep configured source views distinct from effective settings: return `project` even when it is untrusted, but include it in `merged` only when trusted. Discovery and model-scope display may inspect source views; consumers following active Pi behavior use `merged`.
 
 ## Paths and precedence
 

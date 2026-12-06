@@ -1,9 +1,9 @@
 ---
 title: Existing-session discovery and resume
-description: Session roots, bounded discovery, metadata recovery, worktree ownership, and browse constraints.
+description: Session roots, metadata authority, worktree ownership, and browse constraints.
 scope:
   - /apps/pi-client/src/host/catalog/**
-updated: 2026-11-03
+updated: 2026-12-06
 ---
 
 # Existing-session discovery and resume
@@ -18,13 +18,9 @@ Relative `sessionDir` values expand `~` and resolve from the relevant workspace/
 
 Missing or empty effective directories yield no results, not a wider scan. Discovery is read-only and must not create session directories. Sessions in old configuration locations and storage rewritten by runtime extension hooks require **Browse for a session file…**.
 
-## Bounded discovery and metadata
+## Metadata authority
 
-Discovery is globally bounded to 2,000 JSONL files. Linked-worktree-only roots precede current-workspace-only roots, with shared roots last. Invalid, truncated, inaccessible, and non-session files are skipped.
-
-When `rg` is available in the Host environment, the catalog scans the resolved roots for top-level `session` and `session_info` records. A complete scan supplies headers and the latest `session_info` by file offset without reading transcript messages; these fast-path entries intentionally omit the optional user-message preview. Files without a title use the bounded metadata reader for preview fallback. If `rg` is unavailable or its scan is incomplete, every discovered file uses that reader instead.
-
-The bounded reader examines the 64 KiB head and 384 KiB tail. The latest visible `session_info`, including an empty value that clears the title, wins before the latest tail user-message preview and file basename. A complete `rg` result is authoritative over an older title visible in those windows; an empty latest name still falls back to preview or basename rather than restoring the older title.
+The latest `session_info` by file offset owns the title, including an empty value that clears it. A complete scan must not lose to an older title from a bounded read. A cleared title may fall back to a preview or basename, never an earlier name.
 
 ## Resume
 

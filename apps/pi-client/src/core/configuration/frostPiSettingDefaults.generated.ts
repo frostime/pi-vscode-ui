@@ -10,6 +10,7 @@ export const frostPiSettingDefaults = {
   "composer.streamingBehavior": "followUp",
   "conversation.collapseTurnTrace": true,
   "conversation.collapseRunningTurnTrace": true,
+  "conversation.maxWidth": "100%",
   "questionTool.enabled": false,
   "attachments.maxImageBytes": 10485760,
   "diagnostics.level": "info",

@@ -9,6 +9,7 @@ import type { HostInputBoxOptions, HostQuickPickItem, HostQuickPickOptions, Host
 import { SessionRegistry } from "@frostime/pi-client/host/SessionRegistry";
 import { readConfiguration } from "@frostime/pi-client/host/readConfiguration";
 import { readChatTypography } from "@frostime/pi-client/host/readChatTypography";
+import { readContentMaxWidth } from "@frostime/pi-client/host/readContentMaxWidth";
 import { workspaceFileExcludeRules } from "@frostime/pi-client/host/file-search/mentionSearchContext";
 
 import type { DesktopInteractions } from "../src/main/dialogs.js";
@@ -16,7 +17,7 @@ import { createDesktopHost as createHost, type DesktopHostOptions } from "../src
 import type { DesktopNative } from "../src/main/desktopNative.js";
 import type { DesktopUpdateNativeView } from "../src/shared/desktopUpdates.js";
 const native = {
-  focused: () => false, message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+  focused: () => false, systemToast: vi.fn(), message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
   writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
   updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
 } satisfies DesktopNative;
@@ -76,6 +77,14 @@ describe("createDesktopHost", () => {
     expect(targets).toHaveLength(3);
   });
 
+  it("reports native notification preparation failures through the shared unavailable result", async () => {
+    const host = createDesktopHost({ projects: new DesktopProjects(), interactions: interactions() as unknown as DesktopInteractions });
+    await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(true);
+
+    native.systemToast.mockRejectedValueOnce(new Error("Native notification preparation failed"));
+    await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(false);
+  });
+
   it("passes file filters to the finite native service", async () => {
     vi.mocked(native.openFiles).mockResolvedValueOnce(["/selected/session.jsonl"]);
     const host = createDesktopHost({
@@ -122,6 +131,7 @@ describe("createDesktopHost", () => {
     // Everything else comes from the shared defaults — Desktop defines none itself.
     expect(configuration.runtimeCompatibility).toBe("pi");
     expect(configuration.diagnosticsLevel).toBe("info");
+    expect(configuration.experimentalNotificationsEnabled).toBe(false);
     expect(configuration.proxy.mode).toBe("inherit");
     expect(configuration.maxImageBytes).toBe(10 * 1024 * 1024);
   });
@@ -159,6 +169,9 @@ describe("createDesktopHost", () => {
       await chat.update("editor.fontSize", 17, "global");
       expect(readChatTypography(chat).composer.fontSize).toBe(17);
       expect((await DesktopSettingsStore.open(store.filePath)).values["chat.editor.fontSize"]).toBe(17);
+      expect(readContentMaxWidth(host.configuration.getConfiguration("frostpi"))).toBe("100%");
+      await host.configuration.getConfiguration("frostpi").update("conversation.maxWidth", "80%", "global");
+      expect(readContentMaxWidth(host.configuration.getConfiguration("frostpi"))).toBe("80%");
       const patterns = (respectSearch: boolean) => workspaceFileExcludeRules(host, root, respectSearch).map((rule) => rule.pattern);
       expect(patterns(true)).toEqual(expect.arrayContaining(["**/generated", "**/cache", "**/.hg", "**/bower_components"]));
       expect(patterns(true)).not.toContain("**/.svn");

@@ -445,7 +445,7 @@ describe("metrics source injection", () => {
     expect(queryUsage).toHaveBeenCalledTimes(3);
   });
 
-  it("omits Usage without a source and cancels pending work when the injected view closes", async () => {
+  it("omits Usage without a source and keeps work on popover close but cancels it on destruction", async () => {
     const restricted = render(SessionMetrics, { session: session() });
     expect(restricted.queryByRole("button", { name: "Provider usage" })).toBeNull();
     restricted.unmount();
@@ -458,6 +458,9 @@ describe("metrics source injection", () => {
     await fireEvent.click(view.getByRole("button", { name: "Provider usage" }));
     await waitFor(() => expect(signal).toBeDefined());
     await fireEvent.click(view.getByRole("button", { name: "Close provider usage" }));
-    expect(signal?.aborted).toBe(true);
+    expect(view.queryByRole("dialog", { name: "Provider usage" })).toBeNull();
+    expect(signal!.aborted).toBe(false);
+    view.unmount();
+    expect(signal!.aborted).toBe(true);
   });
 });

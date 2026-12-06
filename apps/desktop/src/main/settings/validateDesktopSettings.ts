@@ -41,9 +41,6 @@ export function validateDesktopSettings(values: unknown): string[] {
   if (settings["frostpi.network.proxy.mode"] === "vscode") {
     issues.push("frostpi.network.proxy.mode 'vscode' requires VS Code. Choose inherit, custom, or direct.");
   }
-  if (settings["frostpi.notifications.experimental.enabled"] === true) {
-    issues.push("frostpi.notifications.experimental.enabled is not supported in Desktop yet.");
-  }
   const endpoint = settings["frostpi.network.proxy.endpoint"] as string | undefined;
   if (endpoint?.trim() || settings["frostpi.network.proxy.mode"] === "custom") {
     const issue = proxyEndpointIssue(endpoint);

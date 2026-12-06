@@ -38,7 +38,7 @@ FrostPi 使用**你的 Pi、你的配置、你的扩展、你的模型和你的�
 
 FrostPi 致力于让 Pi 的功能性工作流都能在图形界面中使用：扩展命令、提示词模板、技能、模型选择、思考级别、Resume、`/compact`、树摘要、自定义扩展消息等。
 
-会话渲染支持有序的思考过程、工具活动、命令输出、错误、图片、包含 Mermaid 的富 Markdown、压缩记录、分支摘要以及扩展定义的自定义消息。
+会话渲染支持有序的思考过程、工具活动、命令输出、错误、图片、包含 Mermaid 的富 Markdown、压缩记录、分支摘要以及扩展定义的自定义消息。打开工具卡片的 **Images** 标签即可查看 Pi 收到的图片；多张图片按需逐张加载。
 
 <table>
   <tr>
@@ -226,6 +226,7 @@ FrostPi 为 Pi 子进程支持继承、VS Code、自定义和直连代理模式�
 - `frostpi.composer.streamingBehavior`
 - `frostpi.conversation.collapseTurnTrace`
 - `frostpi.conversation.collapseRunningTurnTrace`
+- `frostpi.conversation.maxWidth`
 - `frostpi.composer.fileMentions.respectSearchExclude`
 - `frostpi.composer.fileMentions.respectIgnoreFiles`
 - `frostpi.composer.fileMentions.followSymlinks`

@@ -10,7 +10,6 @@ export interface SettingPresentation {
   unit?: string;
   scale?: number;
   placeholder?: string;
-  unavailable?: boolean;
 }
 
 export interface SettingsSection {
@@ -62,6 +61,7 @@ export const settingsPages: readonly SettingsPage[] = [
         { key: "frostpi.conversation.collapseTurnTrace", label: "Collapse completed turn details", description: "Group tools, reasoning and interim replies above the final answer once a turn completes." },
         { key: "frostpi.conversation.collapseRunningTurnTrace", label: "Collapse running turn steps (Focus View)", description: "Fold each run of tool calls and reasoning into one row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible." },
         { key: "frostpi.attachments.maxImageBytes", label: "Image size limit", description: "Pasted images over this limit cannot be attached. Images loaded from local files or HTTPS links in the conversation are also rejected if they exceed the limit.", unit: "MiB", scale: 1024 * 1024 },
+        { key: "frostpi.conversation.maxWidth", label: "Content width", description: "Maximum width of the conversation content column. Use a percentage or a pixel value. Invalid values use the full-width default (100%).", placeholder: "100%" },
       ] },
       { title: "Runtime", settings: [
         { key: "frostpi.pi.runtimeCompatibility", label: "Runtime compatibility", description: "Oh My Pi uses a limited compatibility profile, not its full TUI feature set.", effect: "Next Pi start", enumLabels: { pi: "Pi", "oh-my-pi": "Oh My Pi · limited" } },
@@ -102,13 +102,13 @@ export const settingsPages: readonly SettingsPage[] = [
     ],
   },
   {
-    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and feature availability.",
+    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and notification delivery.",
     sections: [
       { title: "Diagnostics", settings: [
         { key: "frostpi.diagnostics.level", label: "Log detail level", description: "Controls diagnostic verbosity. Prompts and model content are not logged.", enumLabels: { error: "Errors only", info: "Standard", debug: "Debug" } },
       ] },
-      { title: "Availability", settings: [
-        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Not available in Desktop. This shared extension setting stays off.", unavailable: true },
+      { title: "Notifications", settings: [
+        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Notify when an agent turn completes, a session fails, or FrostPi needs your input, but only while the app is unfocused. Requires the Windows MSI installation." },
       ] },
     ],
   },

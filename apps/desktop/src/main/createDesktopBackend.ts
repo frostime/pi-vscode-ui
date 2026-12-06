@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import type { DesktopNative, DesktopTransport } from "./desktopNative.js";
-import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography } from "@frostime/pi-client/host";
+import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
 import type { SessionRegistryOptions } from "@frostime/pi-client/host";
 import type { RuntimeLogger } from "@frostime/pi-client/core/diagnostics/RuntimeLogger";
 import { DesktopDialogs } from "./dialogs.js";
@@ -195,6 +195,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   }, dispatcher, drafts, logger, () => false, () => false, {
     fileSearch: new WorkspaceFileSearch(),
     readChatTypography: () => readChatTypography(host.configuration.getConfiguration("chat")),
+    readContentMaxWidth: () => readContentMaxWidth(host.configuration.getConfiguration("frostpi")),
   });
   let zoomWrites = Promise.resolve();
   const projectsView = (): DesktopProjectsView => ({
@@ -222,6 +223,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     applyAppearance();
     registry.refreshConfigurationState();
     connection.post({ type: "setChatTypography", typography: readChatTypography(host.configuration.getConfiguration("chat")) });
+    connection.post({ type: "setContentMaxWidth", maxWidth: readContentMaxWidth(host.configuration.getConfiguration("frostpi")) });
     publishProjects();
     publish("frostpi:settings:view", settings.view());
   });
