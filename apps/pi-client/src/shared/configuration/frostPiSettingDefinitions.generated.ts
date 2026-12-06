@@ -74,6 +74,14 @@ export const frostPiSettingDefinitions = {
     "scope": "resource",
     "description": "Fold each run of consecutive tool calls and reasoning into one expandable row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
   },
+  "frostpi.conversation.maxWidth": {
+    "type": "string",
+    "default": "100%",
+    "pattern": "^\\d+(\\.\\d+)?(%|px)$",
+    "patternErrorMessage": "Use a percentage or a pixel value, for example 75% or 960px.",
+    "scope": "window",
+    "description": "Maximum width of the conversation content column, shared by the conversation, Composer and supporting panels. Use a percentage or a pixel value. Invalid values use the full-width default (100%). Desktop applies the same setting."
+  },
   "frostpi.questionTool.enabled": {
     "type": "boolean",
     "default": false,
