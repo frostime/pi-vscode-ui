@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Recall earlier prompts from the current conversation branch with Up/Down when the cursor is at the start of the Composer. Returning past the newest prompt restores the original draft. ([#52](https://github.com/frostime/pi-vscode-ui/issues/52))
+
 ### Changed
 
 - Make the output-speed icon smaller, soften its dial outline and increase the gap before its value to match the adjacent Usage and context indicators.

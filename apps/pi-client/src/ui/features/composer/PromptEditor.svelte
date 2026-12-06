@@ -3,10 +3,11 @@
     acceptCompletion,
     autocompletion,
     completionKeymap,
+    completionStatus,
     startCompletion,
   } from "@codemirror/autocomplete";
   import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
-  import { Compartment, EditorState } from "@codemirror/state";
+  import { Annotation, Compartment, EditorState } from "@codemirror/state";
   import { EditorView, keymap, placeholder as editorPlaceholder, tooltips } from "@codemirror/view";
   import type { RpcCommandDescriptor, StreamingBehavior } from "@frostime/pi-rpc";
   import { onMount } from "svelte";
@@ -28,6 +29,7 @@
     onsubmit,
     onpasteimages,
     readOnly = false,
+    promptHistory = [],
   }: {
     sessionId: string;
     value: string;
@@ -39,6 +41,7 @@
     onsubmit: (streamingBehavior: StreamingBehavior) => void;
     onpasteimages: (files: File[]) => void | Promise<void>;
     readOnly?: boolean;
+    promptHistory?: readonly string[];
   } = $props();
 
   let host: HTMLDivElement;
@@ -48,6 +51,13 @@
   const syntaxCompartment = new Compartment();
   const completionCompartment = new Compartment();
   const editingCompartment = new Compartment();
+  const recalledPrompt = Annotation.define<boolean>();
+  let browsing: {
+    sessionId: string;
+    entries: readonly string[];
+    index: number;
+    originalDraft: string;
+  } | null = null;
 
   export function focus(): void {
     view?.focus();
@@ -71,6 +81,7 @@
     if (!editor) return;
     const current = editor.state.doc.toString();
     if (current === value) return;
+    browsing = null;
     applyingExternal = true;
     editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
     applyingExternal = false;
@@ -97,6 +108,48 @@
     view?.dispatch({ effects: editingCompartment.reconfigure(editingExtensions(readOnly)) });
   });
 
+  $effect(() => {
+    const activeSessionId = sessionId;
+    const entries = promptHistory;
+    const navigation = browsing;
+    // Assistant output can re-project an equal history; keep browsing until its content changes.
+    if (navigation && (
+      navigation.sessionId !== activeSessionId
+      || entries.length !== navigation.entries.length
+      || entries.some((text, index) => text !== navigation.entries[index])
+    )) browsing = null;
+  });
+
+  function recallPrompt(editor: EditorView, direction: -1 | 1): boolean {
+    const selection = editor.state.selection;
+    if (readOnly || editor.compositionStarted || completionStatus(editor.state) !== null
+      || selection.ranges.length !== 1 || !selection.main.empty || selection.main.head !== 0) return false;
+
+    if (!browsing) {
+      if (direction === 1 || promptHistory.length === 0) return false;
+      browsing = {
+        sessionId,
+        entries: promptHistory,
+        index: promptHistory.length,
+        originalDraft: editor.state.doc.toString(),
+      };
+    }
+
+    browsing.index = Math.max(0, Math.min(browsing.index + direction, browsing.entries.length));
+    const restored = browsing.index === browsing.entries.length;
+    const text = restored ? browsing.originalDraft : browsing.entries[browsing.index]!;
+    if (text !== editor.state.doc.toString()) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: text },
+        selection: { anchor: 0 },
+        scrollIntoView: true,
+        annotations: recalledPrompt.of(true),
+      });
+    }
+    if (restored) browsing = null;
+    return true;
+  }
+
   function editingExtensions(locked: boolean) {
     return [
       EditorState.readOnly.of(locked),
@@ -122,6 +175,9 @@
         tooltips({ parent: document.body }),
         keymap.of([
           ...completionKeymap,
+          // Recall follows completion but must precede default cursor movement.
+          { key: "ArrowUp", run: (editor) => recallPrompt(editor, -1) },
+          { key: "ArrowDown", run: (editor) => recallPrompt(editor, 1) },
           { key: "Tab", run: acceptCompletion },
           { key: "Tab", run: indentPromptWithTab, shift: outdentPromptWithShiftTab },
           { key: "Alt-Enter", run: () => { onsubmit("followUp"); return true; } },
@@ -144,7 +200,10 @@
         editorPlaceholder(placeholder),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged || applyingExternal) return;
+          const isRecall = update.transactions.some((transaction) => transaction.annotation(recalledPrompt));
+          if (!isRecall) browsing = null;
           onchange(update.state.doc.toString());
+          if (isRecall) return;
           const cursor = update.state.selection.main.head;
           if (shouldStartPromptCompletion(update.state.doc.toString(), cursor)) {
             queueMicrotask(() => {
