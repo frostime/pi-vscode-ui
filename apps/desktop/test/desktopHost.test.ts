@@ -170,8 +170,8 @@ describe("createDesktopHost", () => {
       expect(readChatTypography(chat).composer.fontSize).toBe(17);
       expect((await DesktopSettingsStore.open(store.filePath)).values["chat.editor.fontSize"]).toBe(17);
       expect(readContentMaxWidth(host.configuration.getConfiguration("frostpi"))).toBe("100%");
-      await host.configuration.getConfiguration("frostpi").update("conversation.maxWidth", "80rem", "global");
-      expect(readContentMaxWidth(host.configuration.getConfiguration("frostpi"))).toBe("80rem");
+      await host.configuration.getConfiguration("frostpi").update("conversation.maxWidth", "80%", "global");
+      expect(readContentMaxWidth(host.configuration.getConfiguration("frostpi"))).toBe("80%");
       const patterns = (respectSearch: boolean) => workspaceFileExcludeRules(host, root, respectSearch).map((rule) => rule.pattern);
       expect(patterns(true)).toEqual(expect.arrayContaining(["**/generated", "**/cache", "**/.hg", "**/bower_components"]));
       expect(patterns(true)).not.toContain("**/.svn");

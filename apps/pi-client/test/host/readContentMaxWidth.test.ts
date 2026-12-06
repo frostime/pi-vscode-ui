@@ -7,25 +7,20 @@ describe("readContentMaxWidth", () => {
     expect(readContentMaxWidth(settings({}))).toBe("100%");
   });
 
-  it("accepts each supported unit", () => {
+  it("accepts pixels and percentages", () => {
     expect(readContentMaxWidth(settings({ "conversation.maxWidth": "960px" }))).toBe("960px");
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "48rem" }))).toBe("48rem");
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "60em" }))).toBe("60em");
     expect(readContentMaxWidth(settings({ "conversation.maxWidth": "75.5%" }))).toBe("75.5%");
   });
 
-  it("falls back to the default for values the schema pattern would reject", () => {
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "calc(100% - 4rem)" }))).toBe("100%");
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "url(https://example.invalid)" }))).toBe("100%");
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "-4rem" }))).toBe("100%");
-    expect(readContentMaxWidth(settings({ "conversation.maxWidth": "" }))).toBe("100%");
+  it.each([960, null, "48rem", "60em", "calc(100% - 16px)", "-4px", ""])("falls back for %j", (value) => {
+    expect(readContentMaxWidth(settings({ "conversation.maxWidth": value }))).toBe("100%");
   });
 });
 
-function settings(values: Record<string, string>) {
+function settings(values: Record<string, unknown>) {
   return {
     get<T>(section: string, defaultValue: T): T {
-      return (values[section] ?? defaultValue) as T;
+      return (Object.hasOwn(values, section) ? values[section] : defaultValue) as T;
     },
   };
 }

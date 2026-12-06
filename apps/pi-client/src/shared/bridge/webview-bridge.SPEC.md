@@ -18,7 +18,7 @@ A mounted Webview sends `ready` and receives a complete presentation snapshot. A
 
 On `ready` and supported VS Code Chat typography changes, the Host sends `setChatTypography`. Message font settings apply to rendered Markdown, message size also applies to code blocks, editor font family applies to the Composer and code blocks, and editor font size applies to the Composer.
 
-On `ready` and `frostpi.conversation.maxWidth` changes, the Host sends `setContentMaxWidth` with a validated CSS length (default `100%`); the Webview writes it to `--content-max-width` for the shared content column. Hosts never send unvalidated CSS.
+On `ready` and `frostpi.conversation.maxWidth` changes, the Host sends `setContentMaxWidth` with a value validated against the contributed setting definition. An invalid override uses the setting's default. The Webview writes the value to `--content-max-width` for the shared content column.
 
 `conversationItems` is one Host-ordered collection per displayed Session. `upsert` requires unchanged prefix order; removal or reordering requires `replace`. Writers replace changed objects rather than mutate them so keyed Webview disclosure state survives reconciliation. `conversationContentRevision` identifies projected conversation-content changes for presentation behavior; scalar Session updates such as stats and runtime status do not advance it.
 

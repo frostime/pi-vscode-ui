@@ -72,7 +72,7 @@ The development launcher isolates only FrostPi-owned settings/state and WebView2
 
 Global and Project command definitions share `desktop.actions` in the Desktop user settings. A missing `projectId` means global; an explicit id binds the command to that Desktop Project, not a path, Session cwd or current selection. Global commands remain usable in every Project and Project commands append without overriding global definitions. Save uses the existing settings draft/confirmation path, refreshes projected menus and never starts a command. Saving does not block on an unfinished command: an entry with no name or no command is stored as the user's draft. An unnamed Action shows as `Unnamed Action` and still runs; one without a command reports that when run. Only duplicate ids, which would make execution ambiguous, are rejected.
 
-Store VS Code/FrostPi keys as flat dot-delimited names; reserve `desktop.*` for Desktop-only settings. Types/defaults come from `desktopSettingDefinitions` in `apps/desktop/src/shared/desktopSettings.ts`; UI labels/groups must not redefine them. Saving settings must not stop or restart an existing Pi child.
+Store VS Code/FrostPi keys as flat dot-delimited names; reserve `desktop.*` for Desktop-only settings. Types/defaults come from `desktopSettingDefinitions` in `apps/desktop/src/shared/desktopSettings.ts`; UI labels/groups must not redefine them. When loading or saving, treat an invalid `frostpi.conversation.maxWidth` override as absent without relaxing validation of other settings. Loading does not rewrite the file. Saving settings must not stop or restart an existing Pi child.
 
 ## Application updates
 

@@ -77,10 +77,10 @@ export const frostPiSettingDefinitions = {
   "frostpi.conversation.maxWidth": {
     "type": "string",
     "default": "100%",
-    "pattern": "^\\d+(\\.\\d+)?(%|px|em|rem)$",
-    "patternErrorMessage": "Use a percentage or a px, em, or rem length, for example 100%, 960px, or 48rem.",
-    "scope": "resource",
-    "description": "Maximum width of the conversation content column, shared by the conversation, Composer and supporting panels. Accepts 100% or a px, em, or rem length. Desktop applies the same setting."
+    "pattern": "^\\d+(\\.\\d+)?(%|px)$",
+    "patternErrorMessage": "Use a percentage or a pixel value, for example 75% or 960px.",
+    "scope": "window",
+    "description": "Maximum width of the conversation content column, shared by the conversation, Composer and supporting panels. Use a percentage or a pixel value. Invalid values use the full-width default (100%). Desktop applies the same setting."
   },
   "frostpi.questionTool.enabled": {
     "type": "boolean",
