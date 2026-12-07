@@ -69,6 +69,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export async function deactivate(): Promise<void> {
-  await registryForDeactivate?.dispose();
+  const registry = registryForDeactivate;
   registryForDeactivate = undefined;
+  if (!registry) return;
+  await registry.dispose();
+  // Stopping the runtimes does not wait for the session list saves their events queued, and the
+  // list is a file this extension writes itself: the Extension Host must not exit before they end.
+  // A failed save was logged where it happened and must not fail the shutdown.
+  await registry.flushPersistence().catch(() => undefined);
 }
