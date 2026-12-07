@@ -42,6 +42,12 @@ export const frostPiSettingDefinitions = {
     "scope": "resource",
     "description": "Closing a session's editor tab also closes the session: its Pi process stops and it leaves the session list, as Close session in the list does. Pi's session file is kept, so Resume session can reopen it. When off, the session keeps running in the sidebar."
   },
+  "frostpi.composer.sendOnEnter": {
+    "type": "boolean",
+    "default": false,
+    "scope": "resource",
+    "description": "Send the prompt with Enter instead of inserting a newline. Shift+Enter inserts a newline. Ctrl+Enter or Cmd+Enter sends in either mode."
+  },
   "frostpi.composer.streamingBehavior": {
     "type": "string",
     "enum": [
@@ -60,13 +66,21 @@ export const frostPiSettingDefinitions = {
     "type": "boolean",
     "default": true,
     "scope": "resource",
-    "description": "After a turn completes, fold its tool calls, reasoning and interim replies into one summary above the final reply. Inside an opened summary, each run of tool calls and reasoning stays folded into one row. How a turn folds while it is still running is controlled by frostpi.conversation.collapseRunningTurnTrace."
+    "description": "After a turn completes, fold its tool calls, reasoning and interim replies into one summary above the final reply. Whether each run of tool calls and reasoning is one row, inside an opened summary too, is controlled by frostpi.conversation.collapseRunningTurnTrace."
   },
   "frostpi.conversation.collapseRunningTurnTrace": {
     "type": "boolean",
     "default": true,
     "scope": "resource",
-    "description": "While a turn is still running, fold each run of consecutive tool calls and reasoning into one expandable row. Replies stay visible. How finished turns fold is controlled by frostpi.conversation.collapseTurnTrace. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
+    "description": "Fold each run of consecutive tool calls and reasoning into one expandable row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
+  },
+  "frostpi.conversation.maxWidth": {
+    "type": "string",
+    "default": "100%",
+    "pattern": "^\\d+(\\.\\d+)?(%|px)$",
+    "patternErrorMessage": "Accept `<percentage>%` or `<width>px`, for example 75% or 960px.",
+    "scope": "window",
+    "description": "Maximum width of the conversation content column, shared by the conversation, Composer and supporting panels. Accept `<percentage>%` or `<width>px`, for example 75% or 960px. Invalid values use the full-width default (100%). Desktop applies the same setting."
   },
   "frostpi.questionTool.enabled": {
     "type": "boolean",
@@ -97,7 +111,7 @@ export const frostPiSettingDefinitions = {
     "type": "boolean",
     "default": false,
     "scope": "window",
-    "description": "Experimental: Notify when an agent turn completes, a session fails, or FrostPi waits for input while the VS Code window is unfocused. Local Windows uses a native PowerShell toast; unavailable native delivery falls back to a VS Code notification."
+    "description": "Experimental: Notify when an agent turn completes, a session fails, or FrostPi waits for input while the application window is unfocused. VS Code uses a PowerShell toast on local Windows and falls back to a VS Code notification when native delivery is unavailable. Desktop supports native notifications in Windows MSI installations."
   },
   "frostpi.network.proxy.mode": {
     "type": "string",

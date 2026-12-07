@@ -22,7 +22,7 @@
   const PROJECTS_MIN_HEIGHT = 120;
   const SECTION_SPLITTER_HEIGHT = 5;
   const SESSIONS_DEFAULT_HEIGHT = 240;
-  /** List order, most urgent first; idle Sessions keep the tail rather than being hidden. */
+  /** Urgency controls ordering and labels, not the runtime status lamp. */
   const SESSION_STATE_ORDER = ["wait", "fail", "run", "idle"] as const;
   type SessionState = (typeof SESSION_STATE_ORDER)[number];
   type SessionRow = { session: SessionSummaryView; state: SessionState; projectId: string; projectName: string };
@@ -633,13 +633,13 @@
             {#each sessionRows as row (row.session.id)}
               <button type="button" class="session-row"
                 class:active={row.session.id === activeSessionId}
-                title={`${row.session.title} — ${row.projectName}`}
+                title={`${row.session.title} — ${row.projectName} · ${sessionStatusLabel(row.session)}`}
+                aria-label={`${row.session.title} — ${row.projectName} · ${sessionStatusLabel(row.session)}`}
                 onclick={() => selectSession(row.session.id)}>
                 <span class="session-mark {row.state}" aria-hidden="true">
-                  {#if row.state === "run"}<span class="session-pulse"></span>
-                  {:else if row.state === "wait"}<span class="codicon codicon-warning"></span>
+                  {#if row.state === "wait"}<span class="codicon codicon-warning"></span>
                   {:else if row.state === "fail"}<span class="codicon codicon-error"></span>
-                  {:else}<span class="session-idle-dot"></span>{/if}
+                  {:else}<span class={sessionDotClass(row.session)}></span>{/if}
                 </span>
                 <span class="session-copy">
                   <span class="session-title">{row.session.title}</span>
@@ -906,10 +906,6 @@
   .session-mark .codicon { font-size: 12px; }
   .session-mark.wait { color: var(--frost-warning); }
   .session-mark.fail { color: var(--frost-error); }
-  .session-mark.run { color: var(--frost-success); }
-  .session-pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: session-pulse 1.6s ease-in-out infinite; }
-  .session-idle-dot { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--frost-faint); }
-  @keyframes session-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .32; } }
   .session-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .session-title {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

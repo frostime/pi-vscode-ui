@@ -4,20 +4,13 @@
 
 `loadPiSettings()` is the client core's shared, read-only view of the settings files used by the externally selected Pi process. It owns Pi agent-directory resolution, settings-file parsing, project-trust inference, and deep merging. It does not write settings or introduce FrostPi preferences that duplicate Pi settings.
 
-The returned contract keeps source and effective views distinct:
-
-- `global`: the parsed agent-directory `settings.json`, or an empty object when absent or invalid.
-- `project`: the parsed `<cwd>/.pi/settings.json`, even when project settings are not trusted.
-- `projectTrust`: whether the loader expects headless Pi to apply the project source, plus the decision source.
-- `merged`: global settings deeply merged with project settings only when `projectTrust.trusted` is true.
-
-Consumers that inspect configured possibilities, such as session discovery and model-scope display, may intentionally read the source views. Consumers that must follow active Pi behavior use `merged`.
+Keep configured source views distinct from effective settings: return `project` even when it is untrusted, but include it in `merged` only when trusted. Discovery and model-scope display may inspect source views; consumers following active Pi behavior use `merged`.
 
 ## Paths and precedence
 
 `PI_CODING_AGENT_DIR` selects the agent directory. `~` expands to the Extension Host user's home, relative values resolve against the session working directory, and the default is `~/.pi/agent`.
 
-Project settings override global settings. Plain objects merge recursively; arrays and scalar values replace the global value. Missing, malformed, or non-object JSON contributes an empty object. Feature-specific selectors validate their own values; `showCacheMissNotices` is enabled only by the boolean value `true` and otherwise defaults to false.
+Project settings override global settings. Plain objects merge recursively; arrays and scalar values replace the global value. Missing, malformed, or non-object JSON contributes an empty object. Feature-specific selectors validate their own values.
 
 ## Project trust
 

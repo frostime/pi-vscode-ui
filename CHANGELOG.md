@@ -4,11 +4,58 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.17.3] - 2026-12-07
+
+### Added
+
+- Recall earlier prompts from the current conversation branch with Up/Down when the cursor is at the start of the Composer. Returning past the newest prompt restores the original draft. ([#52](https://github.com/frostime/pi-vscode-ui/issues/52))
+
+### Changed
+
+- Make the output-speed icon smaller, soften its dial outline and increase the gap before its value to match the adjacent Usage and context indicators.
 
 ### Fixed
 
-- Keep the session list with Pi's session files on the remote machine over Remote SSH, WSL or a dev container. It was saved on the computer that opened the remote folder, so another computer showed a different list. The list from VS Code's workspace state is carried over on the first save.
+- Match Desktop sidebar Session lamps to the conversation header: green when ready, pulsing green while running, yellow while queued, starting or stopping, and gray when stopped. Input requests retain yellow warning icons, and failures retain red error icons. Hover over a Session to see its status.
+
+## [0.17.2] - 2026-12-06
+
+### Added
+
+- View images from tool results inside tool cards under an **Images** tab. Normal conversation updates carry only image references; each recorded image loads on demand when viewed, and leaving **Images** or folding the card releases its resources. ([#27](https://github.com/frostime/pi-vscode-ui/pull/27))
+- Send Windows system notifications from Desktop MSI installations while the experimental `frostpi.notifications.experimental.enabled` setting is on and the window is unfocused when a turn completes, a session fails, or FrostPi waits for input. Notifications are display-only and off by default; portable installations do not register for them.
+- View the current or last model request's average output speed in a compact badge beside **Usage**, with output tokens and elapsed time in its details. The details mark streaming estimates with `≈`. ([#26](https://github.com/frostime/pi-vscode-ui/pull/26))
+- Reuse the source session's Pi provider and model when creating regular or temporary chats in a single-folder VS Code workspace or Desktop Project. New chats opened from a Session Tab use that tab's model. ([#28](https://github.com/frostime/pi-vscode-ui/pull/28))
+
+### Changed
+
+- Apply **Focus View** step grouping to finished turns and opened **Worked** summaries, not only running turns. The settings for step grouping and the finished-turn summary now work independently. ([#44](https://github.com/frostime/pi-vscode-ui/pull/44))
+- Let VS Code conversations, Composer and supporting panels fill the available Webview width instead of stopping at 960px. Desktop keeps its existing content-width limit. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Let model names use the remaining Composer toolbar space instead of a fixed text-width cap, while leaving room for adjacent controls. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Cap the conversation content column with the new `frostpi.conversation.maxWidth` setting.
+- Automatically refresh the selected provider usage after **Usage** is first opened, including while its popover is closed. Refresh waits five minutes after each query finishes; reopening keeps the selection and latest result.
+
+## [0.17.1] - 2026-11-29
+
+### Added
+
+- Enable `frostpi.composer.sendOnEnter` to send prompts with Enter. It is off by default; Shift+Enter inserts a newline, and Ctrl/Cmd+Enter sends in either mode. ([#31](https://github.com/frostime/pi-vscode-ui/pull/31), [#32](https://github.com/frostime/pi-vscode-ui/issues/32))
+- Close a session from the command palette or a custom shortcut with **FrostPi: Close Session**, keeping its saved history. ([#22](https://github.com/frostime/pi-vscode-ui/issues/22))
+- Right-click a link in a message to copy it: **Copy Link Address** for a web link, **Copy Path** for a file link, which copies the full path with its line. VS Code's own **Copy** only copies selected text, so it copied nothing from a link. Desktop offers the same two actions in its own link menu, with the path resolved from the session's working directory.
+
+### Changed
+
+- Label restart commands and confirmation buttons as restarting Pi processes, not closing sessions. ([#48](https://github.com/frostime/pi-vscode-ui/pull/48))
+- Always confirm Close with the session's name and consequences, including when idle or closing an editor tab with session-close enabled. Permanent-delete fallback confirmations also name the session.
+- Require all sessions in a Desktop Project to be closed before removing the Project, instead of closing them during removal.
+
+### Fixed
+
+- Prevent Desktop from turning blank when clicking a relative directory link such as `dir/`. Directory links now use the normal local-path opener, and other links cannot navigate the application window to a different document.
+- Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
+- Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
+- Open a message's web link through one host path instead of both FrostPi and the VS Code Webview opener. VS Code's trust policy decides whether to ask for confirmation; trusted destinations may open directly. ([#20](https://github.com/frostime/pi-vscode-ui/pull/20))
+- Make Desktop action and session-command test fixtures portable across operating systems. ([#50](https://github.com/frostime/pi-vscode-ui/pull/50))
 
 ## [0.17.0] - 2026-11-25
 
@@ -621,7 +668,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.2...v0.17.3
+[0.17.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.7...v0.17.0
 [0.16.7]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.5...v0.16.6

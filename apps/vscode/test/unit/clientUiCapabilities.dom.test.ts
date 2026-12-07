@@ -25,6 +25,7 @@ const noCapabilities = {
   sessionEditorTabs: false,
   editorMentionSpecials: false,
   openReferencedLocation: false,
+  nativeLinkContextMenu: false,
   exportDiagnostics: false,
 };
 
@@ -59,7 +60,7 @@ function activeSession(id = "session"): SessionViewModel {
     isStreaming: false, isCompacting: false, isForking: false, historyStatus: "loaded",
     model: { id: "model", provider: "example", supportsImages: true }, thinkingLevel: "off",
     availableModels: [], scopedModelIds: [], commands: [], attachmentLimits: { maxImages: 4, maxImageBytes: 1_000 },
-    collapseTurnTrace: false, collapseRunningTurnTrace: false, composerStreamingBehavior: "steer",
+    collapseTurnTrace: false, collapseRunningTurnTrace: false, composerSendOnEnter: true, composerStreamingBehavior: "steer",
     networkProxy: { mode: "direct", label: "Direct", restartRequired: false },
     questionTool: { configuredEnabled: false, appliedEnabled: false, restartRequired: false },
     conversationItems: [], queuedSteers: [], queuedFollowUps: [], queuedPromptRecovery: { state: "ready" }, pendingExtensionUi: [], extensionStatuses: [], extensionWidgets: [],
@@ -145,7 +146,8 @@ describe("injected provider usage source", () => {
       await fireEvent.click(view.getByRole("button", { name: "Provider usage" }));
       await waitFor(() => expect(view.getByText("42 credits")).toBeTruthy());
       await fireEvent.click(view.getByRole("button", { name: "Close provider usage" }));
-      expect(view.queryByText("42 credits")).toBeNull();
+      expect(view.queryByRole("dialog", { name: "Provider usage" })).toBeNull();
+      expect(view.getByText("42 credits").closest("dialog")!.open).toBe(false);
     } finally { presentationStore.set(EMPTY_PRESENTATION); }
   });
 });
@@ -213,7 +215,7 @@ describe("explicit client UI capabilities", () => {
         recognized: { location: { path: "src/a.ts", line: 7 } },
       },
     };
-    const card = render(ToolActivity, { props: { activity } });
+    const card = render(ToolActivity, { props: { activity, sessionId: "session" } });
     await fireEvent.click(card.getByRole("button", { name: /read src\/a.ts:7/ }));
     const fileAction = card.getByRole("button", { name: enabled ? "Open file" : "src/a.ts:7" }) as HTMLButtonElement;
     expect(fileAction.disabled).toBe(!enabled);

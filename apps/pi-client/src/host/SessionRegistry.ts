@@ -9,7 +9,7 @@ import type { QuestionDraftSubmission } from "../shared/question-tool/questionTo
 import type { SessionRuntimeStatus, SessionSummaryView, SessionViewModel, WorkspaceViewModel } from "../shared/model/sessionViewModel.js";
 import { sameCanonicalPath } from "../core/_shared/canonicalPath.js";
 import { parseHostCommand } from "../core/sessions/hostCommands.js";
-import { SessionRuntime } from "../core/index.js";
+import { SessionRuntime, type SessionModelReference } from "../core/sessions/SessionRuntime.js";
 import type { RuntimeLogger } from "../core/diagnostics/RuntimeLogger.js";
 import { readConfiguration, readHostProxy } from "./readConfiguration.js";
 import type { ClientHost, HostEventEmitter, HostQuickPickItem } from "./clientHost.js";
@@ -80,6 +80,8 @@ export interface SessionRegistryOptions {
   questionToolArtifactPath?: string;
   /** Native VS Code keeps its historical fallback; Desktop restores only an explicitly saved selection. */
   restoreSelection?: "saved-or-first" | "saved-only";
+  /** Defaults to VS Code's single-folder scope; Desktop enables inheritance within its selected Project. */
+  newSessionModelInheritance?: "single-workspace-folder" | "enabled";
   /** Host metadata may associate New/Resume identities before presentation; forks name their source. */
   onSessionOpened?: (sessionId: string, sourceSessionId?: string) => void;
 }
@@ -105,6 +107,7 @@ export class SessionRegistry {
   readonly #sessionTreeArtifactPath: string | undefined;
   readonly #questionToolArtifactPath: string | undefined;
   readonly #restoreOnlySavedSelection: boolean;
+  readonly #newSessionModelInheritance: NonNullable<SessionRegistryOptions["newSessionModelInheritance"]>;
   readonly #onSessionOpened: SessionRegistryOptions["onSessionOpened"];
 
   #activeSessionId: string | null = null;
@@ -137,6 +140,7 @@ export class SessionRegistry {
     this.#sessionTreeArtifactPath = options.sessionTreeArtifactPath;
     this.#questionToolArtifactPath = options.questionToolArtifactPath;
     this.#restoreOnlySavedSelection = options.restoreSelection === "saved-only";
+    this.#newSessionModelInheritance = options.newSessionModelInheritance ?? "single-workspace-folder";
     this.#onSessionOpened = options.onSessionOpened;
     this.#changeEmitter = host.createEventEmitter<void>();
     this.#toastEmitter = host.createEventEmitter<RegistryToast>();
@@ -177,6 +181,10 @@ export class SessionRegistry {
   sessionView(sessionId: string): SessionViewModel | null {
     const runtime = this.#runtimes.get(sessionId);
     return runtime ? this.#withWorkingDirectoryLabel(runtime.view) : null;
+  }
+
+  toolImage(sessionId: string, toolCallId: string, imageId: string) {
+    return this.#runtimes.get(sessionId)?.toolImage(toolCallId, imageId);
   }
 
   /** The directory whose settings apply to this Session: its workspace folder, also for a worktree outside it. */
@@ -225,6 +233,11 @@ export class SessionRegistry {
 
   async createSession(ephemeral = false, options: CreateSessionOptions = {}): Promise<string | undefined> {
     return this.#withSessionCreation(async () => {
+      const canInheritModel = this.#newSessionModelInheritance === "enabled"
+        || this.#host.workspace.getWorkspaceFolders().length === 1;
+      const sourceId = options.workingDirectoryOf ?? this.#activeSessionId;
+      const source = sourceId ? this.#runtimes.get(sourceId) : undefined;
+      const inheritedModel = canInheritModel ? source?.view.model ?? undefined : undefined;
       const inherited = options.workingDirectoryOf
         ? await this.#workingDirectoryOfSession(options.workingDirectoryOf)
         : undefined;
@@ -237,7 +250,7 @@ export class SessionRegistry {
         directory = await this.#pickSessionWorkingDirectory(discovery.directories);
       }
       if (!directory) return undefined;
-      return this.#createSessionInDirectory(directory, ephemeral, undefined, options);
+      return this.#createSessionInDirectory(directory, ephemeral, undefined, options, inheritedModel);
     });
   }
 
@@ -332,6 +345,7 @@ export class SessionRegistry {
     ephemeral: boolean,
     customArguments?: readonly string[],
     options: CreateSessionOptions = {},
+    inheritedModel?: SessionModelReference,
   ): Promise<string> {
     this.#assertOpen();
     const preserveSidebar = options.selection === "preserve-sidebar-selection";
@@ -362,7 +376,7 @@ export class SessionRegistry {
     } catch (error) {
       presentationError = error;
     }
-    await this.#startRuntime(runtime, true);
+    await this.#startRuntime(runtime, true, inheritedModel);
     if (presentationError) throw presentationError instanceof Error ? presentationError : new Error("The new session could not be presented.", { cause: presentationError });
     return id;
   }
@@ -442,20 +456,21 @@ export class SessionRegistry {
     if (this.#processForkOf(sessionId)) throw new Error("Wait for the Fork of this session to finish or cancel it first.");
     const runtime = this.#requireRuntime(sessionId);
     if (runtime.isEphemeral) throw new Error("A temporary session is never saved, so there is nothing to delete. Close it instead.");
+    const sessionTitle = runtime.view.title;
     const sessionFile = runtime.view.sessionFile ?? this.#records.get(sessionId)?.sessionFile;
     if (sessionFile && !sessionFile.endsWith(".jsonl")) throw new Error(`Refusing to delete a file that is not a Pi session: ${sessionFile}`);
     const canTrash = this.#host.moveToTrash !== undefined;
     const choice = await this.#host.window.showWarningDialog(
       sessionFile
-        ? `Delete the session "${runtime.view.title}"? Its Pi session file will be ${canTrash ? "moved to the trash" : "permanently deleted"}: ${sessionFile}`
-        : `Delete the session "${runtime.view.title}"? Pi has not saved it yet, so it is only closed.`,
+        ? `Delete the session "${sessionTitle}"? Its Pi session file will be ${canTrash ? "moved to the trash" : "permanently deleted"}: ${sessionFile}`
+        : `Delete the session "${sessionTitle}"? Pi has not saved it yet, so it is only closed.`,
       ["Delete session"],
     );
     if (choice !== "Delete session") return;
     await this.#startJobs.get(sessionId)?.catch(() => undefined);
     await runtime.stop();
     this.#emitChange();
-    if (sessionFile) await this.#removeSessionFile(sessionFile);
+    if (sessionFile) await this.#removeSessionFile(sessionFile, sessionTitle);
     await runtime.dispose();
     this.#removeSession(sessionId);
     if (this.#activeSessionId === sessionId) this.#activeSessionId = [...this.#runtimes.keys()].at(-1) ?? null;
@@ -463,7 +478,7 @@ export class SessionRegistry {
     this.#emitChange();
   }
 
-  async #removeSessionFile(sessionFile: string): Promise<void> {
+  async #removeSessionFile(sessionFile: string, sessionTitle: string): Promise<void> {
     const exists = async (): Promise<boolean> => access(sessionFile).then(() => true, () => false);
     if (this.#host.moveToTrash) {
       try {
@@ -473,7 +488,7 @@ export class SessionRegistry {
         if (!await exists()) return;
         const reason = error instanceof Error ? error.message : String(error);
         const choice = await this.#host.window.showWarningDialog(
-          `The session file could not be moved to the trash (${reason}). Delete it permanently instead? ${sessionFile}`,
+          `Permanently delete the session "${sessionTitle}"? Its file could not be moved to the trash (${reason}): ${sessionFile}`,
           ["Delete permanently"],
         );
         if (choice !== "Delete permanently") throw new Error("The session was stopped but not deleted.");
@@ -1047,7 +1062,11 @@ export class SessionRegistry {
     );
   }
 
-  async #startRuntime(runtime: SessionRuntime, workingDirectoryValidated = false): Promise<void> {
+  async #startRuntime(
+    runtime: SessionRuntime,
+    workingDirectoryValidated = false,
+    inheritedModel?: SessionModelReference,
+  ): Promise<void> {
     this.#assertOpen();
     const pending = this.#startJobs.get(runtime.id);
     if (pending) return pending;
@@ -1059,7 +1078,7 @@ export class SessionRegistry {
     const job = this.#startQueue.catch(() => undefined).then(async () => {
       if (this.#disposed || this.#runtimes.get(runtime.id) !== runtime) return;
       try {
-        await runtime.start(sessionFile);
+        await runtime.start(sessionFile, inheritedModel);
         if (sessionFile) void this.#queueHistory(runtime, false).catch(() => undefined);
       } catch (error) {
         if (this.#runtimes.get(runtime.id) !== runtime) return;
@@ -1423,15 +1442,11 @@ async function confirmNewConversation(host: ClientHost, runtime: SessionRuntime)
 
 async function confirmClose(host: ClientHost, runtime: SessionRuntime): Promise<boolean> {
   const view = runtime.view;
-  const ephemeralWithPrompt = view.isEphemeral
-    && view.conversationItems.some((item) => item.type === "turn" && item.userMessage?.role === "user");
-  if (!ephemeralWithPrompt && !view.isStreaming && view.pendingExtensionUi.length === 0) return true;
+  const historyWarning = view.isEphemeral
+    ? "This temporary conversation will be permanently discarded. This cannot be undone."
+    : "Any saved Pi history is retained.";
   const choice = await host.window.showWarningDialog(
-    ephemeralWithPrompt
-      ? "Closing this temporary session will permanently discard its conversation. This cannot be undone."
-      : view.pendingExtensionUi.length > 0
-        ? "Closing this FrostPi session will cancel its pending user interaction and stop its Pi process. Persisted Pi history is retained."
-        : "Closing this FrostPi session will stop its active response and tools. Persisted Pi history is retained.",
+    `Close session "${view.title}"? Its Pi process, active response and tools will stop. Queued messages, pending input and unsent drafts will be discarded. ${historyWarning}`,
     ["Close session"],
   );
   return choice === "Close session";
@@ -1454,7 +1469,7 @@ async function confirmRestart(host: ClientHost, runtimes: readonly SessionRuntim
     runtimes.length > 1
       ? "Restarting all FrostPi sessions will stop active responses, tools, and pending extension UI requests. Persisted Pi history is retained."
       : "Restarting this FrostPi session will stop its active response, tools, and pending extension UI requests. Persisted Pi history is retained.",
-    runtimes.length > 1 ? ["Restart all sessions"] : ["Restart session"],
+    runtimes.length > 1 ? ["Restart all Pi processes"] : ["Restart Pi process"],
   );
   return Boolean(choice);
 }

@@ -7,8 +7,11 @@
   import ProviderUsagePicker from "./ProviderUsagePicker.svelte";
   import type { ProviderUsageSource } from "./providerUsageSource";
 
-  let { source, onclose, currentProviderId, anchor }: {
+  const REFRESH_INTERVAL_MS = 5 * 60 * 1_000;
+
+  let { source, open = true, onclose, currentProviderId, anchor }: {
     source: ProviderUsageSource;
+    open?: boolean;
     onclose: (restoreFocus?: boolean) => void;
     currentProviderId?: string | undefined;
     anchor?: HTMLElement | undefined;
@@ -24,6 +27,7 @@
   let closeButton: HTMLButtonElement;
   let panel: HTMLDialogElement;
   let pending: AbortController | undefined;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
   const selected = $derived(providers.find((provider) => provider.providerId === scope));
   const configuredProviders = $derived(providers.filter((provider) => provider.source !== "not-configured"));
@@ -40,15 +44,19 @@
   const unsupported = $derived(Boolean(scope && scope !== "all" && !selected));
   const canQuery = $derived(loading !== "providers" && (scope === "all" ? configuredProviders.length > 0 : selected?.availability === "ready"));
 
+  $effect(() => {
+    if (open) closeButton.focus();
+  });
+
   onMount(() => {
-    closeButton.focus();
     void loadProviders();
     const dismissOutside = (event: PointerEvent): void => {
-      if (panel.contains(event.target as Node) || anchor?.contains(event.target as Node)) return;
+      if (!open || panel.contains(event.target as Node) || anchor?.contains(event.target as Node)) return;
       close(false);
     };
     document.addEventListener("pointerdown", dismissOutside);
     return () => {
+      clearTimeout(refreshTimer);
       pending?.abort();
       document.removeEventListener("pointerdown", dismissOutside);
     };
@@ -71,12 +79,12 @@
     } catch {
       if (!request.signal.aborted) error = "Could not list providers. Try again.";
     } finally {
-      if (pending === request) loading = null;
+      finishRequest(request);
     }
   }
 
-  async function query(refresh = false): Promise<void> {
-    if (!canQuery) return;
+  async function query({ refresh = false } = {}): Promise<void> {
+    if (!scope) return;
     const request = replaceRequest();
     const queryScope = scope;
     loading = "usage";
@@ -87,6 +95,11 @@
       const listed = await source.listProviders(request.signal);
       if (request.signal.aborted) return;
       providers = listed;
+      // Recheck after discovery: credentials can change while the panel is closed.
+      const queryable = queryScope === "all"
+        ? listed.some((provider) => provider.source !== "not-configured")
+        : listed.some((provider) => provider.providerId === queryScope && provider.availability === "ready");
+      if (!queryable) return;
       const fetched = await source.queryUsage(queryScope, request.signal, { refresh });
       if (request.signal.aborted) return;
       results = fetched;
@@ -94,11 +107,27 @@
     } catch {
       if (!request.signal.aborted) error = "Could not retrieve usage. Try again.";
     } finally {
-      if (pending === request) loading = null;
+      finishRequest(request);
     }
   }
 
+  function finishRequest(request: AbortController): void {
+    if (pending !== request || request.signal.aborted) return;
+    loading = null;
+    scheduleRefresh();
+  }
+
+  function scheduleRefresh(): void {
+    clearTimeout(refreshTimer);
+    // Wait after completion so slow queries never accumulate interval ticks.
+    refreshTimer = setTimeout(() => {
+      if (scope) void query({ refresh: true });
+      else void loadProviders();
+    }, REFRESH_INTERVAL_MS);
+  }
+
   function replaceRequest(): AbortController {
+    clearTimeout(refreshTimer);
     pending?.abort();
     pending = new AbortController();
     return pending;
@@ -112,16 +141,16 @@
     queried = false;
     credentialDetailsOpen = false;
     if (canQuery) void query();
+    else scheduleRefresh();
   }
 
   function close(restoreFocus = true): void {
-    pending?.abort();
     onclose(restoreFocus);
   }
 </script>
 
 <svelte:window onkeydown={(event) => {
-  if (event.key !== "Escape" || event.defaultPrevented) return;
+  if (!open || event.key !== "Escape" || event.defaultPrevented) return;
   event.preventDefault();
   close();
 }} />
@@ -136,13 +165,13 @@
   {/if}
 {/snippet}
 
-<dialog bind:this={panel} open class="provider-usage-panel" aria-label="Provider usage" aria-modal="false">
+<dialog bind:this={panel} {open} class="metrics-popover provider-usage-panel" aria-label="Provider usage" aria-modal="false">
   <header>
     <ProviderUsagePicker options={pickerOptions} value={scope} disabled={loading === "providers"} onselect={(value) => {
       scope = value;
       selectScope();
     }} />
-    <button class="icon-action" type="button" disabled={!canQuery} aria-label={loading === "usage" ? "Restart query" : queried ? "Refresh usage" : "Query usage"} title={loading === "usage" ? "Restart query" : queried ? "Refresh usage" : "Query usage"} onclick={() => void query(true)}>
+    <button class="icon-action" type="button" disabled={!canQuery} aria-label={loading === "usage" ? "Restart query" : queried ? "Refresh usage" : "Query usage"} title={loading === "usage" ? "Restart query" : queried ? "Refresh usage" : "Query usage"} onclick={() => void query({ refresh: true })}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.7 5.5A5 5 0 1 0 13 9M13 2.5v3.5H9.5" /></svg>
     </button>
     <button bind:this={closeButton} class="icon-action" type="button" aria-label="Close provider usage" title="Close provider usage" onclick={() => close()}>
@@ -169,7 +198,7 @@
               <p>(This feature uses credentials only for usage queries. It does not log them, send them to an LLM, or save additional copies.)</p>
             </div>
           {/if}
-        {:else if !scope}
+        {:else if !scope || (scope === "all" && !configuredProviders.length)}
           <p class="empty">{configuredProviders.length ? "Choose a provider to view its quota or balance." : "No supported providers are configured."}</p>
         {/if}
       {/if}
@@ -193,13 +222,10 @@
 
 <style>
   .provider-usage-panel {
-    position: absolute; z-index: 90; bottom: calc(100% + 6px); right: 0; left: auto; top: auto;
-    width: min(var(--metrics-popover-width), calc(100vw - 20px)); max-height: min(480px, 70vh);
-    margin: 0; padding: 10px; border: 1px solid var(--frost-border); border-radius: 8px;
-    background: var(--frost-surface-raised); color: var(--frost-text); box-shadow: var(--frost-shadow);
-    font-family: var(--font-ui); font-size: var(--font-size-detail); line-height: 1.35;
+    z-index: 90;
     display: flex; flex-direction: column; gap: 8px; overflow: visible; box-sizing: border-box;
   }
+  .provider-usage-panel:not([open]) { display: none; }
   header { position: relative; flex: none; display: flex; align-items: center; gap: 4px; }
   h3 { margin: 0; font-size: var(--font-size-compact); font-weight: 600; }
   p { margin: 0; }

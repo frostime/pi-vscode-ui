@@ -4,7 +4,7 @@ description: Cross-feature layout, stylesheet ownership, accessibility and user-
 scope:
   - /apps/pi-client/src/ui/**
   - /apps/desktop/src/renderer/**
-updated: 2026-11-15
+updated: 2026-11-30
 ---
 
 # UI Design Specification
@@ -22,6 +22,8 @@ Conversation owns transcript scrolling; Composer stays bottom-anchored and may e
 Navigation may narrow or hide, giving space back to the conversation. Keep a keyboard-reachable restore entry and background-input attention available. Hiding a surface changes presentation, not Session lifetime or pending work.
 
 ### VS Code presentations
+
+Conversations, Composer and supporting panels share one content column capped by the shared `--content-max-width`, set from `frostpi.conversation.maxWidth` (default `100%`, so the column fills the available host width including a maximized Secondary Sidebar). Keep the existing edge padding and narrow-width behavior; both hosts apply the same setting and the Host sends only a validated length value.
 
 The sidebar owns Session management. Session Tabs are pinned conversation projections, not another place to expose the whole collection or its Resume and administrative controls. A Session Tab has one compact header for its own Session: its name, which is renamed in place, its status, and actions that open a new Session, saved or Temporary, in a sibling tab. The sidebar's launcher is one flat list: new Session, new Session in an editor tab on a host with editor tabs, new Session with arguments, and Resume. Each new-Session entry carries a secondary button for its Temporary variant instead of a separate entry. The page shown while no Session exists offers a new Session, a Temporary one and Resume, each in the sidebar. When the selected Session is externalized, keep sidebar navigation and show its tab-reveal placeholder rather than a second editable conversation. Native placement and handoff rules are in `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md`.
 
@@ -43,7 +45,7 @@ An explicit annotation review may temporarily replace conversation/Composer, but
 
 Collapsing or hiding an input panel does not cancel its Host-owned request. Keep the request bound to its Session and retain a visible route to required input. Do not auto-confirm it or answer through whichever Pi became foreground later.
 
-Turn folding has one setting per phase of a turn. A finished turn (`collapseTurnTrace`) folds everything before its final reply, interim replies included, into one summary, because the model treats only its last reply as its answer; the summary at the top and a Reply line just above the final reply toggle it, so a reader at the end of a long turn need not scroll up. Inside an opened summary each run of steps stays folded, unless the summary holds nothing but one run. A running turn (`collapseRunningTurnTrace`, the Focus View) folds each run of consecutive tool calls and reasoning into one row; replies, notices and structural markers stay visible in order, and a lone step stays its own row. A folded run names what it did, or what it is doing now, and shows activity while a step is in progress. Opening a run is the user's choice and holds while more steps arrive. A collapsed reasoning row shows one plain-text line of its content, the newest while thinking and the first afterwards, and an opened one stays open when its run folds.
+Turn folding has two settings with one job each, in every phase of a turn. `collapseTurnTrace` folds everything before a finished turn's final reply, interim replies included, into one summary, because the model treats only its last reply as its answer; the summary at the top and a Reply line just above the final reply toggle it, so a reader at the end of a long turn need not scroll up. `collapseRunningTurnTrace` (the Focus View) folds each run of consecutive tool calls and reasoning into one row wherever the run shows: in a running turn, in a finished one, and inside an opened summary. Replies, notices and structural markers stay visible in order, and a lone step stays its own row; with the setting off, every step is its own row in all three places. A summary that holds nothing but one run shows its steps directly when opened, because a row inside it would only repeat the summary. A folded run names what it did, or what it is doing now, and shows activity while a step is in progress. Opening a run is the user's choice and holds while more steps arrive and when the turn ends. A collapsed reasoning row shows one plain-text line of its content, the newest while thinking and the first afterwards, and an opened one stays open when its run folds.
 
 ## Accessibility
 

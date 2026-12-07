@@ -6,6 +6,178 @@ import type { AgentTurnView, SessionNoticeView } from "../../src/shared/model/co
 import type { BoundToolCallView } from "../../src/shared/model/toolCallModel.js";
 
 describe("ConversationProjection", () => {
+  it("shows Pi’s persisted AbortError as stopped and preserves other errors", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 2, content: [], stopReason: "error", errorMessage: "This operation was aborted" };
+    projection.appendUserPrompt("Run worker", [], 1);
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_end", message });
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    const expected = { type: "turn", status: "aborted", items: [{ type: "response", status: "aborted", blocks: [] }] };
+    expect(projection.read().items[0]).toMatchObject(expected);
+
+    const entry = { id: "a", parentId: "u", type: "message", timestamp: 2, message };
+    const user = userEntry("u", null, "Run worker", 1);
+    projection.replaceEntries([user, entry], []);
+    expect(projection.read().items[0]).toMatchObject(expected);
+    projection.replaceEntries([user, { ...entry, message: { ...message, errorMessage: "Provider unavailable" } }], []);
+    expect(projection.read().items[0]).toMatchObject({
+      status: "error", items: [{ type: "response", blocks: [{ type: "error", text: "Provider unavailable" }] }],
+    });
+  });
+
+  it("replaces the last measurement while waiting for the next provider stream", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "message_end", message: {
+        role: "assistant", timestamp: 100, content: "first", usage: { output: 21 }, durationMs: 500, stopReason: "toolUse",
+      } });
+      projection.applyEvent({ type: "tool_execution_start", toolCallId: "tool-1", toolName: "read" });
+      expect(projection.read().responseMetrics?.outputTokens).toBe(21);
+      projection.applyEvent({ type: "tool_execution_end", toolCallId: "tool-1", toolName: "read", result: "done" });
+
+      const revision = projection.read().contentRevision;
+      projection.applyEvent({ type: "turn_start" });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_000 });
+      expect(projection.read().contentRevision).toBe(revision);
+      clock.mockReturnValue(3_500);
+      projection.applyEvent({ type: "message_start", message: {
+        role: "assistant", timestamp: 1_100, content: "a".repeat(400), usage: { output: 1 },
+      } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 1_100, outputTokens: 100, estimated: true });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([false, true])("keeps the pending request through steering delivery (recovering: %s)", (recovering) => {
+    const projection = new ConversationProjection();
+    projection.appendUserPrompt("initial", [], 1);
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "initial", timestamp: 1 } });
+    projection.enqueueSteer("queued", [], 2);
+    if (recovering) projection.beginQueueRecovery();
+    projection.applyEvent({ type: "turn_start" });
+    const waiting = projection.read().responseMetrics;
+    expect(waiting?.startedAt).toBeTypeOf("number");
+    expect(waiting?.outputTokens).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "queued", timestamp: 2 } });
+    expect(projection.read().responseMetrics).toEqual(waiting);
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    expect(projection.read().responseMetrics).toBeUndefined();
+
+    projection.applyEvent({ type: "turn_start" });
+    projection.finalizeLiveState();
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "turn_start" });
+    projection.replaceEntries([], []);
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("uses an observed request duration when the provider supplies no usable duration", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100);
+    try {
+      const projection = new ConversationProjection();
+      projection.applyEvent({ type: "turn_start" });
+      const message = { role: "assistant", id: "r", content: "done", usage: { output: 3 }, stopReason: "stop" };
+      projection.applyEvent({ type: "message_start", message });
+      clock.mockReturnValue(800);
+      projection.applyEvent({ type: "message_end", message: { ...message, durationMs: 0 } });
+      expect(projection.read().responseMetrics).toEqual({ startedAt: 100, durationMs: 700, outputTokens: 3 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("estimates growing output when streamed usage stays at the initial count", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 100, content: [], usage: { output: 1 } };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_update", usage: message.usage, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    for (const [added, expected] of [[400, 100], [3_600, 1_000]] as const) {
+      projection.applyEvent({ type: "message_update", usage: message.usage, assistantMessageEvent: {
+        type: "text_delta", contentIndex: 0, delta: "a".repeat(added),
+      } });
+      expect(projection.read().responseMetrics).toMatchObject({ outputTokens: expected, estimated: true });
+    }
+    projection.applyEvent({ type: "message_end", message: { ...message,
+      content: [{ type: "text", text: "a".repeat(4_000) }], usage: { output: 937 }, durationMs: 2_500, stopReason: "stop",
+    } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 937, durationMs: 2_500 });
+  });
+
+  it("tracks output for each response and freezes Pi's final measurement", () => {
+    const projection = new ConversationProjection();
+    const first = { role: "assistant", id: "first", timestamp: 100, content: [] };
+    projection.applyEvent({ type: "message_start", message: first });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100 });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    projection.applyEvent({ type: "message_update", usage: { output: 3 }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 2, estimated: true });
+    projection.applyEvent({ type: "message_end", message: { ...first, usage: { output: 8 }, durationMs: 400, stopReason: "toolUse" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, durationMs: 400, outputTokens: 8 });
+
+    const next = { ...first, id: "next", timestamp: 700 };
+    projection.applyEvent({ type: "message_start", message: next });
+    projection.applyEvent({ type: "message_end", message: { ...first, usage: { output: 99 }, durationMs: 900 } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 700 });
+    projection.applyEvent({ type: "message_end", message: { ...next, usage: { output: 10 }, durationMs: 500, stopReason: "stop" } });
+    projection.applyEvent({ type: "agent_settled" });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 700, durationMs: 500, outputTokens: 10 });
+    projection.replaceEntries([], []);
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("keeps the final estimate when Pi supplies no positive output count", () => {
+    const projection = new ConversationProjection();
+    projection.applyEvent({ type: "message_end", message: {
+      role: "assistant", timestamp: 100, content: "finished", usage: { output: 0 }, durationMs: 800, stopReason: "stop",
+    } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 100, outputTokens: 2, durationMs: 800, estimated: true });
+  });
+
+  it("clears the failed attempt before retrying with a new estimate", () => {
+    const projection = new ConversationProjection();
+    const failed = { role: "assistant", timestamp: 100, content: "abcd" };
+    projection.applyEvent({ type: "message_start", message: failed });
+    projection.applyEvent({ type: "message_end", message: { ...failed, stopReason: "error", errorMessage: "Offline" } });
+    projection.applyEvent({ type: "agent_end", willRetry: true });
+    projection.applyEvent({ type: "auto_retry_start", attempt: 2 });
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { ...failed, timestamp: 500, content: "retrying" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 500, estimated: true, outputTokens: 2 });
+    projection.applyEvent({ type: "agent_settled", aborted: true });
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("clears an aborted response and discards a live timer when the process stops", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 100, content: [] };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_end", message: { ...message, usage: { output: 9 }, durationMs: 250, stopReason: "aborted" } });
+    expect(projection.read().responseMetrics).toBeUndefined();
+    projection.applyEvent({ type: "message_start", message: { ...message, timestamp: 400 } });
+    projection.finalizeLiveState();
+    expect(projection.read().responseMetrics).toBeUndefined();
+  });
+
+  it("keeps thinking and text from a buffered response in its token estimate", () => {
+    const projection = new ConversationProjection();
+    const message = { role: "assistant", timestamp: 1_000, content: [] };
+    projection.applyEvent({ type: "message_start", message });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "abcd".repeat(200) } });
+    expect(projection.read().responseMetrics).toMatchObject({ outputTokens: 200, estimated: true });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 1 } });
+    projection.applyEvent({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "abcd".repeat(220) } });
+    expect(projection.read().responseMetrics).toEqual({
+      startedAt: 1_000, outputTokens: 420, estimated: true,
+    });
+    projection.applyEvent({ type: "message_end", message: { ...message, usage: { output: 420 }, durationMs: 3_500, stopReason: "stop" } });
+    expect(projection.read().responseMetrics).toEqual({ startedAt: 1_000, outputTokens: 420, durationMs: 3_500 });
+  });
+
   it("does not report content changes for lifecycle events with no projected effect", () => {
     const projection = new ConversationProjection();
     const initialRevision = projection.read().contentRevision;
@@ -879,6 +1051,102 @@ describe("ConversationProjection", () => {
     expect(projectedTool(projection, "t1")).toMatchObject({ status: "complete", output: "final", isError: false, endedAt: 3 });
   });
 
+  it.each(["read", "browser"])("keeps %s images on their call during execution, reconciliation and restore", (toolName) => {
+    const projection = new ConversationProjection();
+    const calls = [{ type: "toolCall", id: "t1", name: toolName, arguments: {} }];
+    const user = userEntry("u1", null, "Inspect", 1);
+    const assistant = assistantEntry("a1", "u1", calls, "toolUse", 2, "assistant-1");
+    const image = { type: "image", data: "AA==", mimeType: "image/png" };
+    const finalImage = { type: "image", data: "AQI=", mimeType: "image/gif" };
+    const content = [{ type: "text", text: "Captured" }, finalImage, image];
+    const result = entry("message", "r1", "a1", { message: {
+      role: "toolResult", toolCallId: "t1", toolName, content, timestamp: 3,
+    } });
+
+    projection.appendUserPrompt("Inspect", [], 1);
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "Inspect", timestamp: 1 } });
+    projection.applyEvent({ type: "message_end", message: assistant.message });
+    projection.applyEvent({ type: "tool_execution_update", toolCallId: "t1", toolName, partialResult: { content: [image] } });
+    expect(projection.reconcileEntries([user, assistant], [])).toBe("applied");
+    const partial = projectedTool(projection, "t1");
+    expect(partial).toMatchObject({ status: "running", output: "" });
+    expect(partial?.images).toEqual([{ id: expect.any(String) as string, name: "Image 1", mimeType: "image/png", size: 1 }]);
+    const partialId = partial!.images![0]!.id;
+    expect(projection.toolImage("t1", partialId)?.dataUrl).toBe("data:image/png;base64,AA==");
+
+    projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName, result: { content }, isError: false });
+    function checkFinalImages(source: ConversationProjection) {
+      const tool = projectedTool(source, "t1");
+      expect(tool).toMatchObject({ status: "complete", output: "Captured" });
+      expect(tool?.images).toEqual([
+        { id: expect.any(String) as string, name: "Image 1", mimeType: "image/gif", size: 2 },
+        { id: expect.any(String) as string, name: "Image 2", mimeType: "image/png", size: 1 },
+      ]);
+      expect(tool!.images!.map((ref) => source.toolImage("t1", ref.id)?.dataUrl)).toEqual([
+        "data:image/gif;base64,AQI=", "data:image/png;base64,AA==",
+      ]);
+      expect(JSON.stringify(source.read())).not.toMatch(/data:image|AQI=|AA==/);
+    }
+    checkFinalImages(projection);
+    expect(projection.toolImage("t1", partialId)).toBeUndefined();
+
+    const restored = new ConversationProjection();
+    restored.replaceEntries([user, assistant, result], []);
+    checkFinalImages(restored);
+    expect(projection.reconcileEntries([result], [])).toBe("applied");
+    projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName, result: "stale", isError: false });
+    expect(projectedToolsInProjection(projection)).toHaveLength(1);
+    checkFinalImages(projection);
+  });
+
+  it("keeps references for unchanged live images and rejects changed, foreign and reset references", () => {
+    function update(projection: ConversationProjection, call: string, text: string, data: string) {
+      projection.applyEvent({
+        type: "tool_execution_update", toolCallId: call, toolName: "browser",
+        partialResult: { content: [{ type: "text", text }, { type: "image", mimeType: "image/png", data }] },
+      });
+      return projectedTool(projection, call)!.images![0]!.id;
+    }
+    const projection = new ConversationProjection();
+    const first = update(projection, "call", "first", "AA==");
+    expect(update(projection, "call", "more text", "AA==")).toBe(first);
+    const other = update(projection, "other", "other tool", "Ag==");
+    expect(projection.toolImage("call", other)).toBeUndefined();
+    expect(projection.toolImage("other", first)).toBeUndefined();
+
+    const second = update(projection, "call", "different image of the same size", "AQ==");
+    expect(second).not.toBe(first);
+    expect(projection.toolImage("call", first)).toBeUndefined();
+    expect(projection.toolImage("call", second)?.dataUrl).toBe("data:image/png;base64,AQ==");
+
+    projection.replaceEntries([], []);
+    const afterReset = update(projection, "call", "new branch", "AQ==");
+    expect(afterReset).not.toBe(second);
+    expect(projection.toolImage("call", second)).toBeUndefined();
+    const replacement = new ConversationProjection();
+    expect(update(replacement, "call", "replacement runtime", "AA==")).not.toBe(first);
+    expect(replacement.toolImage("call", first)).toBeUndefined();
+  });
+
+  it("keeps usable tool output when images are invalid or exceed configured limits", () => {
+    const projection = new ConversationProjection(2, 1);
+    const image = { type: "image", mimeType: "image/png", data: "AQI=" };
+    const content = [
+      { ...image, mimeType: "image/svg+xml" }, { ...image, data: "!@#$" }, { ...image, data: "AAEC" },
+      { type: "text", text: "Status" }, image, image,
+    ];
+    projection.applyEvent({ type: "tool_execution_update", toolCallId: "t1", toolName: "browser", partialResult: { content } });
+    const partial = projectedTool(projection, "t1");
+    expect(partial?.output).toBe("Status\n4 images could not be displayed.");
+    expect(partial?.images).toEqual([{ id: expect.any(String) as string, name: "Image 4", mimeType: "image/png", size: 2 }]);
+    const imageId = partial!.images![0]!.id;
+    expect(projection.toolImage("t1", imageId)?.dataUrl).toBe("data:image/png;base64,AQI=");
+    projection.applyEvent({ type: "tool_execution_end", toolCallId: "t1", toolName: "browser", result: "Done", isError: false });
+    expect(projectedTool(projection, "t1")).toMatchObject({ output: "Done", images: [] });
+    expect(projection.toolImage("t1", imageId)).toBeUndefined();
+  });
+
   it("projects per-call diffs from live and persisted tool results", () => {
     const liveProjection = new ConversationProjection();
     liveProjection.appendUserPrompt("Edit", [], 1);
@@ -1514,3 +1782,17 @@ function entry(
 ): RpcSessionEntry {
   return { type, id, parentId, ...fields };
 }
+
+it("keeps a tool result larger than the Desktop frame out of ordinary conversation updates", () => {
+  const projection = new ConversationProjection();
+  projection.appendUserPrompt("Inspect recorded screenshots", [], 1);
+  const data = Buffer.alloc(3 * 1024 * 1024, 1).toString("base64");
+  projection.applyEvent({ type: "tool_execution_end", toolCallId: "many", toolName: "browser", isError: false,
+    result: { content: Array.from({ length: 12 }, () => ({ type: "image", mimeType: "image/png", data })) },
+  });
+  const view = projectedTool(projection, "many");
+  expect(view?.images).toHaveLength(12);
+  expect(Buffer.byteLength(JSON.stringify(projection.read()))).toBeLessThan(8000);
+  expect(JSON.stringify(projection.read()).includes("dataUrl")).toBe(false);
+  expect(projection.toolImage("many", view!.images![11]!.id)?.size).toBe(3 * 1024 * 1024);
+});

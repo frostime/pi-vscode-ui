@@ -27,6 +27,7 @@ export interface SettingDefinition {
   default: unknown;
   description: string;
   enum?: readonly string[];
+  pattern?: string;
   minimum?: number;
   maximum?: number;
   items?: object;

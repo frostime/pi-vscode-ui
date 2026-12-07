@@ -1,8 +1,10 @@
 import { access, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { PiRpcConnection } from "@frostime/pi-rpc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentTurnView, CustomMessageView, SessionNoticeView } from "../../src/shared/model/conversationModel.js";
@@ -113,7 +115,7 @@ describe("Pi session startup and conversation history", () => {
   it("honors Pi settings and projects a cache miss before the agent settles", async () => {
     const dir = await mkdtemp(join(tmpdir(), "frostpi-cache-miss-"));
     await mkdir(join(dir, ".pi"));
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: true }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: true } }));
     const fakePi = await writeCacheMissPi(dir);
     const configuration = runtimeConfiguration(fakePi, "pi");
     configuration.piArguments = ["--approve"];
@@ -140,7 +142,7 @@ describe("Pi session startup and conversation history", () => {
     await waitFor(() => runtime.view.status === "ready");
 
     await runtime.stop();
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: false }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: false } }));
     await runtime.start();
     await runtime.sendPrompt("Use tools again", []);
     await waitFor(() => runtime.view.status === "ready");
@@ -150,7 +152,7 @@ describe("Pi session startup and conversation history", () => {
     const noticeCountBeforeOmp = conversationNotices(runtime.view).filter((notice) => notice.text.startsWith("Cache miss:")).length;
     await runtime.stop();
     configuration.runtimeCompatibility = "oh-my-pi";
-    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ showCacheMissNotices: true }));
+    await writeFile(join(dir, ".pi", "settings.json"), JSON.stringify({ notices: { cacheMisses: true } }));
     await runtime.start();
     await runtime.sendPrompt("Use tools with OMP compatibility", []);
     await waitFor(() => runtime.view.status === "ready");
@@ -193,6 +195,59 @@ describe("Pi session startup and conversation history", () => {
     await runtime.start();
     await waitFor(() => runtime.view.scopedModelIds.length === nextScope.length);
     expect(runtime.view.scopedModelIds).toEqual(nextScope);
+  });
+
+  it("keeps the startup model when an inherited set_model is rejected after stderr output", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "frostpi-inherited-rejected-"));
+    const configuration = runtimeConfiguration(await writeInheritedModelPi(dir));
+    configuration.piArguments.push("--reject-inherited-model");
+    const runtime = new SessionRuntime(
+      "inherited-rejected", dir, "Inherited rejected", () => configuration, noProxyCredentials(),
+      { error: vi.fn(), info: vi.fn() },
+      { onChange: vi.fn(), onEditorText: vi.fn() },
+      host,
+    );
+    runtimes.push(runtime);
+
+    await runtime.start(undefined, { provider: "inherited-provider", id: "inherited-model" });
+
+    expect(runtime.view).toMatchObject({
+      status: "ready",
+      model: { provider: "startup-provider", id: "startup-model" },
+    });
+  });
+
+  it("fails startup and stops Pi when an inherited set_model times out", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "frostpi-inherited-timeout-"));
+    const configuration = runtimeConfiguration(await writeInheritedModelPi(dir));
+    const appliedLog = join(dir, "applied-model.log");
+    const statuses: string[] = [];
+    const runtime = new SessionRuntime(
+      "inherited-timeout", dir, "Inherited timeout", () => configuration, noProxyCredentials(),
+      { error: vi.fn(), info: vi.fn() },
+      { onChange: (runtime) => statuses.push(runtime.view.status), onEditorText: vi.fn() },
+      host,
+    );
+    runtimes.push(runtime);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- Rebound to the connection with .call below.
+    const originalRequest = PiRpcConnection.prototype.request;
+    // The request still travels over the real wire; only its deadline is shortened.
+    const requestSpy = vi.spyOn(PiRpcConnection.prototype, "request").mockImplementation(function (this: PiRpcConnection, command, timeoutMs, onRequestId) {
+      return originalRequest.call(this, command, command.type === "set_model" ? 50 : timeoutMs, onRequestId);
+    });
+
+    try {
+      await expect(runtime.start(undefined, { provider: "inherited-provider", id: "inherited-model" }))
+        .rejects.toMatchObject({ command: "set_model", reason: "timeout" });
+      // Wait past the child's deferred selection: a stopped child cannot apply it.
+      await sleep(600);
+
+      expect(await readFile(appliedLog, "utf8")).toBe("");
+      expect(runtime.view.status).toBe("failed");
+      expect(statuses).not.toContain("ready");
+    } finally {
+      requestSpy.mockRestore();
+    }
   });
 
   afterEach(async () => {
@@ -1213,7 +1268,7 @@ function runtimeConfiguration(piExecutable: string, runtimeCompatibility: Runtim
     runtimeCompatibility,
     piArguments: [],
     startSessionOnOpen: true,
-    streamingBehavior: "followUp" as const,
+    sendOnEnter: true, streamingBehavior: "followUp" as const,
     collapseTurnTrace: true, collapseRunningTurnTrace: true,
     questionToolEnabled: false,
     maxImageBytes: 10 * 1024 * 1024,
@@ -1309,6 +1364,52 @@ process.stdin.on("data", chunk => {
       setTimeout(() => write({ type: "agent_settled" }), 80);
       continue;
     }
+    write(response);
+  }
+});
+process.on("SIGTERM", () => process.exit(0));
+`);
+  return fakePi;
+}
+
+/** Refuses selection after stderr, or applies it after the test's request deadline. */
+async function writeInheritedModelPi(dir: string): Promise<string> {
+  const fakePi = join(dir, "fake-inherited-model-pi.cjs");
+  await writeFile(join(dir, "applied-model.log"), "");
+  await writeFile(fakePi, String.raw`#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+let input = "";
+let model = { provider: "startup-provider", id: "startup-model", name: "Startup" };
+const write = value => process.stdout.write(JSON.stringify(value) + "\n");
+const rejectInherited = process.argv.includes("--reject-inherited-model");
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", chunk => {
+  input += chunk;
+  while (input.includes("\n")) {
+    const index = input.indexOf("\n");
+    const command = JSON.parse(input.slice(0, index));
+    input = input.slice(index + 1);
+    const response = { type: "response", id: command.id, success: true };
+    if (command.type === "set_model") {
+      if (rejectInherited) {
+        // Pi can print a startup warning before refusing the model.
+        process.stderr.write("Synthetic startup warning: model not available\n");
+        setTimeout(() => write({ ...response, success: false, error: "Model not found" }), 50);
+        continue;
+      }
+      setTimeout(() => {
+        model = { provider: command.provider, id: command.modelId, name: command.modelId };
+        fs.writeFileSync(path.join(process.cwd(), "applied-model.log"), model.provider + "/" + model.id + "\n");
+        write({ ...response, data: model });
+      }, 400);
+      continue;
+    }
+    if (command.type === "get_state") response.data = { model, thinkingLevel: "off", isStreaming: false, isCompacting: false };
+    else if (command.type === "get_available_models") response.data = { models: [model] };
+    else if (command.type === "get_commands") response.data = { commands: [] };
+    else if (command.type === "get_entries") response.data = { entries: [], leafId: null };
+    else if (command.type === "get_session_stats") response.data = {};
     write(response);
   }
 });

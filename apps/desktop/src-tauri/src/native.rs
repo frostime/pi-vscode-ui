@@ -19,6 +19,17 @@ pub fn execute(app: &tauri::AppHandle, packet: &Value) -> Result<Value, String> 
             .ok_or("Invalid native argument".to_string())
     };
     match packet["operation"].as_str() {
+        Some("systemToast") => {
+            use tauri_plugin_notification::NotificationExt;
+            // MSI supplies the AUMID shortcut. Windows owns banner visibility and sound.
+            app.notification()
+                .builder()
+                .title(text(0)?)
+                .body(text(1)?)
+                .show()
+                .map_err(|_| "Could not prepare system notification")?;
+            Ok(Value::Null)
+        }
         Some("appearance") => {
             let theme = if text(0)? == "light" {
                 tauri::Theme::Light

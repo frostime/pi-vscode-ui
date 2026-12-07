@@ -10,7 +10,6 @@ export interface SettingPresentation {
   unit?: string;
   scale?: number;
   placeholder?: string;
-  unavailable?: boolean;
 }
 
 export interface SettingsSection {
@@ -51,15 +50,19 @@ export const settingsPages: readonly SettingsPage[] = [
         { key: "chat.editor.fontSize", label: "Composer text size", description: "Only the input editor; message text size stays separate.", unit: "px" },
         { key: "editor.fontFamily", label: "Code font fallback", description: "Used for code when Composer & code font is Default." },
       ] },
+      { title: "Chat layout", settings: [
+        { key: "frostpi.conversation.maxWidth", label: "Content width", description: "Maximum width of the conversation content column. Accept `<percentage>%` or `<width>px`, for example 75% or 960px. Invalid values use the full-width default (100%).", placeholder: "100%" },
+      ] },
     ],
   },
   {
     id: "agent", title: "Conversation & Pi", icon: "comment-discussion", description: "Conversation behavior and Pi startup.",
     sections: [
       { title: "Reading & input", settings: [
+        { key: "frostpi.composer.sendOnEnter", label: "Send with Enter", description: "Enter sends instead of inserting a new line. Shift+Enter inserts a new line. Ctrl+Enter or Cmd+Enter sends in either mode." },
         { key: "frostpi.composer.streamingBehavior", label: "Prompts sent while Pi is running", description: "The Composer can override this per session.", enumLabels: { followUp: "Queue for after the turn", steer: "Deliver during the turn" } },
         { key: "frostpi.conversation.collapseTurnTrace", label: "Collapse completed turn details", description: "Group tools, reasoning and interim replies above the final answer once a turn completes." },
-        { key: "frostpi.conversation.collapseRunningTurnTrace", label: "Collapse running turn steps (Focus View)", description: "While a turn is running, fold each run of tool calls and reasoning into one row. Replies stay visible." },
+        { key: "frostpi.conversation.collapseRunningTurnTrace", label: "Collapse running turn steps (Focus View)", description: "Fold each run of tool calls and reasoning into one row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible." },
         { key: "frostpi.attachments.maxImageBytes", label: "Image size limit", description: "Pasted images over this limit cannot be attached. Images loaded from local files or HTTPS links in the conversation are also rejected if they exceed the limit.", unit: "MiB", scale: 1024 * 1024 },
       ] },
       { title: "Runtime", settings: [
@@ -101,13 +104,13 @@ export const settingsPages: readonly SettingsPage[] = [
     ],
   },
   {
-    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and feature availability.",
+    id: "advanced", title: "Advanced", icon: "settings-gear", description: "Diagnostics and notification delivery.",
     sections: [
       { title: "Diagnostics", settings: [
         { key: "frostpi.diagnostics.level", label: "Log detail level", description: "Controls diagnostic verbosity. Prompts and model content are not logged.", enumLabels: { error: "Errors only", info: "Standard", debug: "Debug" } },
       ] },
-      { title: "Availability", settings: [
-        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Not available in Desktop. This shared extension setting stays off.", unavailable: true },
+      { title: "Notifications", settings: [
+        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Notify when an agent turn completes, a session fails, or FrostPi needs your input, but only while the app is unfocused. Requires the Windows MSI installation." },
       ] },
     ],
   },

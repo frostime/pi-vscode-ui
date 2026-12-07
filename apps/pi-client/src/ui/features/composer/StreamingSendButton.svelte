@@ -3,11 +3,13 @@
 
   let {
     selected,
+    shortcut,
     disabled = false,
     onselect,
     onsubmit,
   }: {
     selected: StreamingBehavior;
+    shortcut: string;
     disabled?: boolean;
     onselect: (behavior: StreamingBehavior) => void;
     onsubmit: (behavior: StreamingBehavior) => void;
@@ -28,7 +30,7 @@
       class="streaming-send-main"
       type="button"
       aria-label={`Send as ${selected === "steer" ? "Steer" : "Queue"}`}
-      title={`Send as ${selected === "steer" ? "Steer" : "Queue"} (Ctrl+Enter)`}
+      title={`Send as ${selected === "steer" ? "Steer" : "Queue"} (${shortcut})`}
       {disabled}
       onclick={() => onsubmit(selected)}
     >
@@ -85,7 +87,8 @@
     z-index: 50;
     right: 0;
     bottom: calc(100% + 7px);
-    width: min(245px, calc(100vw - 20px));
+    /* Reserve 30px for the trailing Stop button and its gap. */
+    width: min(245px, calc(100vw - 50px));
     padding: 4px;
     border: 1px solid var(--frost-border);
     border-radius: 8px;

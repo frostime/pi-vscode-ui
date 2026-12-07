@@ -22,7 +22,7 @@ import type { AgentTurnView, ImageAttachmentView } from "../../shared/model/conv
 import type { ComposerSeedView, SessionViewModel } from "../../shared/model/sessionViewModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { canonicalPath } from "../_shared/canonicalPath.js";
-import { loadPiSettings, showCacheMissNoticesEnabled } from "../_shared/pi-settings/loadPiSettings.js";
+import { cacheMissNoticesEnabled, loadPiSettings } from "../_shared/pi-settings/loadPiSettings.js";
 import { normalizeImageAttachments, validateProjectedImageAttachments } from "../attachments/normalizeImageAttachment.js";
 import type { FrostPiConfiguration } from "../configuration/configurationTypes.js";
 import { assistantCacheHitPercent } from "../conversation/cacheMissDetection.js";
@@ -51,6 +51,8 @@ import { resolvePiModelScope } from "../models/resolvePiModelScope.js";
 import { SessionViewState } from "./SessionViewState.js";
 import { OmpPromptCompatibility } from "./OmpPromptCompatibility.js";
 import { QueuedPromptRecovery } from "./QueuedPromptRecovery.js";
+
+export type SessionModelReference = Pick<RpcModel, "provider" | "id">;
 
 export interface SessionRuntimeHost {
   readonly clientVersion: string;
@@ -128,7 +130,7 @@ export class SessionRuntime {
       maxImageBytes: initialConfiguration.maxImageBytes,
       maxImages: 12,
     }, initialConfiguration.collapseTurnTrace, isEphemeral, initialConfiguration.collapseRunningTurnTrace);
-    this.#viewState.setComposerStreamingBehavior(initialConfiguration.streamingBehavior);
+    this.#viewState.setComposerPreferences(initialConfiguration.sendOnEnter, initialConfiguration.streamingBehavior);
     this.#viewState.setQuestionTool({
       configuredEnabled: initialConfiguration.questionToolEnabled,
       appliedEnabled: initialConfiguration.questionToolEnabled,
@@ -151,6 +153,10 @@ export class SessionRuntime {
     return this.#viewState.read(this.#conversation.read(), this.#queuedPromptRecovery?.view);
   }
 
+  toolImage(toolCallId: string, imageId: string) {
+    return this.#conversation.toolImage(toolCallId, imageId);
+  }
+
   get snapshot(): SessionViewModel {
     return structuredClone(this.view);
   }
@@ -165,7 +171,7 @@ export class SessionRuntime {
     this.#notifyChange();
   }
 
-  async start(sessionFile?: string): Promise<void> {
+  async start(sessionFile?: string, inheritedModel?: SessionModelReference): Promise<void> {
     if (this.#disposed) throw new Error("Session runtime is disposed");
     if (this.#starting) return this.#starting;
     if (this.#connection?.started) return;
@@ -174,7 +180,7 @@ export class SessionRuntime {
     this.#viewState.setHistoryStatus(sessionFile ? "queued" : "loaded");
     if (sessionFile) this.#entries.reset();
     else this.#entries.replace([], null);
-    this.#starting = this.#startInternal(sessionFile, lifecycleVersion).finally(() => {
+    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel).finally(() => {
       this.#starting = null;
     });
     return this.#starting;
@@ -714,7 +720,7 @@ export class SessionRuntime {
     this.#viewState.setAttachmentLimits({ maxImageBytes: configuration.maxImageBytes, maxImages: 12 });
     this.#viewState.setCollapseTurnTrace(configuration.collapseTurnTrace);
     this.#viewState.setCollapseRunningTurnTrace(configuration.collapseRunningTurnTrace);
-    this.#viewState.setComposerStreamingBehavior(configuration.streamingBehavior);
+    this.#viewState.setComposerPreferences(configuration.sendOnEnter, configuration.streamingBehavior);
     this.#viewState.setNetworkProxy({
       mode: configuration.proxy.mode,
       label: appliedLabel,
@@ -760,7 +766,11 @@ export class SessionRuntime {
     ].join("\n");
   }
 
-  async #startInternal(sessionFile: string | undefined, lifecycleVersion: number): Promise<void> {
+  async #startInternal(
+    sessionFile: string | undefined,
+    lifecycleVersion: number,
+    inheritedModel?: SessionModelReference,
+  ): Promise<void> {
     this.#viewState.setStatus("starting");
     this.#notifyChange();
 
@@ -779,7 +789,7 @@ export class SessionRuntime {
       ...this.customLaunchArguments,
     ];
     const cacheMissNotices = compatibilityProfile.usesPiSettings
-      ? showCacheMissNoticesEnabled(await loadPiSettings(this.cwd, { piArguments: args }))
+      ? cacheMissNoticesEnabled(await loadPiSettings(this.cwd, { piArguments: args }))
       : false;
     if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
     this.#conversation.configureCacheMissNotices(cacheMissNotices);
@@ -856,10 +866,23 @@ export class SessionRuntime {
     });
 
     try {
-      const state = await connection.start();
+      let state = await connection.start();
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) {
         await connection.stop();
         return;
+      }
+      const hasExplicitModel = args.some((arg) => /^--(?:model|provider|api-key)(?:=|$)/.test(arg));
+      if (inheritedModel && compatibilityProfile.id === "pi" && !hasExplicitModel
+        && (state.model?.provider !== inheritedModel.provider || state.model.id !== inheritedModel.id)) {
+        try {
+          await api.setModel(inheritedModel.provider, inheritedModel.id);
+        } catch (error) {
+          // A timed-out selection may still apply; only an explicit rejection permits fallback.
+          if (!(error instanceof PiRpcCommandError) || error.reason !== "rejected") throw error;
+        }
+        if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
+        state = await api.getState();
+        if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
       }
       this.#appliedProxyFingerprint = proxyFingerprint(configuration.proxy, vscodeProxy);
       this.#proxyRestartForced = false;
@@ -872,6 +895,8 @@ export class SessionRuntime {
       this.#notifyChange();
       void this.#loadSessionInformation(api);
     } catch (error) {
+      if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
+      await connection.stop();
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
       const message = errorMessage(error);
       this.#viewState.setStatus("failed", message);

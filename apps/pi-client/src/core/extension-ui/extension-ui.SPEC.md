@@ -7,7 +7,7 @@ scope:
   - /apps/pi-client/src/shared/question-tool/**
   - /apps/pi-client/src/ui/features/extension-ui/**
   - /apps/pi-client/src/ui/features/question-tool/**
-updated: 2026-10-11
+updated: 2026-12-06
 ---
 
 # Pi Extension UI Contract
@@ -28,13 +28,9 @@ Question requests enter the same `ExtensionUiCoordinator` pending lifecycle as s
 
 A Webview remount restores Host-owned pending requests but not unsubmitted drafts. A Pi process restart cancels pending requests and creates a new token and temporary directory. Configuration changes never interrupt a running process; session state exposes when restart is required.
 
-## Fire-and-forget methods
+## Session-local output
 
-- `notify` appends a sanitized notice, including its severity, to the emitting session's conversation timeline. During an active turn it appears where first observed among turn activities; while idle it remains a session-level timeline item. Notices remain in the live projection but are not persisted across session rehydration or process restart.
-- `setStatus` upserts/deletes keyed status text.
-- `setWidget` upserts/deletes keyed line widgets above or below the composer.
-- `setTitle` changes the owning session title.
-- `set_editor_text` updates the active session composer; for an inactive session, the host retains the latest text until that session becomes active.
+Non-blocking output belongs to the emitting Session, not the foreground one. In particular, `set_editor_text` for an inactive Session remains pending for that Session. Notices are live projection only, not persisted conversation entries.
 
 ## Unsupported UI
 
