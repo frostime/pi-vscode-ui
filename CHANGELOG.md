@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Make the output-speed icon smaller, soften its dial outline and increase the gap before its value to match the adjacent Usage and context indicators.
 
+### Fixed
+
+- Match Desktop sidebar Session lamps to the conversation header: green when ready, pulsing green while running, yellow while queued, starting or stopping, and gray when stopped. Input requests retain yellow warning icons, and failures retain red error icons. Hover over a Session to see its status.
+
 ## [0.17.2] - 2026-12-06
 
 ### Added
