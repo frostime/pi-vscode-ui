@@ -230,12 +230,18 @@
   .composer-toolbar-left { gap: 1px; }
 }
 
-/* Shared chrome for the response, provider usage and context controls above Composer. */
+/* Shared chrome for the response, provider usage and context controls above Composer.
+   Baseline alignment puts each icon's ink bottom on the number's baseline. The hit
+   area therefore comes from padding: a fixed height would top-pack the line, and
+   the icons would drift as soon as the user's font size changes. */
 .metrics-trigger {
-  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px;
-  border: 0; border-radius: 4px; background: transparent; color: var(--frost-muted);
-  cursor: pointer; font: inherit; white-space: nowrap;
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 3px;
+  border: 0; border-radius: 4px; background: transparent;
+  color: color-mix(in srgb, var(--frost-text) 82%, var(--frost-muted));
+  cursor: pointer; font: inherit; font-weight: 500; line-height: 1.4;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.metrics-trigger svg { display: block; flex: none; }
 .metrics-trigger:hover, .metrics-trigger:focus-visible { color: var(--frost-text); background: var(--frost-hover); }
 .metrics-popover {
   position: absolute; inset: auto 0 calc(100% + 6px) auto;

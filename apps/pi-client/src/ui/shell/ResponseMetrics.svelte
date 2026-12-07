@@ -83,7 +83,7 @@
 <div bind:this={wrap} class="response-metrics">
   <button bind:this={trigger} class="metrics-trigger response-trigger" type="button" aria-label={label} title={label}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => { open = !open; }}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.44"
+    <svg viewBox="2.80 4.44 18.40 14.30" fill="none" stroke="currentColor" stroke-width="2.44"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
       <g transform="translate(12 12) scale(.82) translate(-12 -12)">
         <path d="M3.34 19a10 10 0 1 1 17.32 0" opacity=".4" />
@@ -111,8 +111,12 @@
 </div>
 
 <style>
-  .response-trigger { justify-content: center; gap: 4px; min-width: calc(4ch + 1.4em + 6px); padding: 0 2px; font-variant-numeric: tabular-nums; }
-  .response-trigger svg { width: 1.4em; height: 1.4em; flex-shrink: 0; }
+  /* No reserved slot and no centring: the row is right-aligned, so the digits keep
+     their right edge and only grow leftwards, which holds the icon-to-number gap. */
+  .response-trigger { gap: 4px; }
+  /* Ink-height sizing on the cropped viewBox; the 0.04em drop is the same overshoot
+     a round letter shape gets, so the arc's feet look like they sit on the baseline. */
+  .response-trigger svg { width: .92em; height: .715em; flex-shrink: 0; transform: translateY(.04em); }
   .response-panel { z-index: 80; overflow: auto; overscroll-behavior: contain; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
   header strong { font-size: var(--font-size-compact); font-weight: 600; }

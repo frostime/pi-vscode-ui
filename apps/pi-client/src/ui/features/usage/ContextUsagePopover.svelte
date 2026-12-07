@@ -9,6 +9,8 @@
   const context = $derived(stats?.contextUsage);
   const contextPercent = $derived(context?.percent != null && Number.isFinite(context.percent) ? context.percent : null);
   const contextReading = $derived(contextPercent === null ? "—" : `${Math.round(contextPercent)}%`);
+  // The digits get their own slot so the ring stays put while the reading grows to 100.
+  const contextDigits = $derived(contextPercent === null ? "—" : String(Math.round(contextPercent)));
   const contextLabel = $derived(contextPercent === null ? "Context usage unavailable" : `Context usage: ${contextReading}`);
   const modelLabel = $derived(session.model ? `${session.model.name ?? session.model.id}` : "—");
 
@@ -24,13 +26,13 @@
 
 <div class="context-usage-wrap" role="presentation" onmouseenter={show} onmouseleave={scheduleClose}>
   <button class="metrics-trigger context-usage-trigger" type="button" aria-label={contextLabel} title={contextLabel} aria-expanded={open} onfocus={show} onblur={scheduleClose}>
-    <svg viewBox="0 0 16 16" aria-hidden="true">
+    <svg viewBox="1.95 1.95 12.10 12.10" aria-hidden="true">
       <circle class="context-ring-track" cx="8" cy="8" r="5.3" stroke-dasharray={contextPercent === null ? "2 2" : undefined} />
       {#if contextPercent !== null && contextPercent > 0}
         <circle class="context-ring-progress" cx="8" cy="8" r="5.3" pathLength="100" stroke-dasharray={`${clamp(contextPercent)} 100`} transform="rotate(-90 8 8)" />
       {/if}
     </svg>
-    <span>{contextReading}</span>
+    {#if contextPercent === null}<span>{contextDigits}</span>{:else}<span class="context-reading-digits">{contextDigits}</span>%{/if}
   </button>
   {#if open && stats}
     <div class="metrics-popover context-usage-popover" role="dialog" tabindex="-1" aria-label="Context and session usage" onmouseenter={show} onmouseleave={scheduleClose}>
@@ -97,7 +99,11 @@
 
 <style>
 .context-usage-wrap { position: relative; }
-.context-usage-trigger svg { width: 1.4em; height: 1.4em; fill: none; }
+/* Cropped to the ring's ink, so the circle's bottom lands on the text baseline; the
+   small drop is the overshoot a round letter shape gets. */
+.context-usage-trigger svg { width: .907em; height: .907em; fill: none; transform: translateY(.04em); }
+/* A 2ch right-aligned slot keeps the ring still for 1-99%; only the digits move. */
+.context-reading-digits { display: inline-block; min-width: 2ch; text-align: right; }
 .context-ring-track { stroke: currentColor; stroke-width: 1.2; opacity: .4; }
 .context-ring-progress { stroke: var(--frost-link); stroke-width: 1.5; stroke-linecap: round; }
 .context-usage-popover { z-index: 70; overflow: auto; overscroll-behavior: contain; }
