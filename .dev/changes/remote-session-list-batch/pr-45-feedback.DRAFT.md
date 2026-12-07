@@ -30,7 +30,9 @@ B 再次重命名时，临时文件已不存在，保存报 FileNotFound
 
 [`WorkspaceFileMemento.ts:49–67`](https://github.com/frostime/pi-vscode-ui/blob/230515ac1aabbb52ae507882d694e58570e65fe3/apps/vscode/src/extension/storage/WorkspaceFileMemento.ts#L49-L67) 会将写入失败向上传递。而 [`SessionRegistry.ts:310–318`](https://github.com/frostime/pi-vscode-ui/blob/230515ac1aabbb52ae507882d694e58570e65fe3/apps/pi-client/src/host/SessionRegistry.ts#L310-L318) 和 [`348–365`](https://github.com/frostime/pi-vscode-ui/blob/230515ac1aabbb52ae507882d694e58570e65fe3/apps/pi-client/src/host/SessionRegistry.ts#L348-L365) 中，Resume、新建会话都先等待清单保存，再启动 Pi。清单保存失败会使操作在启动 Pi 前中断。
 
-清单只用于恢复上次打开的会话列表。读取或解析失败时，可以忽略清单或沿用现有的旧版本回退，后续保存允许重建文件。写入失败应记录错误，最多给一次警告，不应使新建、Resume 或切换会话失败。请在 VS Code 的清单存储边界处理这类失败，不要改变共享 Registry 或 Desktop 的错误处理。
+我认为我们应该把清单定位为一种辅助性功能糖，而非阻塞扩展核心功能的要素。只将其用于恢复上次打开的会话列表，而不得因为他的原因让 PI 无法正常启动。
+
+读取或解析失败时，可以忽略清单或沿用现有的旧版本回退，后续保存允许重建文件。写入失败应记录错误，最多给一次警告，不应使新建、Resume 或切换会话失败。请在 VS Code 的清单存储边界处理这类失败，不要改变共享 Registry 或 Desktop 的错误处理。
 
 请验证读取或解析失败时扩展仍能启动，以及清单写入失败时新建和 Resume 仍能启动 Pi。
 
