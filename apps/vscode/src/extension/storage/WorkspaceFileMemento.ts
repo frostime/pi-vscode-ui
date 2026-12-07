@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto";
+
 import * as vscode from "vscode";
 
 import type { HostMemento } from "@frostime/pi-client/host";
 
 const STATE_FILE = "frostpi-state.json";
+const SAVE_FAILURE_WARNING = "FrostPi could not save its session list, so the sessions open now may not be listed after VS Code restarts. "
+  + "Sessions keep working. See the FrostPi output log for the error.";
 
 interface MementoLogger {
   error(message: string, error?: unknown): void;
@@ -18,8 +22,15 @@ interface MementoLogger {
  *
  * Reads are served from memory. A key not yet in the file falls back to `workspaceState`,
  * so a list saved there by an earlier version is read once and moves to the file on the
- * next save; nothing more is written to `workspaceState`. Writes are serialized and
- * replace the file through a temporary file, so a crash leaves the previous state.
+ * next save; nothing more is written to `workspaceState`. Each save replaces the file
+ * through a temporary file of its own, so a crash leaves the previous state. Saves of one
+ * instance are serialized. Another window on the same storage directory saves through its
+ * own temporary files, and the last save wins.
+ *
+ * The list only restores which sessions were open, so it must never stop one from
+ * working. A file that cannot be read or parsed is logged and ignored. A save that fails
+ * is logged, the user is told once, and `update` still resolves: the Registry waits for
+ * it before it starts Pi. The next save writes the whole state again.
  */
 export class WorkspaceFileMemento implements HostMemento {
   readonly #file: vscode.Uri;
@@ -27,6 +38,7 @@ export class WorkspaceFileMemento implements HostMemento {
   readonly #logger: MementoLogger;
   readonly #values: Record<string, unknown>;
   #writes: Promise<void> = Promise.resolve();
+  #saveFailureShown = false;
 
   private constructor(file: vscode.Uri, fallback: HostMemento, logger: MementoLogger, values: Record<string, unknown>) {
     this.#file = file;
@@ -50,21 +62,27 @@ export class WorkspaceFileMemento implements HostMemento {
     if (value === undefined) delete this.#values[key];
     else this.#values[key] = value;
     const content = new TextEncoder().encode(`${JSON.stringify(this.#values)}\n`);
-    const write = this.#writes.catch(() => undefined).then(() => this.#write(content));
+    const write = this.#writes.then(() => this.#write(content));
     this.#writes = write;
     return write;
   }
 
+  /** Never rejects; see the class comment. */
   async #write(content: Uint8Array): Promise<void> {
     const directory = vscode.Uri.joinPath(this.#file, "..");
-    const temporary = vscode.Uri.joinPath(directory, `${STATE_FILE}.tmp`);
+    const temporary = vscode.Uri.joinPath(directory, `${STATE_FILE}.${randomUUID()}.tmp`);
     try {
       await vscode.workspace.fs.createDirectory(directory);
       await vscode.workspace.fs.writeFile(temporary, content);
       await vscode.workspace.fs.rename(temporary, this.#file, { overwrite: true });
     } catch (error) {
       this.#logger.error("Failed to save FrostPi workspace state", error);
-      throw error;
+      if (!this.#saveFailureShown) {
+        this.#saveFailureShown = true;
+        void vscode.window.showWarningMessage(SAVE_FAILURE_WARNING);
+      }
+      // With a name of its own, each failed save would otherwise leave one more file behind.
+      await Promise.resolve(vscode.workspace.fs.delete(temporary)).catch(() => undefined);
     }
   }
 }

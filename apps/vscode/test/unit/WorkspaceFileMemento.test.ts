@@ -1,69 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const disk = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), renames: [] as string[] }));
+import {
+  disk, otherFiles, resetDisk, STATE_FILE, STORAGE, stored, vscodeStorageModule, workspaceState, type StorageOperation,
+} from "./workspaceStorageFixture.js";
 
-vi.mock("vscode", () => {
-  class FileSystemError extends Error {
-    constructor(readonly code: string) { super(code); }
-  }
-  const resolve = (path: string): string => {
-    const parts: string[] = [];
-    for (const part of path.split("/")) {
-      if (part === "..") parts.pop();
-      else if (part) parts.push(part);
-    }
-    return `/${parts.join("/")}`;
-  };
-  const uri = (path: string) => ({ path: resolve(path), toString: () => resolve(path) });
-  return {
-    FileSystemError,
-    Uri: {
-      file: (path: string) => uri(path),
-      joinPath: (base: { path: string }, ...parts: string[]) => uri([base.path, ...parts].join("/")),
-    },
-    workspace: {
-      fs: {
-        createDirectory: vi.fn(() => Promise.resolve()),
-        readFile: vi.fn((file: { path: string }) => {
-          const bytes = disk.files.get(file.path);
-          return bytes ? Promise.resolve(bytes) : Promise.reject(new FileSystemError("FileNotFound"));
-        }),
-        writeFile: vi.fn((file: { path: string }, bytes: Uint8Array) => {
-          disk.files.set(file.path, bytes);
-          return Promise.resolve();
-        }),
-        rename: vi.fn((from: { path: string }, to: { path: string }) => {
-          const bytes = disk.files.get(from.path);
-          if (!bytes) return Promise.reject(new FileSystemError("FileNotFound"));
-          disk.files.delete(from.path);
-          disk.files.set(to.path, bytes);
-          disk.renames.push(to.path);
-          return Promise.resolve();
-        }),
-      },
-    },
-  };
-});
+vi.mock("vscode", async () => (await import("./workspaceStorageFixture.js")).vscodeStorageModule);
 
 const vscode = await import("vscode");
 const { WorkspaceFileMemento } = await import("../../src/extension/storage/WorkspaceFileMemento.js");
 
-const STORAGE = vscode.Uri.file("/remote/.vscode-server/data/User/workspaceStorage/abc/frostime.frostpi");
-const STATE_FILE = "/remote/.vscode-server/data/User/workspaceStorage/abc/frostime.frostpi/frostpi-state.json";
-
-function workspaceState(values: Record<string, unknown> = {}) {
-  const update = vi.fn<(key: string, value: unknown) => Promise<void>>(() => Promise.resolve());
-  return { get: <T>(key: string) => values[key] as T | undefined, update };
-}
-
-function stored(): unknown {
-  return JSON.parse(new TextDecoder().decode(disk.files.get(STATE_FILE)));
-}
-
-beforeEach(() => {
-  disk.files.clear();
-  disk.renames.length = 0;
-});
+beforeEach(resetDisk);
 
 describe("FrostPi workspace state on the Extension Host's machine", () => {
   it("reads a list VS Code kept until the first save moves it to the file, and never writes VS Code's copy", async () => {
@@ -77,6 +23,7 @@ describe("FrostPi workspace state on the Extension Host's machine", () => {
     await memento.update("frostpi.sessions.v1", saved);
     expect(stored()).toEqual({ "frostpi.sessions.v1": saved });
     expect(disk.renames).toEqual([STATE_FILE]);
+    expect(otherFiles()).toEqual([]);
     expect(fallback.update).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
 
@@ -92,7 +39,49 @@ describe("FrostPi workspace state on the Extension Host's machine", () => {
     expect(memento.get("key")).toBe(2);
   });
 
-  it("uses VS Code's state without workspace storage, and until the next save when the file is unreadable", async () => {
+  it("lets two windows on one storage directory save at the same time", async () => {
+    const logger = { error: vi.fn() };
+    const first = await WorkspaceFileMemento.open(STORAGE, workspaceState(), logger);
+    const second = await WorkspaceFileMemento.open(STORAGE, workspaceState(), logger);
+
+    // Both windows have written their temporary file before either replaces the state file.
+    let release = (): void => undefined;
+    disk.renameGate = new Promise<void>((resolve) => { release = resolve; });
+    const saves = [first.update("key", "first"), second.update("key", "second")];
+    await vi.waitFor(() => expect(vscodeStorageModule.workspace.fs.writeFile).toHaveBeenCalledTimes(2));
+    release();
+    await Promise.all(saves);
+
+    expect(disk.renames).toEqual([STATE_FILE, STATE_FILE]);
+    expect(stored()).toEqual({ key: "second" });
+    expect(otherFiles()).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it.each<StorageOperation>(["createDirectory", "writeFile", "rename"])(
+    "resolves a save whose %s fails, logs it and warns once",
+    async (operation) => {
+      const logger = { error: vi.fn() };
+      const memento = await WorkspaceFileMemento.open(STORAGE, workspaceState(), logger);
+
+      disk.failing.add(operation);
+      await expect(memento.update("key", 1)).resolves.toBeUndefined();
+      await expect(memento.update("key", 2)).resolves.toBeUndefined();
+      expect(memento.get("key")).toBe(2);
+      expect(logger.error).toHaveBeenCalledTimes(2);
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+      // Neither the state file nor a failed save's temporary file.
+      expect([...disk.files.keys()]).toEqual([]);
+
+      // The next save that works writes the whole state.
+      disk.failing.clear();
+      await memento.update("other", "x");
+      expect(stored()).toEqual({ key: 2, other: "x" });
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("uses VS Code's state without workspace storage, and until the next save when the file cannot be read or parsed", async () => {
     const fallback = workspaceState({ key: "kept" });
     expect(await WorkspaceFileMemento.open(undefined, fallback, { error: vi.fn() })).toBe(fallback);
 
@@ -103,5 +92,15 @@ describe("FrostPi workspace state on the Extension Host's machine", () => {
     expect(logger.error).toHaveBeenCalledOnce();
     await memento.update("key", "new");
     expect(stored()).toEqual({ key: "new" });
+
+    // A file the Extension Host may not read is ignored the same way, and the next save replaces it.
+    disk.failing.add("readFile");
+    const unreadableLogger = { error: vi.fn() };
+    const unreadable = await WorkspaceFileMemento.open(STORAGE, fallback, unreadableLogger);
+    expect(unreadable.get("key")).toBe("kept");
+    expect(unreadableLogger.error).toHaveBeenCalledOnce();
+    disk.failing.clear();
+    await unreadable.update("key", "newer");
+    expect(stored()).toEqual({ key: "newer" });
   });
 });
