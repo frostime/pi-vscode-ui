@@ -42,6 +42,11 @@
 
   const draft = $derived($composerDrafts[session.id] ?? { revision: 0, text: "", images: [] });
   const commands = $derived(localCommands.completions(session.commands));
+  const promptHistory = $derived(session.isNavigatingTree ? [] : session.conversationItems.flatMap((item) => {
+    if (item.type !== "turn" || !item.userMessage) return [];
+    const text = item.userMessage.blocks.flatMap((block) => block.type === "text" ? [block.text] : []).join("");
+    return text.trim() ? [text] : [];
+  }));
   const sendShortcut = $derived(session.composerSendOnEnter ? "Enter" : "Ctrl+Enter");
   const streamingBehavior = $derived($composerStreamingBehaviors[session.id] ?? session.composerStreamingBehavior);
   const unavailable = $derived(
@@ -216,6 +221,7 @@
       bind:this={editor}
       sessionId={session.id}
       value={draft.text}
+      {promptHistory}
       readOnly={recoveryBusy}
       {commands}
       placeholder={session.isNavigatingTree ? "Switching conversation branch…" : session.isStreaming || session.queuedSteers.length > 0 || session.queuedFollowUps.length > 0 ? "Steer or queue a message…" : "Ask Pi about this workspace…"}
