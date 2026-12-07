@@ -445,6 +445,18 @@ async function verifyInstalledPi() {
   assert.deepEqual(JSON.parse(readFileSync(join(profile,"state.json"),"utf8")).workspaceState["frostpi.sessions.v1"].sessions, []);
   checks.push("installed Pi from desktop PATH: offline command, confirmation and ephemeral message; no model request");
 }
+async function verifySessionLamp(status) {
+  await until(() => client.evaluate(`Boolean(document.querySelector('#desktop-sessions .session-row.active .status-${status}')) && Boolean(document.querySelector('.session-heading .status-${status}'))`), `both Session lamps show ${status}`);
+  const lamps = await client.evaluate(`['#desktop-sessions .session-row.active .status-dot', '.session-heading .status-dot'].map(selector => {
+    const style = getComputedStyle(document.querySelector(selector));
+    return { color: style.backgroundColor, animation: style.animationName };
+  })`);
+  assert.deepEqual(lamps[0], lamps[1], 'sidebar and header share status color and animation');
+  assert.notEqual(lamps[0].color, 'rgba(0, 0, 0, 0)', 'status lamp has a visible fill');
+  assert.equal(lamps[0].animation, status === 'running' ? 'status-pulse' : 'none');
+  checks.push(`Session lamps agree for ${status} in ${await client.evaluate("document.documentElement.dataset.desktopTheme")} theme`);
+}
+
 async function verifySidebarSections() {
   const measure = () => client.evaluate(`(() => {
     const sidebar = document.querySelector('#desktop-projects');
@@ -728,6 +740,7 @@ try {
   await until(() => client.evaluate("document.querySelector('.conversation')?.textContent.includes('desktop-smoke-prompt') || document.querySelector('.conversation-frame')?.textContent.includes('desktop-smoke-prompt')"), "conversation round trip");
   await until(() => client.evaluate("document.querySelector('.conversation-frame')?.textContent.includes('E2E response') && !document.querySelector('[aria-label=\"Stop response\"]')"), "assistant response completes");
   checks.push("controlled Pi prompt crosses Rust/Node/shared UI");
+  await verifySessionLamp('ready');
   await verifySidebarSections();
   await send("mermaid");
   await until(() => client.evaluate("Boolean(document.querySelector('.mermaid-host svg'))"), "Mermaid vendor loads");
@@ -747,10 +760,12 @@ try {
   await until(() => client.evaluate("document.body.classList.contains('vscode-light')"), "live theme");
   await until(() => client.evaluate(`Math.abs(innerWidth * 1.2 - ${initialWidth * initialZoom}) <= 2`), "native WebView2 zoom scales viewport");
   checks.push("live settings/theme and measured native zoom");
+  await verifySessionLamp('ready');
   await client.evaluate("document.querySelector('[aria-label=\"Send to Pi\"]').click()");
   await until(() => client.evaluate("Boolean(document.querySelector('.cm-placeholder')) && !document.querySelector('[aria-label=\"Stop response\"]')"), "composed draft sends before renderer failure");
   await send("stream-084");
   await until(() => client.evaluate("Boolean(document.querySelector('[aria-label=\"Stop response\"]'))"), "active task before renderer failure");
+  await verifySessionLamp('running');
   await hideWindow();
   await closeAfterRendererFailure();
   const state = JSON.parse(readFileSync(join(profile, "state.json"), "utf8"));
