@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Align the output-speed, **Usage** and context indicators on one baseline and tighten the row above the Composer.
+- Dim the green Session lamp while a Session is ready, and drop its halo, so it reads more clearly against the brighter pulsing lamp of a running Session. Applies to the sidebar, Session Tab headers and the Desktop Sessions list.
 
 ## [0.17.3] - 2026-12-07
 
