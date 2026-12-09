@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Align the output-speed, **Usage** and context indicators on one baseline and tighten the row above the Composer.
 - Dim the green Session lamp while a Session is ready, and drop its halo, so it reads more clearly against the brighter pulsing lamp of a running Session. Applies to the sidebar, Session Tab headers and the Desktop Sessions list.
 
+### Fixed
+
+- Keep the VS Code session list on the remote machine when using Remote SSH, WSL or a dev container, so another computer opening the same remote workspace can see it. Existing lists move on the next save. Sessions still work if the list cannot be saved; FrostPi logs the error and warns once. ([#45](https://github.com/frostime/pi-vscode-ui/pull/45))
+
 ## [0.17.3] - 2026-12-07
 
 ### Added
