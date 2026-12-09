@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-09
+
 ### Changed
 
 - Align the output-speed, **Usage** and context indicators on one baseline and tighten the row above the Composer.
@@ -680,6 +682,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
 [Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...HEAD
+[0.17.4]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.2...v0.17.3
 [0.17.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.7...v0.17.0
