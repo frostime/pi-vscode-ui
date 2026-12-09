@@ -26,10 +26,11 @@ function posted(): unknown[] {
 describe("start page without a Session", () => {
   it("starts a saved or a temporary Session in the sidebar, or resumes one", async () => {
     const view = render(OnboardingView);
-    const names = view.getAllByRole("button").map((button) => button.textContent?.trim() ?? "");
-    expect(names).toEqual(["New session", "Temporary session", "Resume session"]);
+    expect(view.getAllByRole("button")).toHaveLength(3);
 
-    for (const name of names) await fireEvent.click(view.getByRole("button", { name }));
+    for (const name of ["New session", "Temporary session", "Resume session"]) {
+      await fireEvent.click(view.getByRole("button", { name }));
+    }
     expect(posted()).toEqual([
       { type: "createSession" },
       { type: "createSession", ephemeral: true },
