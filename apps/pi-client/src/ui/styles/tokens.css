@@ -68,7 +68,7 @@
 .status-starting { background: var(--frost-warning); }
 .status-stopping { background: var(--frost-warning); }
 .status-failed { background: var(--frost-error); }
-.status-ready { background: var(--frost-success); }
+.status-ready { background: var(--frost-success); opacity: .55; box-shadow: none; }
 .conversation { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-color: var(--frost-scrollbar) transparent; }
 .conversation::-webkit-scrollbar { width: 9px; height: 9px; }
 .conversation::-webkit-scrollbar-thumb {
