@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Align the output-speed, **Usage** and context indicators on one baseline and tighten the row above the Composer.
+- The green lamp indicator of a ready(idle) session is dimmed to make it read clearly against the brighter pulsing lamp of a running Session.
+
+### Fixed
+
+- Keep the VS Code session list on the remote machine, so another computer opening the same remote workspace can see it. ([#45](https://github.com/frostime/pi-vscode-ui/pull/45))
+
 ## [0.17.3] - 2026-12-07
 
 ### Added

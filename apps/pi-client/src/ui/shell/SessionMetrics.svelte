@@ -41,7 +41,7 @@
             if (usageOpen) void closeUsage();
             else usageOpen = true;
           }}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8m5 4V4m5 8V6" /></svg>
+            <svg viewBox="2.30 3.30 11.40 9.40" aria-hidden="true"><path d="M3 12V8m5 4V4m5 8V6" /></svg>
             <span>Usage</span>
           </button>
           {#if usageStarted}
@@ -68,12 +68,14 @@
   gap: 8px;
   min-width: 0;
   color: var(--frost-faint);
-  font-size: calc(var(--font-size-ui) - 4px);
+  font-size: calc(var(--font-size-ui) - 3px);
 }
 .extension-statuses { display: flex; align-items: center; min-width: 0; gap: 8px; overflow: hidden; }
 .extension-statuses > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metrics-right { position: relative; display: flex; align-items: center; flex: none; gap: 4px; margin-left: auto; }
-.usage-trigger svg { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+/* The bars path's ink fills this cropped viewBox, so height is the drawn ink height:
+   its bottom lands on the text baseline and its weight tracks the row font size. */
+.usage-trigger svg { width: .855em; height: .705em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 .status-mini-dot {
   display: inline-block;
   width: 4px;
