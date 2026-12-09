@@ -154,19 +154,18 @@
   align-items: stretch;
   min-width: 0;
   min-height: 34px;
-  border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--frost-link) 35%, transparent));
+  border: 1px solid var(--vscode-contrastBorder, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--frost-accent) 16%, transparent);
+  background: var(--frost-accent);
 }
+.new-session-group button { color: var(--frost-accent-text); }
 .new-session { flex: 1; border-radius: 7px 0 0 7px; }
-.new-session .codicon { color: var(--frost-link); }
 .session-launcher .temporary-session {
   position: relative;
   flex: none;
   width: 30px;
   padding: 0;
   border-radius: 0 7px 7px 0;
-  color: var(--frost-link);
 }
 .temporary-session::before {
   content: "";
@@ -176,14 +175,15 @@
   width: 1px;
   height: 14px;
   transform: translateY(-50%);
-  background: color-mix(in srgb, var(--frost-link) 28%, transparent);
+  background: currentColor;
 }
-.new-session-group button:hover {
-  background: color-mix(in srgb, var(--frost-accent) 14%, transparent);
+.new-session-group button:hover { background: var(--frost-accent-hover); }
+.session-launcher .resume-session {
+  min-height: 34px;
+  border-radius: 8px;
+  background: var(--frost-secondary-bg);
 }
-.resume-session { min-height: 34px; border-radius: 8px; }
-.resume-session .codicon { color: var(--frost-muted); }
-.session-launcher .resume-session:hover { background: var(--frost-hover); }
+.session-launcher .resume-session:hover { background: var(--frost-secondary-hover); }
 .temporary-session-tip {
   position: absolute;
   bottom: calc(100% + 8px);
