@@ -93,9 +93,9 @@
 </script>
 
 <div class="conversation-frame">
-  <!-- Some VS Code webview hosts restore Composer focus before copying when the body has
-       focus, clearing the transcript selection. Let a selection drag focus this container
-       without adding a Tab stop. -->
+  <!-- [SPEC] Some VS Code webview hosts restore Composer focus before copying when the body has
+       focus, clearing the transcript selection. Keep tabindex="-1" so a selection drag focuses
+       this scroller without adding a Tab stop. -->
   <div class="conversation" bind:this={scroller} onscroll={handleScroll} tabindex="-1">
     <div class="conversation-inner" bind:this={content}>
       {#if session.conversationItems.length === 0}

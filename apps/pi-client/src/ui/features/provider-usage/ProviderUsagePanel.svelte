@@ -19,6 +19,7 @@
 
   let providers = $state<readonly ProviderUsageDescriptor[]>([]);
   let results = $state<readonly ProviderUsageResult[]>([]);
+  // [SPEC] Selecting a usage provider never changes Pi's active model; destroying this panel ends its refresh work.
   let scope = $state("");
   let loading = $state<"providers" | "usage" | null>("providers");
   let error = $state("");

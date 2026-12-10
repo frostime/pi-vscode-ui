@@ -2,13 +2,13 @@
 title: Release Procedure
 description: Version authority, verified extension publication and independent Windows Desktop delivery.
 scope:
-  - /scripts/**
-  - /.github/workflows/**
-  - /package.json
-  - /apps/vscode/package.json
-  - /apps/desktop/**
-  - /packages/pi-rpc/package.json
-updated: 2026-11-30
+  - scripts/**
+  - .github/workflows/**
+  - package.json
+  - apps/vscode/package.json
+  - apps/desktop/**
+  - packages/pi-rpc/package.json
+updated: 2026-12-10
 ---
 
 # Release Procedure
@@ -84,7 +84,7 @@ For a tag, `node apps/desktop/scripts/prepare-msi-release.mjs v<version>` checks
 
 ### Independent Desktop release
 
-Test Desktop locally **before pushing the release tag**. Run the affected automated tests locally, package the intended source commit and run `pnpm verify:desktop`. Manual acceptance of the extracted ZIP is also sufficient for the ZIP: confirm startup, send/reply, Stop, project/session switching, persistence after reopening and tray Exit/confirmation. Use the manual acceptance procedure in `.dev/docs/testing.md` (`#windows-native-evidence`) for isolated data, and record the source commit, ZIP SHA and observed results in the change record. MSI additionally needs one isolated real old-version → new-version upgrade, confirming data retention, application usability, all-user/UAC installation and automatic reopen into the same profile. Also confirm Session admission and offline installation of the persisted local version. This change's real two-version upgrade is not yet verified; building or extracting MSI does not establish it. Cancellation recovery, rollback and package audits are not acceptance requirements. Do not use the production product identity, installation directory or user profile for destructive upgrade/uninstall tests. A timeout or a closed test window alone is not a passed manual test.
+Test Desktop locally **before pushing the release tag**. Run the affected automated tests locally, package the intended source commit and run `pnpm verify:desktop`. Manual acceptance of the extracted ZIP is also sufficient for the ZIP: confirm startup, send/reply, Stop, project/session switching, persistence after reopening and tray Exit/confirmation. Use the manual acceptance and MSI two-version upgrade procedure in `.dev/docs/testing.md` (`#windows-native-evidence`) with isolated data, and record the source commit, archive SHA and observed results in the change record. Building or extracting MSI does not establish two-version upgrade acceptance, and a timeout or closed test window alone is not a passed manual test.
 
 `.github/workflows/desktop.yml` handles tags and manual dispatch independently of extension publication. The hosted job only compiles, packages and uploads Desktop; it does not run lint, typechecks, unit tests, Rust tests or GUI smoke. Local pre-release acceptance is the test gate. Do not reintroduce hosted test gates without a separate decision to change this release policy. Build, archive-integrity and upload errors still fail publication; manual branch dispatch only packages a candidate without publishing.
 
@@ -96,6 +96,6 @@ CI rebuilds from the tag, so local acceptance covers the tested source/local ZIP
 
 The publish job downloads this run's assets, rechecks the existing ZIP checksum and attaches ZIP/checksum and MSI/signature to the same GitHub Release as the extension, creating it if necessary. It uploads the update JSON last, only after the corresponding MSI and signature exist. Stable/prerelease status follows the tag. It uses `GITHUB_TOKEN`, not Marketplace credentials; workflow permissions are declared in the YAML.
 
-Published assets are immutable: skip byte-identical assets, upload missing ones, and fail on different bytes under an existing name. Upload retries can complete partial publication; rebuilding a tag may change bytes and must not replace published files.
+Published assets are immutable: the workflow uploads without `--clobber` and fails if an asset with the same name already exists. It does not auto-skip byte-identical assets or resume partial uploads on retry; rebuilding a tag may change bytes and must not replace published files.
 
 To supplement an existing release, an explicitly authorized local upload may attach a locally accepted ZIP with `gh release upload <tag> <zip> <zip>.sha256`. Validate its archive/version and clean embedded source first. The source commit must match the tag, or have an identical Git tree (for example, a release merge with unchanged contents); record that comparison and the archive SHA. Upload the successful `<zip>.verification.json` only when it belongs to those exact bytes. Do not move the tag, rebuild after acceptance or use `--clobber` to replace existing assets.

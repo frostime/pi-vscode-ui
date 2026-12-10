@@ -25,6 +25,8 @@ export interface WorkspaceFileSearchDependencies {
   onLegacyFd?: (fd: FdExecutable) => void;
 }
 
+// [SPEC] Each query runs an ephemeral fd scan against the displayed Session's cwd with no
+// retained workspace path catalog; @-mentions complete paths only and never inject file content.
 export class WorkspaceFileSearch {
   readonly #discoverFd: () => Promise<FdExecutable>;
   readonly #spawnFd: (command: string, args: readonly string[]) => ChildProcess;
