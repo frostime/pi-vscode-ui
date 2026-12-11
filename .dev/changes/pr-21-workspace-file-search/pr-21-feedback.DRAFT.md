@@ -4,7 +4,7 @@ target: https://github.com/frostime/pi-vscode-ui/pull/21
 reviewed_pr_head: b87b0aaecb3ce6b03746f4dc8e690ecc9becbf97
 base_branch_head: f49c6d40b256926f82b61b499f960188bcbeaede
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # PR #21 评审回复草稿（自包含版）
@@ -35,6 +35,65 @@ updated: 2026-12-11
      - **扫描后主线程停顿**：虽然 `fd` 在子进程运行，且原实现已在每个数据块计数并在超限时立即终止 `fd`，但在未超限时，进程退出后仍一次性同步执行 `Buffer.concat`、`toString("utf8")`、`split("\0")` 与对象构造。VS Code 仓实测清单构建总耗时约 **595–677 ms**（刷新约 **412–520 ms**），其中同步解析阶段造成约 **60–85 ms** 事件循环延迟；在 40 万 / 100 万合成路径上同步解析分别耗时约 **343 ms / 1,042 ms**，GC 后单份堆占用约 **100 MiB / 249 MiB**。
 
 综上，**缓存有明确的加速价值，但并非零代价的帕累托最优**：因此需要将“无缓存漏查修复”与“可选缓存加速”解耦，并对缓存的归属、预算、构建与刷新机制做出收敛。
+
+---
+
+## 架构边界与防乱约束
+
+为避免“有缓存 / 无缓存”两套搜索路径在实现中扩散或产生重复逻辑，本次修订请遵守以下文件职责地图与三条边界红线。
+
+### 文件树与职责边界
+
+```text
+apps/pi-client/src/
+├── core/configuration/
+│   ├── configurationTypes.ts                  [改] 新增 fileMentionIndexCache: boolean
+│   └── frostPiSettingDefaults.generated.ts    [生成] 由脚本同步，不手改
+├── shared/configuration/
+│   └── frostPiSettingDefinitions.generated.ts [生成] 由脚本同步，不手改
+└── host/
+    ├── readConfiguration.ts                   [改] 读取 fileMentionIndexCache
+    ├── index.ts                               [改] 导出 WorkspaceFileIndexCache 及默认预算常量
+    ├── bridge/
+    │   └── WebviewActionDispatcher.ts         [改] search() 时按 session.cwd 透传 useIndexCache；不感知缓存细节
+    └── file-search/
+        ├── WorkspaceFileIndexCache.ts         [增] 唯一跨查询状态所有者（快照、构建去重、TTL、冷却、并发槽、LRU、dispose）
+        ├── WorkspaceFileIndex.ts              [改] 纯无状态模块：流式构建 buildWorkspaceFileIndex + 评分 rankIndexedEntries
+        ├── WorkspaceFileSearch.ts             [改] 每连接搜索门面 & 有/无缓存的唯一分叉点；只持单次查询瞬态状态
+        ├── fdArgs.ts                          [改] 查询参数与全库列举参数的唯一来源
+        ├── fdResults.ts                       [保] 路径规范化与评分罚项的唯一来源（两路共用）
+        └── fallbackFileSearch.ts              [保] 一次性查找，不注入 indexCache，天然无缓存
+
+apps/vscode/
+├── package.json                               [改] 声明 frostpi.composer.fileMentions.indexCache (default: false)
+└── src/extension/webview-host/
+    └── SessionWebviewCoordinator.ts           [改] 持有 1 份宿主缓存并注入所有连接；先销毁连接再销毁缓存
+
+apps/desktop/src/
+├── main/createDesktopBackend.ts               [改] 持有 1 份宿主缓存并注入连接；connection.dispose() 后销毁缓存
+└── renderer/settingsPresentation.ts           [改/维护者可补] File mentions 分组展示开关
+```
+
+**明确不动的边界**：`WebviewConnection.ts`、`SessionPanelManager.ts`、`SessionRuntime`、`src/shared/bridge/*` 与 `src/ui/*` 不做协议或界面改动；禁止在任何文件引入模块级全局单例缓存。
+
+### 防止“有缓存 / 无缓存”代码变乱的 3 条红线
+
+1. **单一分叉点（上游完全无感）**：有缓存与无缓存的分支**只能出现在 `WorkspaceFileSearch.search()` 内部**。`WebviewActionDispatcher` 与 `WebviewConnection` 只调用同一个 `fileSearch.search(...)` 并透传 `useIndexCache`，不拆成两套搜索方法或在调用方维护两份搜索对象。
+2. **共用一条外框管道，只替换候选来源**：两条路径共用同一套前置检查、排除谓词与评分函数；0 命中兜底直接复用无缓存的私有 `fd` 方法，禁止复制出第三套搜索/评分逻辑：
+   ```text
+   WorkspaceFileSearch.search(cwd, query, limit, boosts, options)
+     ├─ 1. 统一前置：递增 #searchVersion → 取消上次活动 fd → 解析 fd → resolveQueryScope
+     ├─ 2. 唯一分叉：
+     │    ├─ [可用缓存：indexCache 存在 && options.useIndexCache && getOrRefresh() 命中快照]
+     │    │    → rankIndexedEntries(snapshot, scope, query, boosts, isExcluded, limit)
+     │    │    → 非空查询结果为空？
+     │    │       ├─ 否 → 返回结果
+     │    │       └─ 是 → 走下方 #searchLiveFd()；若命中 ≥1 条则调 indexCache.requestRefresh() 并返回
+     │    └─ [无缓存路径：开关关 / 无缓存注入 / 快照未就绪 / 超限]
+     │         → #searchLiveFd()（两遍 fd 模糊+补查 → 去重 → 统一排除与 rankFileCandidate 排序）
+     └─ 3. 统一输出：最多返回 limit 条；两路共用 fdResults.rankFileCandidate 与 isWorkspacePathExcluded
+   ```
+3. **单一常驻状态所有者（拒绝双层状态机）**：全部跨查询状态（缓存 Map、在途构建、TTL、失败/超限冷却、最小刷新间隔、并发构建槽）只允许存在于 `WorkspaceFileIndexCache.ts`。`WorkspaceFileIndex.ts` 不保留类实例状态；`WorkspaceFileSearch.ts` 只保留单次请求的瞬态状态（`#searchVersion`、`#activeProcess`、`#fdDiscovery`）。
 
 ---
 
@@ -69,7 +128,7 @@ updated: 2026-12-11
 
 不直接将整个 `WorkspaceFileSearch` 改成单例，因为 `#searchVersion` 和 `#activeProcess` 属于单个界面的输入序列（共享整类会导致 Tab A 的新查询取消 Tab B 的查询），且 `boosts` 属于单次 Session 查询参数而非目录清单属性。
 
-建议按以下三个模块重切职责（全部留在 `apps/pi-client/src/host/file-search/`，不改 `src/shared` 协议）：
+建议按以下三个模块重切职责（全部留在 `apps/pi-client/src/host/file-search/`，不改 `src/shared/bridge/*` 协议）：
 
 1. **`WorkspaceFileIndexCache`（新增，宿主级唯一状态所有者）**
    - 唯一持有全部目录快照、正在进行的构建任务、TTL、失败/超限冷却、刷新间隔保护、淘汰策略与宿主级 `dispose()`。
