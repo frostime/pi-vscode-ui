@@ -1,0 +1,66 @@
+{
+  "project": "VSCode",
+  "rows": [
+    {
+      "round": 1,
+      "phase": "first",
+      "queryMs": 614.1578000000001,
+      "results": 32,
+      "fdMs": 521.5315,
+      "closeToNextTickMs": 73.69999999999993,
+      "totalReadyMs": 595.2383,
+      "maxEventLoopLagMs": 68.62189999999998
+    },
+    {
+      "round": 1,
+      "phase": "refresh",
+      "queryMs": 41.16740000000004,
+      "results": 32,
+      "fdMs": 405.00340000000006,
+      "closeToNextTickMs": 70.18110000000001,
+      "totalReadyMs": 475.1879000000001,
+      "maxEventLoopLagMs": 69.9967999999999
+    },
+    {
+      "round": 2,
+      "phase": "first",
+      "queryMs": 622.5482,
+      "results": 32,
+      "fdMs": 560.0603000000001,
+      "closeToNextTickMs": 61.31819999999993,
+      "totalReadyMs": 621.3804,
+      "maxEventLoopLagMs": 71.84950000000003
+    },
+    {
+      "round": 2,
+      "phase": "refresh",
+      "queryMs": 29.656900000000178,
+      "results": 32,
+      "fdMs": 324.90999999999985,
+      "closeToNextTickMs": 86.85530000000017,
+      "totalReadyMs": 411.7674999999999,
+      "maxEventLoopLagMs": 85.33629999999994
+    },
+    {
+      "round": 3,
+      "phase": "first",
+      "queryMs": 677.6178,
+      "results": 32,
+      "fdMs": 612.6216,
+      "closeToNextTickMs": 64.01429999999982,
+      "totalReadyMs": 676.6385,
+      "maxEventLoopLagMs": 60.434600000000046
+    },
+    {
+      "round": 3,
+      "phase": "refresh",
+      "queryMs": 39.86730000000034,
+      "results": 32,
+      "fdMs": 439.62339999999995,
+      "closeToNextTickMs": 80.8143,
+      "totalReadyMs": 520.4393999999998,
+      "maxEventLoopLagMs": 79.92109999999957
+    }
+  ],
+  "note": "Actual PR code, real fd, no GUI; first query and TTL refresh via injected clock. closeToNextTick includes synchronous close listeners and scheduling, not a pure CPU profile. OS cache not flushed."
+}
