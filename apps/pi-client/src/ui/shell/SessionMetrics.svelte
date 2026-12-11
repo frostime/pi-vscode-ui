@@ -10,7 +10,8 @@
     session: SessionViewModel;
     providerUsageSource?: ProviderUsageSource | undefined;
   } = $props();
-  // The shell supplies a stable source; snapshots belong to this metrics mount, not the displayed session/model.
+  // [SPEC] Cache usage snapshots per metrics mount keyed by provider only (not Session/cwd),
+  // with no disk/browser persistence; mounted UI owns refresh lifecycle (no background Host service).
   const usageSource = untrack(() => providerUsageSource ? cacheProviderUsage(providerUsageSource) : undefined);
   let usageOpen = $state(false);
   let usageStarted = $state(false);

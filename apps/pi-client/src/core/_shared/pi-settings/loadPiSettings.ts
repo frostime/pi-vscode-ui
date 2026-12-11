@@ -59,7 +59,13 @@ function cacheMissPreference(settings: PiSettings): boolean | undefined {
   return typeof settings.showCacheMissNotices === "boolean" ? settings.showCacheMissNotices : undefined;
 }
 
-/** Load both Pi settings scopes and the effective merge used by a headless Pi process. */
+// [SPEC] Read-only Pi settings loader: never writes Pi settings, never duplicates them as FrostPi
+// settings, and never imports @earendil-works/pi-coding-agent (the user's Pi binary may differ).
+// Keep `project` populated even when untrusted while including it in `merged` only when trusted
+// (callers like resolvePiModelScope inspect `project` directly; active-behavior callers read `merged`).
+// Pi's in-process `project_trust` extension hook and strict malformed-trust.json startup rejection
+// are invisible over RPC; CLI `--approve`/`--no-approve` is the guaranteed override—do not add a
+// second FrostPi trust preference.
 export async function loadPiSettings(
   cwd: string,
   options: LoadPiSettingsOptions = {},

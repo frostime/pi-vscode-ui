@@ -6,8 +6,9 @@ import { root } from "./lib.mjs";
 const budgets = new Map([
   ["apps/vscode/dist/extension/extension.cjs", 1_200_000],
   // CodeMirror composer and completion runtime; Session Tab header and focus view.
-  ["apps/vscode/dist/webview/webview.js", 870_000],
-  ["apps/vscode/dist/webview/webview.css", 165_000],
+  // Start-page session launcher and extension request title disclosure.
+  ["apps/vscode/dist/webview/webview.js", 872_000],
+  ["apps/vscode/dist/webview/webview.css", 170_000],
 ]);
 let failed = false;
 for (const [relative, budget] of budgets) {

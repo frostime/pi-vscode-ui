@@ -38,6 +38,7 @@
     return `${minutes}-minute window`;
   }
 
+  // [SPEC] External unit difference: `capturedAt` is epoch ms while quota `resetsAt` is epoch seconds.
   function resetLabel(seconds: number): string {
     return new Date(seconds * 1_000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }

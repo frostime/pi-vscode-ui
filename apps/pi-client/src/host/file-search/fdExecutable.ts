@@ -8,6 +8,8 @@ export interface FdExecutable {
   supportsDirectoryMarkers: boolean;
 }
 
+// [SPEC] Prefer fd >= 10.0.0 because older fd releases lack directory-marker output;
+// falling back to <10 disables directory rows and warns once per Connection.
 export function parseFdVersion(command: string, output: string): FdExecutable {
   const match = output.match(/\b(\d+)(?:\.\d+){1,2}\b/);
   const version = match?.[0] ?? "unknown";

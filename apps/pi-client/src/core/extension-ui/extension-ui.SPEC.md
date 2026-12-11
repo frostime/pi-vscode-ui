@@ -1,37 +1,28 @@
 ---
 title: Pi Extension UI Contract
-description: Supported structured UI methods, timeout behavior, session ownership, and unsupported custom UI.
+description: Blocking response authority, private Question trust boundary, and unsupported custom TUI red lines.
 scope:
-  - /apps/pi-client/src/core/extension-ui/**
-  - /apps/pi-client/src/core/question-tool/**
-  - /apps/pi-client/src/shared/question-tool/**
-  - /apps/pi-client/src/ui/features/extension-ui/**
-  - /apps/pi-client/src/ui/features/question-tool/**
-updated: 2026-12-06
+  - apps/pi-client/src/core/extension-ui/**
+  - apps/pi-client/src/core/question-tool/**
+  - apps/pi-client/src/shared/question-tool/**
+  - apps/pi-client/src/ui/features/extension-ui/**
+  - apps/pi-client/src/ui/features/question-tool/**
+updated: 2026-12-10
 ---
 
 # Pi Extension UI Contract
 
 ## Blocking methods
 
-`select`, `confirm`, `input`, and `editor` create a pending card owned by the emitting session. A user action produces exactly one `extension_ui_response`. Cards cannot migrate between sessions and cannot be answered after removal.
+- **Single-response ownership (`ExtensionUiCoordinator`):** Pending `select`, `confirm`, `input`, and `editor` cards belong strictly to the emitting Session and are keyed by RPC request id. Cards cannot migrate between Sessions, produce at most one `extension_ui_response`, cannot be answered after removal, and are never auto-confirmed.
+- **Timeout vs termination asymmetry:** When Pi supplies a timeout, Pi owns the default resolution—FrostPi removes the expired card and sends **no** late cancellation or value. Stopping, closing, or aborting a Session must explicitly send `{ cancelled: true }` for each still-pending request before terminating the child.
 
-When Pi supplies a timeout, Pi owns the default resolution. FrostPi removes the card at expiry and sends no late cancellation or value. Stopping/closing a session is different: FrostPi explicitly sends `{ cancelled: true }` for each still-pending request before terminating the process.
+## Private Question trust boundary
 
-FrostPi never auto-confirms a request. Multiple blocking requests may be pending in one session; the coordinator retains each by RPC request id and sends at most one response for each.
+- **Strict promotion gate (`QuestionToolExtensionBridge`):** An `input` request is promoted to Question UI **only** after versioned marker, per-runtime random token, request-file path/identity, byte limit, and schema all validate. Any other `input` stays a standard card.
+- **Single pending owner:** Question requests share `ExtensionUiCoordinator`'s pending lifecycle and cancel/abort/stop/close path; do not introduce a second pending-response owner, response file, watcher, or polling loop. A Pi restart cancels pending requests and recreates the per-runtime temporary directory.
 
-## Private Question specialization
+## Session-local output & unsupported TUI
 
-When `frostpi.questionTool.enabled` is applied at Pi process start, FrostPi injects its bundled `question` extension. The extension publishes a bounded JSON request in a per-runtime temporary directory, then calls `ctx.ui.input()` with a versioned marker containing a random per-runtime token and request id. The Extension Host handles an input as a Question request only after the marker, token, request-file identity, size, and schema all validate. Other `input` requests retain the standard card behavior.
-
-Question requests enter the same `ExtensionUiCoordinator` pending lifecycle as standard blocking methods. The Webview submits structured answers to the Host; the Host validates exactly one answer per question and serializes the result into the standard `extension_ui_response` value. Cancel, abort, stop, and close use the same cancellation path. No second pending-response owner, response file, watcher, or polling mechanism exists.
-
-A Webview remount restores Host-owned pending requests but not unsubmitted drafts. A Pi process restart cancels pending requests and creates a new token and temporary directory. Configuration changes never interrupt a running process; session state exposes when restart is required.
-
-## Session-local output
-
-Non-blocking output belongs to the emitting Session, not the foreground one. In particular, `set_editor_text` for an inactive Session remains pending for that Session. Notices are live projection only, not persisted conversation entries.
-
-## Unsupported UI
-
-Arbitrary custom TUI components, custom headers/footers/editors, raw terminal input listeners, and theme APIs are not emulated. Unknown structured methods are ignored rather than rendered from arbitrary JSON. This boundary prevents FrostPi from becoming a terminal UI runtime or executing extension-provided presentation code in the Webview.
+- **Originating-session binding:** Non-blocking output (`set_editor_text`, statuses, widgets, notices) binds to the emitting Session, never whichever Session is foreground. Notices are live projection only, never persisted conversation entries.
+- **No custom TUI emulation:** Never emulate arbitrary custom TUI components, custom headers/footers/editors, raw terminal input listeners, or theme APIs; ignore unknown structured methods instead of rendering arbitrary JSON so extensions cannot execute presentation code in the Webview.

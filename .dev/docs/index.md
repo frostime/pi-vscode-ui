@@ -2,8 +2,8 @@
 title: FrostPi Engineering Guide
 description: Choose the source map, contract or workflow needed for a maintenance task.
 scope:
-  - /**
-updated: 2026-11-30
+  - "**"
+updated: 2026-12-10
 ---
 
 # FrostPi Engineering Guide
@@ -22,7 +22,7 @@ updated: 2026-11-30
 | How do browser messages, pinned views and draft handoff work? | `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md` |
 | Which Desktop invariants must host, navigation or renderer changes preserve? | `apps/desktop/SPEC.md` |
 | What spans shared UI layout, styles, themes and accessibility? | `.dev/docs/design/ui-spec.md`; feature-specific details stay with their feature |
-| Which Pi protocol assumptions cross module boundaries? | `.dev/docs/protocol/pi-rpc-compatibility.md` and the RPC package SPEC |
+| Which Pi protocol assumptions cross module boundaries? | `.dev/docs/protocol/pi-rpc-compatibility.md` and `packages/pi-rpc/SPEC.md` |
 | How should OMP support be extended without spreading runtime branches? | `.dev/docs/architecture/omp-compatibility.md`, for the two-layer design and ownership test |
 
 ## Choose a workflow

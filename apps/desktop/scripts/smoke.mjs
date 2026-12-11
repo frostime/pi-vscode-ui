@@ -192,8 +192,8 @@ async function selectProject(index) {
   await until(() => client.evaluate(`${rows}[${index}].getAttribute('aria-current')==='true'`), "Project selection");
 }
 async function newSession() {
-  await until(() => client.evaluate("Boolean(document.querySelector('.onboarding-actions .primary'))"), "empty Project New entry");
-  await client.evaluate("document.querySelector('.onboarding-actions .primary').click()");
+  await until(() => client.evaluate("Boolean(document.querySelector('.session-launcher .new-session'))"), "empty Project New entry");
+  await client.evaluate("document.querySelector('.session-launcher .new-session').click()");
   await until(() => client.evaluate("Boolean(document.querySelector('.cm-content'))"), "New session editor");
 }
 async function resumePicker() {
@@ -734,7 +734,7 @@ try {
   assert.equal(read.values["desktop.theme"], "dark");
   assert.equal(await client.evaluate("window.frostpiDesktop.settings({type:'arbitraryFileRead',path:'invalid'}).then(()=>false,()=>true)"), true);
   checks.push("settings read and invalid-operation rejection");
-  await client.evaluate("document.querySelector('.onboarding-actions .primary')?.click()");
+  await client.evaluate("document.querySelector('.session-launcher .new-session')?.click()");
   await until(() => client.evaluate("Boolean(document.querySelector('.cm-content[aria-label=\"Message Pi\"]'))"), "composer ready");
   await send("desktop-smoke-prompt");
   await until(() => client.evaluate("document.querySelector('.conversation')?.textContent.includes('desktop-smoke-prompt') || document.querySelector('.conversation-frame')?.textContent.includes('desktop-smoke-prompt')"), "conversation round trip");

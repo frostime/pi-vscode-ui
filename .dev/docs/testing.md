@@ -2,17 +2,17 @@
 title: Testing Strategy
 description: Select checks by changed responsibility, run isolated Host verification and interpret the results.
 scope:
-  - /apps/**/test/**
-  - /packages/**/test/**
-  - /scripts/test/**
-updated: 2026-11-03
+  - apps/**/test/**
+  - packages/**/test/**
+  - scripts/test/**
+updated: 2026-12-10
 ---
 
 # Testing Strategy
 
 ## Start with the changed responsibility
 
-Start with the affected file or package. [dual-maintenance](../../.agents/skills/dual-maintenance/SKILL.md) selects product ownership; a VS Code integration does not require a Desktop launch.
+Start with the affected file or package. `.agents/skills/dual-maintenance/SKILL.md` selects product ownership; a VS Code integration does not require a Desktop launch.
 
 | Responsibility | Test owner/environment |
 |---|---|
@@ -83,9 +83,9 @@ The E2E runner preserves caller proxies for SDK downloads, then sanitizes the is
 
 ### Windows native evidence
 
-An MSI release needs one real old-version → new-version upgrade on Windows, using a separate product identity/UpgradeCode, install directory and test profile. Confirm retained data, application usability, all-user/UAC installation and automatic reopen into the same profile. Check that Sessions across all Projects and pending New/Resume block installation, while checks/downloads remain usable; a downloaded version must remain installable after restart and offline without requesting latest. This change's real two-version upgrade remains unverified; compilation, extraction and GUI smoke are not substitutes. If UAC cannot run in the current environment, prepare a user-assisted run. Never uninstall or replace the user's normal product. Do not add cancellation recovery, rollback, tampered-package or payload-audit acceptance requirements.
+An MSI release needs one real old-version → new-version upgrade on Windows, using a separate product identity/UpgradeCode, install directory and test profile. Confirm retained data, application usability, all-user/UAC installation and automatic reopen into the same profile. Check that Sessions across all Projects and pending New/Resume block installation, while checks/downloads remain usable; a downloaded version must remain installable after restart and offline without requesting latest. Compilation, extraction and GUI smoke are not substitutes. If UAC cannot run in the current environment, prepare a user-assisted run. Never uninstall or replace the user's normal product. Do not add cancellation recovery, rollback, tampered-package or payload-audit acceptance requirements.
 
-Native automation (`apps/desktop/scripts/native-window.ps1`) must target only test-process windows. Regular smoke checks hide/restore and renderer-failure cleanup; its `manualChecks` lists tray right-click Exit/confirmation, which Windows menu automation cannot reliably exercise. For those checks, use `test:desktop:manual`, exit through the tray, reopen with `--reopen` and exit again; record the ZIP SHA and observed results separately. Do not relabel renderer-failure cleanup as normal Exit coverage.
+Native automation (`apps/desktop/scripts/native-window.ps1`) must target only test-process windows. Regular smoke checks hide/restore and renderer-failure cleanup; its `manualChecks` lists tray right-click Exit/confirmation and confirming no native WebView2 context menu appears beneath the transcript link menu, which Windows menu automation cannot reliably exercise. For those checks, use `test:desktop:manual`, exit through the tray, reopen with `--reopen` and exit again; record the ZIP SHA and observed results separately. Do not relabel renderer-failure cleanup as normal Exit coverage.
 
 `--native-dialogs` additionally exercises file/folder dialogs and clipboard preservation on an unlocked foreground desktop. Focus restrictions make that phase unverified, not passed; keep it opt-in. Composition events are not complete Windows IME acceptance.
 
