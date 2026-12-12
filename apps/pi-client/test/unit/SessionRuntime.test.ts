@@ -953,7 +953,7 @@ process.on("SIGTERM", () => process.exit(0));
   it("reconciles a complete retry lifecycle after settlement without duplicate completion", async () => {
     const dir = await mkdtemp(join(tmpdir(), "frostpi-retry-runtime-"));
     const configuration = runtimeConfiguration(streamingFixture);
-    const onAgentTurnCompleted = vi.fn();
+    const onAgentRunSettled = vi.fn();
     const runtime = new SessionRuntime(
       "retry-session",
       dir,
@@ -961,14 +961,14 @@ process.on("SIGTERM", () => process.exit(0));
       () => configuration,
       noProxyCredentials(),
       { error: vi.fn(), info: vi.fn() },
-      { onChange: vi.fn(), onEditorText: vi.fn(), onAgentTurnCompleted },
+      { onChange: vi.fn(), onEditorText: vi.fn(), onAgentRunSettled },
       host,
     );
     runtimes.push(runtime);
 
     await runtime.start();
     await runtime.sendPrompt("retry", []);
-    await waitFor(() => runtime.view.status === "ready" && onAgentTurnCompleted.mock.calls.length === 1);
+    await waitFor(() => runtime.view.status === "ready" && onAgentRunSettled.mock.calls.length === 1);
     await waitFor(() => conversationTurns(runtime.view)[0]?.userMessage?.sourceEntryId !== undefined);
 
     const projectedTurns = conversationTurns(runtime.view);
@@ -980,7 +980,7 @@ process.on("SIGTERM", () => process.exit(0));
         : ""
     ))).toEqual(["Partial response", "Transient provider error", "E2E response"]);
     expect(projectedTurns[0]?.items.filter((item) => item.type === "notice")).toHaveLength(1);
-    expect(onAgentTurnCompleted).toHaveBeenCalledTimes(1);
+    expect(onAgentRunSettled).toHaveBeenCalledExactlyOnceWith(runtime, "completed");
   });
 
   it("finalizes running tools when stopping or losing the Pi process", async () => {
@@ -1220,7 +1220,7 @@ process.on("SIGTERM", () => process.exit(0));
       () => configuration,
       noProxyCredentials(),
       { error: vi.fn(), info: vi.fn() },
-      { onChange: vi.fn(), onEditorText: vi.fn(), onAgentTurnCompleted: completed },
+      { onChange: vi.fn(), onEditorText: vi.fn(), onAgentRunSettled: completed },
       host,
     );
     runtimes.push(runtime);

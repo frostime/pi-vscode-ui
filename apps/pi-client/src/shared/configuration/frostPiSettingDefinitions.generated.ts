@@ -111,7 +111,7 @@ export const frostPiSettingDefinitions = {
     "type": "boolean",
     "default": false,
     "scope": "window",
-    "description": "Experimental: Notify when an agent turn completes, a session fails, or FrostPi waits for input while the application window is unfocused. VS Code uses a PowerShell toast on local Windows and falls back to a VS Code notification when native delivery is unavailable. Desktop supports native notifications in Windows MSI installations."
+    "description": "Experimental: While the application window is unfocused, notify when an agent run ends in success or error, a session fails, or FrostPi needs input. VS Code uses a PowerShell toast on local Windows and falls back to a VS Code notification when native delivery is unavailable. Desktop supports native notifications in Windows MSI installations."
   },
   "frostpi.network.proxy.mode": {
     "type": "string",

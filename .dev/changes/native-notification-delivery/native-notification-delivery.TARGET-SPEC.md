@@ -1,6 +1,6 @@
 # 系统通知：目标与验收
 
-状态：方案已修订，尚未实施。路径相对仓库根目录。技术路线与证据见同目录 `native-notification-delivery.METHOD.md`。
+状态：已实施，原生显示验收未完成。路径相对仓库根目录。技术路线与证据见同目录 `native-notification-delivery.METHOD.md`。
 
 ## 1. 用户目标与问题边界
 

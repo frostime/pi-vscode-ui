@@ -372,7 +372,7 @@ async function verifySettingsAndComposition() {
   await until(() => client.evaluate("!document.getElementById('setting-frostpi.notifications.experimental.enabled').disabled && document.querySelector('dialog .save').disabled"), "notification opt-in saved");
   assert.equal((await client.evaluate("window.frostpiDesktop.settings({type:'read'})")).values["frostpi.notifications.experimental.enabled"], true);
   const notificationDenied = await client.evaluate("window.__TAURI_INTERNALS__.invoke('plugin:notification|notify',{options:{title:'Must not display',body:'Renderer permission check'}}).then(()=>'',error=>String(error))");
-  assert.match(notificationDenied, /not allowed|denied/i, "Renderer must not send notifications directly through the plugin");
+  assert.match(notificationDenied, /not allowed|denied|(?:plugin|command)(?: notification| notify)? not found/i, "Renderer must not submit notifications through a plugin command");
   writeFileSync(join(directory, "native-notification-setting.png"), Buffer.from((await client.command("Page.captureScreenshot")).data, "base64"));
   await client.evaluate("document.getElementById('setting-frostpi.notifications.experimental.enabled').click()");
   await until(() => client.evaluate("!document.querySelector('dialog .save').disabled"), "disable notification draft");

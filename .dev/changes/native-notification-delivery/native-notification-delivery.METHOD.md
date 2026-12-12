@@ -1,6 +1,6 @@
-# 系统通知：核查证据与实现方法草案
+# 系统通知：核查证据与实现方法
 
-状态：已按用户的成本约束与隐藏窗口回退策略修订，产品修复未实施。目标见同目录 `native-notification-delivery.TARGET-SPEC.md`。路径相对仓库根目录。
+状态：已实施；自动化及原生验收范围见 §3。目标见同目录 `native-notification-delivery.TARGET-SPEC.md`。路径相对仓库根目录。
 
 ## 1. 已确认事实与未验证边界
 
@@ -44,9 +44,9 @@ pnpm --dir apps/desktop exec vitest run test/desktopHost.test.ts test/desktopBac
 pnpm --dir apps/vscode exec vitest run test/unit/showWindowsToast.test.ts
 ```
 
-它们确认现有完成/输入/进程失败选择、Host 的准备失败映射，以及 Extension 的脚本执行结果；没有覆盖最终回合错误和真实 Windows 投递。没有执行本轮方案的代码修改、Rust 编译、测试 MSI 安装或实际横幅验收。
+它们确认现有完成/输入/进程失败选择、Host 的准备失败映射，以及 Extension 的脚本执行结果；没有覆盖最终回合错误和真实 Windows 投递。这组基线结果不含产品修复后的验证。
 
-## 2. 推荐实现路线
+## 2. 实现路线
 
 先修已复现的共享漏提醒，再用现有 Windows 库替换过早报告成功的发送路径。OMP 状态问题单独构造最小复现并判断能否局部修正。每项修改必须能指出它消除的具体误报、漏报或交互风险。无需为通知引入重试、持久化、焦点监控或新的后台任务。
 
@@ -70,7 +70,7 @@ Registry 的 `#createRuntime` 绑定新 hook，保留未纳入集合的 process 
 
 先用现有 `OmpSessionRuntime.test.ts` 复现 A16：A 运行时排入 B，A 完成，B 经 `agent_start` 提升；不发送 assistant 终态消息，仅返回 B 的 `prompt_result { agentInvoked:true, status:"error" | "aborted", sessionSettled:true }`。分别验证 B 的状态和提醒。另测未提升就被恢复移除的 B 迟到返回中止、`sessionSettled:false`，A 必须继续运行。
 
-若复现，优先在两条正常提升路径复用同一处明确的身份关联。例如，在提升时用新 `turnId` 更新 OMP 已有请求登记中的对应 `queuedId` 目标，之后沿用 `takeResult` 和 `completeTurn`。不再建一份长期映射。不把恢复期间仅用于更新队列显示的消耗当成身份凭据。`removeQueuedPrompt() === false` 也可能源于 abort 或恢复，不能据此改写活跃回合。若无法低成本确认归属，单列未解决问题，不猜测、不重构队列。
+受控 OMP 已复现。两条正常提升路径都让回合沿用原队列项的唯一 ID，Runtime 只对同一 ID 调用 `completeTurn`，无需另建映射。恢复期间仅用于更新队列显示的消耗不转移身份。`removeQueuedPrompt() === false` 也可能源于 abort 或恢复，不能据此改写活跃回合。
 
 仅 `sessionSettled:true` 或独立 `session_settled` 进入公共收束路径。保留现有“三个成功回合仅提醒一次”的测试。A13–A14 覆盖普通 assistant 终态与混合结果；准入失败或被丢弃的请求不产生额外通知。
 
@@ -90,7 +90,13 @@ Registry 的 `#createRuntime` 绑定新 hook，保留未纳入集合的 process 
 
 Desktop 的 `native.message` 是异步操作。对备用提示所用的非等待调用，在适配层就地处理 rejection，沿用固定脱敏错误报告，不重试、不再弹框。保持用户确认操作的返回值和错误语义不变。
 
-## 3. 验证方法与实施顺序
+## 3. 验证结果与复查方法
+
+2026-12-12，`fix/native-notification-delivery`，文档提交 `86969e0` 上的实现工作区：
+
+- 修复前受控用例确认：Pi 重试耗尽不提醒，OMP 排队回合仅收到错误或中止终态时被判为完成。修复后相关用例通过，包括恢复后迟到的中止不影响其他回合。未连接真实 OMP 或模型。
+- `pnpm check` 全量通过（Vitest 1526 通过、1 跳过；工程脚本 13 通过）。锁定依赖 Rust 检查及测试通过（9 项）。`pnpm package:desktop` 与 `verifyArchive` 清单/哈希检查通过；本次 ZIP SHA-256 为 `d34918957eb4c8d6d12080257a184273d6b97212ff1fa0e04d1e98794ec9af56`。
+- Desktop Host 的提交失败、重新聚焦、隐藏与备用消息失败由受控测试覆盖。原生同步错误回传已核对调用链，未向 Windows 注入真实提交故障。未操作 GUI，A12 的 smoke 断言未实跑；未安装 MSI，A11 Windows 横幅显示未验证。
 
 复用现有 Registry 通知测试，先按 §1 加入 A1，观察基线失败。用现有受控 Pi 重试和 abort 测试覆盖 A2–A7，按 §2.2 补 OMP。不要连接真实模型或读取用户设置。
 
@@ -117,4 +123,4 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --features
 
 ## 4. 停止条件
 
-直接依赖路线尚未编译，OMP 结果单独到达的情况尚未运行复现。若需要维护第三方补丁、追踪长期历史或修改协议才能处理，先报告实际收益与额外成本，停止扩张。若 MSI 正常完成仍偶发漏弹，先查当次窗口状态、发送身份与 API 返回值。Node 初始聚焦值、首次显示后的状态发布和 Focused 事件中的重新查询只是排查线索，没有复现证据不改焦点链路。
+若后续仍需维护第三方补丁、追踪长期历史或修改协议才能处理，先报告实际收益与额外成本，停止扩张。若 MSI 正常完成仍偶发漏弹，先查当次窗口状态、发送身份与 API 返回值。Node 初始聚焦值、首次显示后的状态发布和 Focused 事件中的重新查询只是排查线索，没有复现证据不改焦点链路。
