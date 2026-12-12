@@ -841,7 +841,7 @@ export class ConversationProjection {
     this.#resetStreamingAssistant({ keepPendingResponse: true });
 
     const timestamp = numericValue(message.timestamp) ?? promoted.timestamp;
-    const turn = this.#createUserTurn(promoted.text, promoted.images, timestamp);
+    const turn = this.#createUserTurn(promoted.text, promoted.images, timestamp, promoted.id);
     this.#store.appendItem(turn);
     this.#activeTurnId = turn.id;
     this.#markLiveTurnEligible(turn.id);
@@ -884,7 +884,7 @@ export class ConversationProjection {
   #promoteNextQueuedPrompt(): AgentTurnView | undefined {
     const next = this.#takeNextQueuedPrompt();
     if (!next) return undefined;
-    const turn = this.#createUserTurn(next.text, next.images, next.timestamp);
+    const turn = this.#createUserTurn(next.text, next.images, next.timestamp, next.id);
     this.#store.appendItem(turn);
     return turn;
   }
@@ -982,6 +982,7 @@ export class ConversationProjection {
     text: string,
     images: readonly WebviewImageInput[] | readonly ImageAttachmentView[],
     timestamp: number,
+    promotedId?: string,
   ): AgentTurnView & { userMessage: ConversationMessageView } {
     const blocks: MessageBlockView[] = [];
     if (text) blocks.push({ type: "text", text });
@@ -995,7 +996,8 @@ export class ConversationProjection {
       timestamp,
     };
     return {
-      id: `turn-${message.id}`,
+      // Only an actual promotion transfers identity. Recovery consumes display slots without this guarantee.
+      id: promotedId ?? `turn-${message.id}`,
       type: "turn",
       userMessage: message,
       items: [],

@@ -1007,6 +1007,16 @@ process.stdin.on("data", chunk => {
         process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
         continue;
       }
+      if (command.message === "provider-error") {
+        process.stdout.write(JSON.stringify(response) + "\n");
+        for (const willRetry of [true, false]) {
+          process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
+          process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", timestamp: Date.now(), stopReason: "error", errorMessage: "private provider details", content: [] } }) + "\n");
+          process.stdout.write(JSON.stringify({ type: "agent_end", willRetry }) + "\n");
+        }
+        process.stdout.write(JSON.stringify({ type: "agent_settled" }) + "\n");
+        continue;
+      }
       if (command.message === "complete") {
         process.stdout.write(JSON.stringify(response) + "\n");
         process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
@@ -1069,10 +1079,18 @@ process.on("SIGTERM", () => process.exit(0));
     await waitFor(() => registry.snapshot().activeSession?.status === "ready");
     expect(hostMocks.systemToast).toHaveBeenCalledTimes(2);
 
+    hostMocks.systemToast.mockResolvedValueOnce(false);
+    await registry.sendPrompt(sessionId, "provider-error", []);
+    await waitFor(() => conversationTurns(registry.snapshot().activeSession).at(-1)?.status === "error");
+    await waitFor(() => registry.snapshot().activeSession?.status === "ready");
+    expect(hostMocks.systemToast).toHaveBeenCalledTimes(3);
+    expect(hostMocks.showError).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/turn failed/i));
+    expect(hostMocks.systemToast.mock.calls.at(-1)?.join(" ")).not.toContain("private provider details");
+
     await registry.sendPrompt(sessionId, "fail", []);
     await waitFor(() => registry.snapshot().activeSession?.status === "failed");
-    await waitFor(() => hostMocks.systemToast.mock.calls.length === 3);
-    expect(hostMocks.showError).not.toHaveBeenCalled();
+    await waitFor(() => hostMocks.systemToast.mock.calls.length === 4);
+    expect(hostMocks.showError).toHaveBeenCalledOnce();
   });
 
   it("routes set_editor_text by Session identity regardless of sidebar selection", async () => {

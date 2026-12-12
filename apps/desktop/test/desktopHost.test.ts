@@ -17,12 +17,12 @@ import { createDesktopHost as createHost, type DesktopHostOptions } from "../src
 import type { DesktopNative } from "../src/main/desktopNative.js";
 import type { DesktopUpdateNativeView } from "../src/shared/desktopUpdates.js";
 const native = {
-  focused: () => false, systemToast: vi.fn(), message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+  focused: () => false, systemToast: vi.fn(), message: vi.fn().mockResolvedValue(undefined), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
   writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
   updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
 } satisfies DesktopNative;
-function createDesktopHost(options: Omit<DesktopHostOptions, "native">) {
-  return createHost({ ...options, native });
+function createDesktopHost(options: Omit<DesktopHostOptions, "native" | "isVisible">) {
+  return createHost({ ...options, native, isVisible: () => true });
 }
 import { DesktopProjects } from "../src/main/desktopProjects.js";
 import { DesktopSettingsStore } from "../src/main/settings/DesktopSettingsStore.js";
@@ -77,12 +77,25 @@ describe("createDesktopHost", () => {
     expect(targets).toHaveLength(3);
   });
 
-  it("reports native notification preparation failures through the shared unavailable result", async () => {
+  it("reports native notification submission failures through the shared unavailable result", async () => {
     const host = createDesktopHost({ projects: new DesktopProjects(), interactions: interactions() as unknown as DesktopInteractions });
     await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(true);
 
-    native.systemToast.mockRejectedValueOnce(new Error("Native notification preparation failed"));
+    native.systemToast.mockRejectedValueOnce(new Error("Native notification submission failed"));
     await expect(host.systemToast!("Turn completed", "A session completed.")).resolves.toBe(false);
+  });
+
+  it("handles rejected fallback dialogs without logging the message or native error", async () => {
+    const host = createDesktopHost({ projects: new DesktopProjects(), interactions: interactions() as unknown as DesktopInteractions });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      native.message.mockRejectedValueOnce(new Error("private native error"));
+      host.window.showError("private details");
+      await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+      expect(log.mock.calls.flat().join(" ")).not.toContain("private");
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("passes file filters to the finite native service", async () => {

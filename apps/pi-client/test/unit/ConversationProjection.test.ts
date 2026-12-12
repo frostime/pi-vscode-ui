@@ -495,11 +495,12 @@ describe("ConversationProjection", () => {
     projection.applyEvent({ type: "agent_start" });
     projection.applyEvent({ type: "message_start", message: { role: "user", content: "first", timestamp: 1 } });
     projection.enqueueFollowUp("afterward", [], 2);
-    projection.enqueueSteer("redirect now", [], 3);
+    const steerId = projection.enqueueSteer("redirect now", [], 3);
 
     projection.applyEvent({ type: "message_start", message: { role: "user", content: "redirect now", timestamp: 3 } });
     expect(projection.read().queuedSteers).toEqual([]);
     expect(projection.read().queuedFollowUps.map((item) => item.text)).toEqual(["afterward"]);
+    expect(turns(projection.read().items).at(-1)?.id).toBe(steerId);
 
     projection.applyEvent({ type: "message_start", message: { role: "user", content: "afterward", timestamp: 2 } });
     expect(turns(projection.read().items).map((turn) => userText(turn))).toEqual(["first", "redirect now", "afterward"]);

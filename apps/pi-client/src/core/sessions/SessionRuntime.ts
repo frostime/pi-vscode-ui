@@ -63,7 +63,8 @@ export interface SessionRuntimeHost {
 export interface SessionRuntimeHooks {
   onChange(runtime: SessionRuntime): void;
   onEditorText(runtime: SessionRuntime, text: string): void;
-  onAgentTurnCompleted?(runtime: SessionRuntime): void;
+  /** Last turn only, once the run (including queued OMP work) has settled. */
+  onAgentRunSettled?(runtime: SessionRuntime, outcome: "completed" | "error"): void;
   onExtensionCommandCompletionUnconfirmed?(runtime: SessionRuntime, message: string): void;
 }
 
@@ -996,8 +997,15 @@ export class SessionRuntime {
     const result = this.#ompPrompts?.takeResult(event);
     if (result) {
       if (!result.agentInvoked || result.status !== "completed") {
-        if ("queuedId" in result.target) this.#conversation.removeQueuedPrompt(result.target.queuedId);
-        else this.#conversation.completeTurn(result.target.turnId, result.status);
+        if ("queuedId" in result.target) {
+          const { queuedId } = result.target;
+          // A promoted turn keeps this id. A removed prompt must never target a different running turn.
+          if (!this.#conversation.removeQueuedPrompt(queuedId) && result.agentInvoked) {
+            this.#conversation.completeTurn(queuedId, result.status);
+          }
+        } else {
+          this.#conversation.completeTurn(result.target.turnId, result.status);
+        }
         if (!result.agentInvoked && result.error) this.#conversation.appendNotice(result.error, "error");
       }
       // A prompt ending is not necessarily a session ending. Only OMP's explicit
@@ -1031,7 +1039,9 @@ export class SessionRuntime {
       this.#abortRequested = false;
       this.#stopLiveStatsRefresh();
       const settledTurn = settlingTurnId ? conversationTurns(this.view).find((turn) => turn.id === settlingTurnId) : undefined;
-      if (!abortRequested && settledTurn?.status === "completed") this.#hooks.onAgentTurnCompleted?.(this);
+      if (!abortRequested && (settledTurn?.status === "completed" || settledTurn?.status === "error")) {
+        this.#hooks.onAgentRunSettled?.(this, settledTurn.status);
+      }
       void this.#refreshAfterSettled();
     }
     if (event.type === "compaction_end") void this.#refreshAfterCompaction();

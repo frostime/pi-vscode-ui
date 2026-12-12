@@ -13,7 +13,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "~2.12.5", features = ["tray-icon"] }
 # Rust APIs only: never grant renderer updater or notification permissions.
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
-tauri-plugin-notification = "=2.8.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dunce = "1"
@@ -25,6 +24,7 @@ tokio = { version = "1", features = ["sync", "time"] }
 # with_webview exposes this controller type; upgrade its binding together with Tauri.
 webview2-com = "=0.39.1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security", "Win32_UI_Shell"] }
+tauri-winrt-notification = "=0.8.1"
 
 [dev-dependencies]
 tauri = { version = "~2.12.5", features = ["test"] }

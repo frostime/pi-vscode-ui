@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 use tauri::Manager;
+use tauri_winrt_notification::Toast;
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
 
 const MAX_LAUNCH_TARGET_BYTES: usize = 4096;
@@ -20,14 +21,26 @@ pub fn execute(app: &tauri::AppHandle, packet: &Value) -> Result<Value, String> 
     };
     match packet["operation"].as_str() {
         Some("systemToast") => {
-            use tauri_plugin_notification::NotificationExt;
-            // MSI supplies the AUMID shortcut. Windows owns banner visibility and sound.
-            app.notification()
-                .builder()
+            let exe =
+                std::env::current_exe().map_err(|_| "Could not prepare system notification")?;
+            let directory = exe
+                .parent()
+                .ok_or("Could not prepare system notification")?;
+            // A Cargo run has no installed shortcut; keep the PowerShell identity Windows
+            // already registers. MSI installs send with their Start-menu shortcut's identity.
+            let app_id =
+                if directory.ends_with(r"target\debug") || directory.ends_with(r"target\release") {
+                    Toast::POWERSHELL_APP_ID
+                } else {
+                    app.config().identifier.as_str()
+                };
+            // Submission only: Windows owns delivery and banner visibility; the toast is silent.
+            Toast::new(app_id)
                 .title(text(0)?)
-                .body(text(1)?)
+                .text1(text(1)?)
+                .sound(None)
                 .show()
-                .map_err(|_| "Could not prepare system notification")?;
+                .map_err(|_| "Could not submit system notification")?;
             Ok(Value::Null)
         }
         Some("appearance") => {

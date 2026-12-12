@@ -191,7 +191,7 @@ function handle(command) {
         const assistantMessage = {
           role: "assistant",
           timestamp: timestamp + 1,
-          stopReason: "stop",
+          stopReason: command.message === "provider-error" ? "error" : "stop",
           content: [{ type: "text", text: command.message === "mermaid" ? "```mermaid\nflowchart LR\nA[Shared] --> B[Desktop]\n```" : command.message === "typography" ? "Typography text\n\n```ts\nconst shared = true;\n```" : "E2E response" }],
         };
         event({ type: "message_start", message: assistantMessage });

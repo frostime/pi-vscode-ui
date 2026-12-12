@@ -110,7 +110,7 @@ export const settingsPages: readonly SettingsPage[] = [
         { key: "frostpi.diagnostics.level", label: "Log detail level", description: "Controls diagnostic verbosity. Prompts and model content are not logged.", enumLabels: { error: "Errors only", info: "Standard", debug: "Debug" } },
       ] },
       { title: "Notifications", settings: [
-        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "Notify when an agent turn completes, a session fails, or FrostPi needs your input, but only while the app is unfocused. Requires the Windows MSI installation." },
+        { key: "frostpi.notifications.experimental.enabled", label: "Native notifications", description: "While the app is unfocused, notify when an agent run ends in success or error, a session fails, or FrostPi needs input. Requires the Windows MSI installation." },
       ] },
     ],
   },

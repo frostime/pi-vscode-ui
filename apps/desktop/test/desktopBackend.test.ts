@@ -25,7 +25,7 @@ async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun 
   const handlers = new Map<string, (value: unknown) => Promise<unknown>>();
   const events: Array<{ channel: string; value: unknown }> = [];
   const native = {
-    focused: vi.fn(() => true), systemToast: vi.fn(), message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+    focused: vi.fn(() => true), systemToast: vi.fn(), message: vi.fn().mockResolvedValue(undefined), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
     writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
     updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
   } satisfies DesktopNative;
@@ -66,6 +66,27 @@ describe("Desktop backend assembly", () => {
     await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledTimes(2));
     expect(backend.registry.sessionView(id)?.status).toBe("failed");
     expect(native.message).not.toHaveBeenCalled();
+  });
+
+  it.each(["visible", "hidden", "refocused"])("checks the window after a notification fails (%s)", async (state) => {
+    const { backend, native, options } = await fixture();
+    await backend.settingsStore.update("frostpi.notifications.experimental.enabled", true);
+    const id = await backend.registry.createSession();
+    if (!id) throw new Error("Expected a new Session");
+    await vi.waitFor(() => expect(backend.registry.sessionView(id)?.status).toBe("ready"));
+    native.focused.mockReturnValue(false);
+    const visible = vi.spyOn(options.transport, "visible").mockReturnValue(state !== "hidden");
+    let rejectSubmission!: (error: Error) => void;
+    native.systemToast.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectSubmission = reject; }));
+    await backend.registry.sendPrompt(id, "provider-error", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledOnce());
+    expect(native.message).not.toHaveBeenCalled();
+    if (state === "refocused") native.focused.mockReturnValue(true);
+    rejectSubmission(new Error("Submission failed"));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    visible.mockReturnValue(true);
+    if (state === "visible") expect(native.message).toHaveBeenCalledExactlyOnceWith("error", expect.stringMatching(/turn failed/i));
+    else expect(native.message).not.toHaveBeenCalled();
   });
 
   it("requires exit confirmation for a running background Session, but not an idle Pi process", async () => {

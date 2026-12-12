@@ -71,10 +71,55 @@ describe("bounded OMP runtime commands", () => {
     await fixture.start(runtime);
     await runtime.sendPrompt("/skill:test dropped-before-agent", []);
     expect(turns(runtime.view).at(-1)?.status).toBe("aborted");
-    expect(fixture.completed).not.toHaveBeenCalled();
+    expect(fixture.settled).not.toHaveBeenCalled();
     expect(runtime.view.isStreaming).toBe(false);
     expect(runtime.view.queuedSteers).toEqual([]);
     expect(runtime.view.queuedFollowUps).toEqual([]);
+  });
+
+  it.each([
+    ["result-error", "error"],
+    ["result-aborted", "aborted"],
+  ] as const)("preserves a promoted prompt's %s without an assistant terminal message", async (message, status) => {
+    const fixture = await createFixture();
+    const runtime = fixture.runtime();
+    await fixture.start(runtime);
+    await runtime.sendPrompt("hold", []);
+    await vi.waitFor(() => expect(runtime.view.isStreaming).toBe(true));
+    await runtime.sendPrompt(message, [], "followUp");
+    await writeFile(fixture.release, "release");
+    await vi.waitFor(() => expect(runtime.view.isStreaming).toBe(false));
+    expect(turns(runtime.view).map((turn) => turn.status)).toEqual(["completed", status]);
+    if (status === "error") expect(fixture.settled).toHaveBeenCalledExactlyOnceWith(runtime, "error");
+    else expect(fixture.settled).not.toHaveBeenCalled();
+  });
+
+  it("reports only the last outcome when a queued error is followed by success", async () => {
+    const fixture = await createFixture();
+    const runtime = fixture.runtime();
+    await fixture.start(runtime);
+    await runtime.sendPrompt("hold", []);
+    await vi.waitFor(() => expect(runtime.view.isStreaming).toBe(true));
+    await runtime.sendPrompt("result-error", [], "steer");
+    await runtime.sendPrompt("next", [], "followUp");
+    await writeFile(fixture.release, "release");
+    await vi.waitFor(() => expect(runtime.view.isStreaming).toBe(false));
+    expect(turns(runtime.view).map((turn) => turn.status)).toEqual(["completed", "error", "completed"]);
+    expect(fixture.settled).toHaveBeenCalledExactlyOnceWith(runtime, "completed");
+  });
+
+  it("does not apply a recovered prompt's late abort to the running turn", async () => {
+    const fixture = await createFixture();
+    const runtime = fixture.runtime();
+    await fixture.start(runtime);
+    await runtime.sendPrompt("hold", []);
+    await vi.waitFor(() => expect(runtime.view.isStreaming).toBe(true));
+    await runtime.sendPrompt("recover", [], "followUp");
+    expect((await runtime.restoreQueuedPrompts()).recoveredCount).toBe(1);
+    // The next acknowledgement follows the removed request's terminal event on the wire.
+    await runtime.sendPrompt("next", [], "followUp");
+    expect(turns(runtime.view).map((turn) => turn.status)).toEqual(["running"]);
+    expect(fixture.settled).not.toHaveBeenCalled();
   });
 
   it("keeps other work running after a queued rejection and delivers skills Steer before Queue", async () => {
@@ -100,7 +145,7 @@ describe("bounded OMP runtime commands", () => {
       [{ type: "text", text: "/skill:test later" }],
     ]);
     expect(turns(runtime.view).map((turn) => turn.status)).toEqual(["completed", "completed", "completed"]);
-    expect(fixture.completed).toHaveBeenCalledTimes(1);
+    expect(fixture.settled).toHaveBeenCalledExactlyOnceWith(runtime, "completed");
   });
 });
 
@@ -138,12 +183,15 @@ function begin(command) {
 }
 function finish() {
   const command = active;
-  const message = { role: "assistant", timestamp: entries.length + 1, stopReason: "stop", content: [{ type: "text", text: "ok" }] };
-  persist("message", { message });
-  write({ type: "message_start", message }); write({ type: "message_end", message });
+  const status = command.message.startsWith("result-") ? command.message.slice(7) : "completed";
+  if (status === "completed") {
+    const message = { role: "assistant", timestamp: entries.length + 1, stopReason: "stop", content: [{ type: "text", text: "ok" }] };
+    persist("message", { message });
+    write({ type: "message_start", message }); write({ type: "message_end", message });
+  }
   write({ type: "agent_end", messages: [] }); active = null;
   const next = steers.shift() ?? followUps.shift();
-  write({ type: "prompt_result", id: command.id, agentInvoked: true, status: "completed", sessionSettled: !next });
+  write({ type: "prompt_result", id: command.id, agentInvoked: true, status, sessionSettled: !next });
   if (next) { begin(next); finish(); } else write({ type: "session_settled" });
 }
 setInterval(() => { if (active?.message === "hold" && fs.existsSync(release)) finish(); }, 10);
@@ -158,7 +206,12 @@ process.stdin.on("data", chunk => {
     else if (command.type === "get_available_models") response.data = { models: [] };
     else if (command.type === "get_session_stats") response.data = { userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: entries.length, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }, cost: 0 };
     else if (command.type === "get_entries") response.data = { entries: command.since ? entries.slice(entries.findIndex(entry => entry.id === command.since) + 1) : entries, leafId: leaf };
-    else if (command.type === "prompt") {
+    else if (command.type === "remove_queued_message") {
+      const removed = followUps.shift();
+      write({ ...response, data: { removed: true } });
+      write({ type: "prompt_result", id: removed.id, agentInvoked: true, status: "aborted", sessionSettled: false });
+      continue;
+    } else if (command.type === "prompt") {
       const sent = JSON.parse(fs.readFileSync(submissions, "utf8")); sent.push(command.message); fs.writeFileSync(submissions, JSON.stringify(sent));
       if (command.message.includes("dropped-before-agent")) {
         write({ type: "prompt_result", id: command.id, agentInvoked: true, status: "aborted", sessionSettled: !active });
@@ -179,7 +232,7 @@ process.stdin.on("data", chunk => {
 process.on("SIGTERM", () => process.exit(0));
 `);
   const initialized = new WeakSet<InstanceType<typeof SessionRuntime>>();
-  const completed = vi.fn();
+  const settled = vi.fn();
   function runtime() {
     const configuration: FrostPiConfiguration = {
       piExecutable: fake, runtimeCompatibility: "oh-my-pi", piArguments: [], sendOnEnter: true, streamingBehavior: "followUp",
@@ -193,7 +246,7 @@ process.on("SIGTERM", () => process.exit(0));
       { error: vi.fn(), info: vi.fn() }, {
         onChange: (current) => { if (current.view.stats) initialized.add(current); },
         onEditorText: vi.fn(),
-        onAgentTurnCompleted: completed,
+        onAgentRunSettled: settled,
       }, host);
     runtimes.push(runtime);
     return runtime;
@@ -202,7 +255,7 @@ process.on("SIGTERM", () => process.exit(0));
     await runtime.start(sessionFile);
     await vi.waitFor(() => expect(initialized.has(runtime)).toBe(true));
   }
-  return { runtime, start, history, submissions, release, completed };
+  return { runtime, start, history, submissions, release, settled };
 }
 
 function turns(view: Readonly<SessionViewModel>): AgentTurnView[] {

@@ -30,7 +30,7 @@ export interface RegistryToast {
   message: string;
 }
 
-type SystemNotificationEvent = "inputRequired" | "failed" | "completed";
+type SystemNotificationEvent = "inputRequired" | "sessionFailed" | "completed" | "error";
 type DiscoverSessionWorkingDirectories = typeof discoverSessionWorkingDirectories;
 
 /** Title FrostPi shows until Pi names the session; also the marker for an unnamed record. */
@@ -1047,7 +1047,7 @@ export class SessionRegistry {
       {
         // A Fork still running in its own process is not a Session yet; nothing it reports reaches the collection.
         onChange: (runtime) => { if (!this.#processForks.has(runtime.id)) this.#handleRuntimeChange(runtime); },
-        onAgentTurnCompleted: (runtime) => { if (!this.#processForks.has(runtime.id)) void this.#showSystemNotification(runtime, "completed"); },
+        onAgentRunSettled: (runtime, outcome) => { if (!this.#processForks.has(runtime.id)) void this.#showSystemNotification(runtime, outcome); },
         onExtensionCommandCompletionUnconfirmed: (runtime, message) => { if (!this.#processForks.has(runtime.id)) this.#toastEmitter.fire({ level: "warning", message }); },
         onEditorText: (runtime, text) => { if (!this.#processForks.has(runtime.id)) this.#setComposerTextEmitter.fire({ sessionId: runtime.id, text }); },
       },
@@ -1246,7 +1246,7 @@ export class SessionRegistry {
     }
     if (inputRequired) void this.#showSystemNotification(runtime, "inputRequired");
     if (previousStatus && previousStatus !== "failed" && view.status === "failed") {
-      void this.#showSystemNotification(runtime, "failed");
+      void this.#showSystemNotification(runtime, "sessionFailed");
     }
     const metadataChanged = Boolean(previous && (
       previous.title !== view.title ||
@@ -1280,17 +1280,18 @@ export class SessionRegistry {
     const scope = this.#configurationScopeCwd(runtime.view.cwd);
     if (!readConfiguration(this.#host, scope).experimentalNotificationsEnabled) return;
     const backgroundSession = runtime.id !== this.#activeSessionId;
-    const message = event === "inputRequired"
-      ? backgroundSession ? "A background FrostPi session is waiting for input." : "FrostPi is waiting for your input."
-      : event === "completed"
-        ? backgroundSession ? "A background FrostPi session completed an agent turn." : "FrostPi completed an agent turn."
-        : "A FrostPi session failed. Open the session for details.";
+    const message = {
+      inputRequired: backgroundSession ? "A background FrostPi session is waiting for input." : "FrostPi is waiting for your input.",
+      completed: backgroundSession ? "A background FrostPi session completed an agent turn." : "FrostPi completed an agent turn.",
+      error: backgroundSession ? "An agent turn failed in a background FrostPi session." : "A FrostPi agent turn failed.",
+      sessionFailed: "A FrostPi session failed. Open the session for details.",
+    }[event];
     const title = event === "completed" ? "FrostPi turn completed" : "FrostPi needs your attention";
-    const shown = this.#host.systemToast ? await this.#host.systemToast(title, message) : false;
-    if (!shown && !this.#host.window.focused()) {
-      if (event === "failed") this.#host.window.showError(message);
-      else this.#host.window.showInformation(message);
-    }
+    const submitted = await this.#host.systemToast?.(title, message);
+    const window = this.#host.window;
+    if (submitted || window.focused() || window.canShowNotificationFallback?.() === false) return;
+    if (event === "sessionFailed" || event === "error") window.showError(message);
+    else window.showInformation(message);
   }
 
   #scheduleChange(): void {

@@ -27,7 +27,7 @@
 ## Persistence, settings & notifications
 
 - **Fail-closed JSON stores (`DesktopSettingsStore.ts`, `DesktopStateStore.ts`):** Only Sessions admitted by `SessionPersistence` may appear in persisted Project mappings or last-viewed selections. Report shutdown saved only after flushing both Registry and Desktop metadata to `state.json`. If `settings.json` or `state.json` fails load/validation, preserve the file and block writes until a valid load—never overwrite with defaults. Loading never rewrites files, and saving settings never stops or restarts a running Pi child.
-- **Native notifications (`ClientHost.systemToast`):** Windows MSI supports opt-in display-only notifications; shared Registry owns event selection, focus suppression, and text. MSI shortcut AppUserModelID must match the sender. Preparation failures return the Host unavailable result rather than rejecting out of Registry's fire-and-forget path.
+- **Native notifications (`ClientHost.systemToast`):** Windows MSI supports opt-in display-only notifications; shared Registry owns event selection, focus suppression, and text. `src-tauri/src/native.rs` submits each toast synchronously with sound disabled, so success reports that the native API accepted the request—not that Windows displayed a banner. Installed builds send as the bundle identifier registered on the MSI Start-menu shortcut; `target/debug` and `target/release` runs keep the PowerShell identity Windows already registers. Submission failures return the Host unavailable result rather than rejecting out of Registry's fire-and-forget path; Desktop keeps its message fallback only while the main window is visible.
 
 ## Application updates
 

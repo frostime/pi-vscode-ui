@@ -104,7 +104,9 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await navigation.selectProject(project.id);
     resume.hide();
   };
+  const isVisible = () => !disposed && transport.visible();
   const host = createDesktopHost({
+    isVisible,
     native, projects, interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
     clientVersion: options.clientVersion,
     openSettings: (target) => {
@@ -186,7 +188,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const visibility = host.createEventEmitter<boolean>();
   const connection = new WebviewConnection(registry, {
     surface: { kind: "sidebar" },
-    isVisible: () => !disposed && transport.visible(),
+    isVisible,
     postMessage: (message) => {
       return Promise.resolve(publish("frostpi:client:out", message));
     },
