@@ -584,6 +584,32 @@ describe("ConversationProjection", () => {
     expect(projection.read().queuedFollowUps).toEqual([]);
   });
 
+  it("never promotes local-only held prompts on agent_start or user message events", () => {
+    const projection = new ConversationProjection();
+    const heldId = projection.enqueueFollowUp("held for compaction", [], 1);
+    projection.holdQueuedPrompt(heldId);
+    expect(projection.hasPromotableQueuedPrompts()).toBe(false);
+
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({
+      type: "message_start",
+      message: { role: "custom", customType: "notice", content: "background done", display: true, timestamp: 2 },
+    });
+    expect(turns(projection.read().items)).toEqual([]);
+    expect(projection.read().queuedFollowUps.map((prompt) => prompt.text)).toEqual(["held for compaction"]);
+  });
+
+  it("keeps an initial optimistic user turn when a steer queues before agent_start arrives", () => {
+    const projection = new ConversationProjection();
+    const firstTurnId = projection.appendUserPrompt("first", [], 1);
+    projection.enqueueSteer("second steer", [], 2);
+
+    projection.applyEvent({ type: "agent_start" });
+    projection.applyEvent({ type: "message_start", message: { role: "user", content: "first", timestamp: 1 } });
+    expect(turns(projection.read().items).map((turn) => [turn.id, userText(turn)])).toEqual([[firstTurnId, "first"]]);
+    expect(projection.read().queuedSteers.map((prompt) => prompt.text)).toEqual(["second steer"]);
+  });
+
   it("does not reuse a completed turn's assistant correlation for the next turn", () => {
     const projection = new ConversationProjection();
     const firstTurnId = projection.appendUserPrompt("first", [], 1);

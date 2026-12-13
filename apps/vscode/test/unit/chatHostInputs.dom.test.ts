@@ -201,6 +201,22 @@ describe("response metrics", () => {
 });
 
 describe("explicit Composer host inputs", () => {
+  it("keeps Composer sendable with Steer/Queue and Stop compaction while disabling pickers during compaction", async () => {
+    setDraft("session", "webview", { text: "queued during compact", images: [] });
+    const view = composer(false, undefined, {
+      status: "ready",
+      isStreaming: false,
+      isCompacting: true,
+      model: { id: "model", provider: "example", reasoning: true },
+    });
+    expect(view.getByRole("button", { name: "Send as Steer" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Stop compaction" })).toBeTruthy();
+    expect(view.container.querySelector<HTMLButtonElement>(".model-picker-trigger")?.disabled).toBe(true);
+    expect(view.container.querySelector<HTMLButtonElement>(".thinking-trigger-button")?.disabled).toBe(true);
+    await fireEvent.click(view.getByRole("button", { name: "Stop compaction" }));
+    expect(bridge.post).toHaveBeenCalledWith({ type: "abort", sessionId: "session" });
+  });
+
   it("submits the exact reference marker and path, and restores its chip after a failed send", async () => {
     const text = "Review ref:`reports/Long report.tex:23-23` without inserting its contents";
     setDraft("session", "webview", { text, images: [] });
