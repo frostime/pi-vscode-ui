@@ -1,12 +1,12 @@
 ---
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-13
 source: https://github.com/frostime/pi-vscode-ui/pull/19
 ---
 
 # PR #19、#30、#47：消息队列与文件引用
 
-**状态：暂缓。维护者决定这三个 PR 不纳入以本地 `quasi-main@fa220b7` 为基线的本轮改动。** 后续恢复处理时，#19 与 #30 必须一起处理，#47 放在同组。这里只记录待办及接手注意事项，不表示已经通过评审，也不确定合并顺序或发布时间。
+**状态：已恢复处理，维护者确认纳入本轮候选批次，尚未评审通过或合入。** 后续状态、当前基线（`main@5011ef5`）与分项评审关注点以 [`.dev/changes/queue-and-references-batch/README.md`](../changes/queue-and-references-batch/README.md) 为准。以下保留 2026-12-06 暂缓时的初筛上下文。
 
 ## 待处理范围
 
