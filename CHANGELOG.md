@@ -6,10 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-12
+
 ### Changed
 
 - Extension request titles now keep a 3.5-line preview with an expand toggle instead of clipping to one ellipsized line.
 - The start page now groups **New session** with an attached temporary-session button and sets **Resume session** beside them; the temporary-session tooltip states that the session is never saved.
+
+### Fixed
+
+- Desktop fails to invoke system notification on agent settled.
 
 ## [0.17.4] - 2026-12-09
 
@@ -686,7 +692,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...HEAD
+[0.17.5]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.2...v0.17.3
 [0.17.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...v0.17.1
