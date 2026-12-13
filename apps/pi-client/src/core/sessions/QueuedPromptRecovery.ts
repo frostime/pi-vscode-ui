@@ -1,13 +1,21 @@
 import { randomUUID } from "node:crypto";
 
-import type { PiRpcApi, RpcClearQueueResult, RpcImageContent, RpcRemoveQueuedMessageResult } from "@frostime/pi-rpc";
+import type { PiRpcApi, RpcClearQueueResult, RpcImageContent, RpcRemoveQueuedMessageResult, StreamingBehavior } from "@frostime/pi-rpc";
 
+import type { WebviewImageInput } from "../../shared/bridge/webviewToHost.js";
 import type { ComposerDraftImageView } from "../../shared/model/composerDraftModel.js";
 import type { QueuedPromptRecoveryOutcome, QueuedPromptRecoveryView, QueuedPromptRecoveryWarning } from "../../shared/model/queuedPromptRecoveryModel.js";
 import type { AttachmentLimitsView } from "../../shared/model/sessionViewModel.js";
 import { normalizeImageAttachments } from "../attachments/normalizeImageAttachment.js";
 import type { RuntimeCompatibility } from "../configuration/runtimeCompatibility.js";
 import type { ConversationProjection } from "../conversation/ConversationProjection.js";
+
+export interface HeldQueuedPrompt {
+  queuedId: string;
+  text: string;
+  images: WebviewImageInput[];
+  streamingBehavior: StreamingBehavior;
+}
 
 interface RecoveryOptions {
   api: Pick<PiRpcApi, "clearQueue" | "removeOmpQueuedMessage">;
@@ -16,6 +24,9 @@ interface RecoveryOptions {
   readAvailability(): "ready" | "compacting" | "unavailable";
   getAttachmentLimits(): AttachmentLimitsView;
   onChange(): void;
+  held?: () => readonly HeldQueuedPrompt[];
+  releaseHeld?: (queuedIds: readonly string[]) => void;
+  waitForDrain?: () => Promise<void>;
 }
 
 /** One child process's non-aborting recovery, not a second queue or an agent-turn lock. */
@@ -54,8 +65,10 @@ export class QueuedPromptRecovery {
     this.#recovering = true;
     this.#options.onChange();
     try {
+      await this.#options.waitForDrain?.();
       await Promise.allSettled([...this.#admissions]);
       this.#assertAvailable();
+      if (this.#allPendingHeld()) return this.#withdrawHeld();
       const { queuedSteers, queuedFollowUps } = this.#options.conversation.read();
       const candidates = [
         ...queuedSteers.map((prompt) => ({ prompt, queue: "steering" as const })),
@@ -135,12 +148,55 @@ export class QueuedPromptRecovery {
   #unavailableReason(): QueuedPromptRecoveryView["reason"] {
     const availability = this.#options.readAvailability();
     if (availability === "unavailable") return "session-unavailable";
-    if (availability === "compacting") return "compacting";
+    const allHeld = this.#allPendingHeld();
+    if (availability === "compacting" && !allHeld) return "compacting";
     const { queuedSteers, queuedFollowUps } = this.#options.conversation.read();
     const imageCount = [...queuedSteers, ...queuedFollowUps].reduce((count, prompt) => count + prompt.images.length, 0);
-    if (this.#options.runtime === "pi" && imageCount > 0) return "images-not-supported";
+    if (this.#options.runtime === "pi" && imageCount > 0 && !allHeld) return "images-not-supported";
     if (imageCount > this.#options.getAttachmentLimits().maxImages) return "image-limit";
     return undefined;
+  }
+
+  /** True when every pending bubble is still held locally (waiting for manual compaction), never sent to Pi. */
+  #allPendingHeld(): boolean {
+    const held = this.#options.held?.() ?? [];
+    if (held.length === 0) return false;
+    const heldIds = new Set(held.map((prompt) => prompt.queuedId));
+    const { queuedSteers, queuedFollowUps } = this.#options.conversation.read();
+    const pending = [...queuedSteers, ...queuedFollowUps];
+    return pending.length > 0 && pending.every((prompt) => heldIds.has(prompt.id));
+  }
+
+  #withdrawHeld(): QueuedPromptRecoveryOutcome {
+    const held = [...(this.#options.held?.() ?? [])];
+    const { maxImageBytes, maxImages } = this.#options.getAttachmentLimits();
+    const recoveredImages: ComposerDraftImageView[] = [];
+    const texts: string[] = [];
+    const removedIds: string[] = [];
+    for (const prompt of held) {
+      if (!this.#options.conversation.removeQueuedPrompt(prompt.queuedId)) continue;
+      removedIds.push(prompt.queuedId);
+      if (prompt.text) texts.push(prompt.text);
+      for (const image of prompt.images) {
+        if (recoveredImages.length >= maxImages) continue;
+        recoveredImages.push({
+          id: `recovered-${randomUUID()}`,
+          name: image.name,
+          mimeType: image.mimeType,
+          data: image.data,
+          size: image.size,
+        });
+      }
+    }
+    this.#options.releaseHeld?.(removedIds);
+    if (recoveredImages.length > 0) normalizeImageAttachments(recoveredImages, maxImageBytes);
+    return {
+      certainty: "confirmed",
+      content: { text: texts.join("\n\n"), images: recoveredImages },
+      recoveredCount: removedIds.length,
+      notRemovedCount: 0,
+      warnings: [],
+    };
   }
 
   #assertAvailable(): void {

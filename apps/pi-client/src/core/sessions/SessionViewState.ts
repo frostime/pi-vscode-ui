@@ -83,6 +83,10 @@ export class SessionViewState {
 
   setStatus(status: SessionRuntimeStatus, error?: string): void {
     this.#view.status = status;
+    if (status === "stopped" || status === "failed") {
+      this.#view.isStreaming = false;
+      this.#view.isCompacting = false;
+    }
     if (error) this.#view.error = error;
     else delete this.#view.error;
   }
