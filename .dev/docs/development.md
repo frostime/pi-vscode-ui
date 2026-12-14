@@ -3,7 +3,7 @@ title: Development Workflow
 description: Workspace setup, product builds and startup, settings generation and shared-source resolution.
 scope:
   - "**"
-updated: 2026-12-10
+updated: 2026-12-14
 ---
 
 # Development Workflow
@@ -27,7 +27,7 @@ Commands below run from the repository root. Choose checks in [testing.md](testi
 | Task | Entry | Result |
 |---|---|---|
 | Build the extension | `pnpm build:vscode` | Shared dependencies and extension JS; no Desktop work |
-| Build Desktop | `pnpm build:desktop` | JS/renderer, Rust exe and current backend/Pi extensions beside the exe; does not launch |
+| Build Desktop | `pnpm build:desktop` | JS/renderer, Rust exe, and the current backend, Pi extensions and runtime `package.json` beside the exe; does not launch |
 | Run Desktop | `pnpm --dir apps/desktop start` | Launches the existing exe detached with the development profile and returns immediately; does not build. Stop the app from its tray Exit menu — a launcher Ctrl+C does not reach it, which also preserves its exit cleanup |
 | Debug the extension | `.vscode/launch.json` | VS Code task `build:debug` (`.vscode/tasks.json`) runs the extension build with `FROSTPI_SOURCEMAP=1` for Host maps/unminified output; production stays minified for the bundle budget |
 

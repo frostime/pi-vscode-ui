@@ -35,6 +35,10 @@
 - **Backend admission authority (`createDesktopBackend.ts`):** Node owns install admission: every registered Session across all Projects (including stopped) plus pending New/Resume discovery must be empty; UI hints and Exit checks are not authority. The synchronous empty-set check closes new Session admission permanently for that install attempt (no cancel/recover protocol; never auto-close user Sessions). Never grant updater plugin permissions to the renderer.
 - **Atomic cache & drain-before-install (`src-tauri/src/updates/`):** Rust persists one downloaded installer atomically (partial downloads never become installable); post-restart installs use the cached local version without fetching latest. Rust must await Node's metadata-drain acknowledgement before calling `tauri-plugin-updater`'s Windows `install` (which exits the process—its synchronous `on_before_exit` cannot await async persistence); a failed save aborts install. Installer runs outside Node's kill-on-close Job (all-user MSI with UAC) and preserves the active absolute profile on relaunch. Failures stay explicit with no auto-retry/rollback or cross-instance process scanning. Keep private signing keys outside app/profiles (only public key embedded).
 
+## Delivery & packaging
+
+- **Single published Desktop artifact (`apps/desktop/scripts/`):** The signed MSI, its `.msi.sig` and `FrostPi-desktop-update.json` are the only Desktop files published. Local packaged checks run `smoke.mjs` against the runnable layout `build.mjs` leaves at `src-tauri/target/release`, which must carry the runnable subset of the MSI install inventory: `backend.cjs`, `pi-extensions/`, and the runtime `package.json` whose `type: module` marks the extensions as ESM. Release checks cover MSI publication inputs, not payload hashes or source provenance.
+
 ## Native authority & 32 MiB wire limit
 
 - **Backend-only native authority:** Only Node backend invokes Rust native operations; shared client messages must pass bridge version/schema validation and Session authorization before Desktop dispatch.

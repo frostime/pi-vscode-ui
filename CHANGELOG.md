@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Desktop ships only as the signed MSI: portable ZIP builds and their archive checksum, build-information and extraction-verification files are gone, and packaged checks run against the build output instead. Install the MSI once if you were running a portable build.
 - Pending **Steer** and **Queue** messages now dock in a compact, collapsible panel above the Composer with click-to-expand rows instead of sitting at the bottom of the scrolling transcript. (layout inspired by [#30](https://github.com/frostime/pi-vscode-ui/pull/30))
 - Change default theme of Desktop App from VsCode Dark/Light to Github theme
 

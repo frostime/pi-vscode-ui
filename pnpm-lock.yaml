@@ -66,9 +66,6 @@ importers:
       '@types/node':
         specifier: ^24.1.0
         version: 24.13.3
-      adm-zip:
-        specifier: ^0.6.0
-        version: 0.6.0
       esbuild:
         specifier: ^0.28.0
         version: 0.28.1
