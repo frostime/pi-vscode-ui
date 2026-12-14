@@ -11,7 +11,9 @@ Created: 2026-12-10
 
 ## 背景
 
-在提交 `cd3dc49`（`feat(desktop): add staged MSI updates in settings`）改写多资产（ZIP + MSI + `.sig` + `FrostPi-desktop-update.json`）上传循环时，原本用于处理并发创建和字节比对跳过的脚本逻辑被简化移除。
+在提交 `cd3dc49`（`feat(desktop): add staged MSI updates in settings`）改写多资产（当时为 ZIP + MSI + `.sig` + `FrostPi-desktop-update.json`）上传循环时，原本用于处理并发创建和字节比对跳过的脚本逻辑被简化移除。
+
+当前上传资产为 MSI、`.msi.sig` 与 `FrostPi-desktop-update.json`；下文保护逻辑对这一套仍需评估。
 
 `.dev/docs/release.md` 已先同步为反映当前工作流的实际行为（一次性上传、不自动跳过同名资产）。
 

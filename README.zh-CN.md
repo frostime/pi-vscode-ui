@@ -278,7 +278,7 @@ Desktop 沿用你已有的 Pi 配置、扩展和会话历史，提供项目和�
   <sub>演示项目与对话：切换项目时，其他会话继续在后台运行。</sub>
 </p>
 
-当前支持 **Windows x64**，需要 **Node.js 22.19+、Pi 和 WebView2**。MSI 构建为所有用户安装并需要管理员批准。源码构建与启动方式见[开发指南](.dev/docs/development.md#product-local-work)；发布构建的 MSI 签名配置见 [MSI signing setup](.dev/docs/release.md#msi-and-update-signing)。普通源码构建无需签名密钥，且网络更新保持禁用。
+当前支持 **Windows x64**，需要 **Node.js 22.19+、Pi 和 WebView2**。FrostPi Desktop 以 MSI 形式发布，为所有用户安装并需要管理员批准。源码构建与启动方式见[开发指南](.dev/docs/development.md#product-local-work)；发布构建的 MSI 签名配置见 [MSI signing setup](.dev/docs/release.md#msi-and-update-signing)。普通源码构建无需签名密钥，且网络更新保持禁用。
 
 ### 开发
 

@@ -282,7 +282,7 @@ Close all sessions in a Project before removing it. Removing a Project does not 
   <sub>Demo projects and conversation: sessions keep running in the background when you switch projects.</sub>
 </p>
 
-Currently supports **Windows x64** and requires **Node.js 22.19+, Pi, and WebView2**. MSI builds install for all users and request administrator approval. See the [development guide](.dev/docs/development.md#product-local-work) to build and run from source, and [MSI signing setup](.dev/docs/release.md#msi-and-update-signing) for release builds. Ordinary source builds need no signing keys and leave network updates disabled.
+Currently supports **Windows x64** and requires **Node.js 22.19+, Pi, and WebView2**. FrostPi Desktop is distributed as an MSI that installs for all users and requests administrator approval. See the [development guide](.dev/docs/development.md#product-local-work) to build and run from source, and [MSI signing setup](.dev/docs/release.md#msi-and-update-signing) for release builds. Ordinary source builds need no signing keys and leave network updates disabled.
 
 ### Development
 
