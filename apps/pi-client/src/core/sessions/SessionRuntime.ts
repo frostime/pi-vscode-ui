@@ -50,7 +50,7 @@ import { SessionEntryState } from "./SessionEntryState.js";
 import { resolvePiModelScope } from "../models/resolvePiModelScope.js";
 import { SessionViewState } from "./SessionViewState.js";
 import { OmpPromptCompatibility } from "./OmpPromptCompatibility.js";
-import { QueuedPromptRecovery } from "./QueuedPromptRecovery.js";
+import { QueuedPromptRecovery, type HeldQueuedPrompt } from "./QueuedPromptRecovery.js";
 
 export type SessionModelReference = Pick<RpcModel, "provider" | "id">;
 
@@ -102,6 +102,10 @@ export class SessionRuntime {
   #abortRequested = false;
   /** Counts `agent_start` events, so a state read before the latest one is known to be stale. */
   #agentStarts = 0;
+  #heldForCompaction: HeldQueuedPrompt[] = [];
+  #compactionReason: string | null = null;
+  readonly #compactionStartWaiters = new Set<() => void>();
+  #flushingHeldPrompts: Promise<void> | null = null;
   readonly #sessionTreeBridge: SessionTreeExtensionBridge | null;
   readonly #questionToolBridge: QuestionToolExtensionBridge | null;
   /** False until a command list from this process has shown which bundled adapters it loaded. */
@@ -211,6 +215,7 @@ export class SessionRuntime {
     this.#proxyRestartForced = false;
     this.#appliedQuestionToolEnabled = null;
     this.#adaptersDiscovered = false;
+    this.#resetCompactionState();
     // Local queue bubbles are ephemeral; a dead process cannot promote them.
     this.#conversation.clearQueuedPrompts();
     this.#viewState.setForking(false);
@@ -226,6 +231,19 @@ export class SessionRuntime {
   async sendPrompt(text: string, images: WebviewImageInput[], requestedStreamingBehavior?: StreamingBehavior): Promise<void> {
     if (this.view.isForking) throw new Error("Wait for the session fork to finish before sending a prompt.");
     this.#assertNotStartingNewConversation();
+    if (this.#flushingHeldPrompts) await this.#flushingHeldPrompts;
+    await this.#submitPrompt(text, images, { streamingBehavior: requestedStreamingBehavior });
+  }
+
+  async #submitPrompt(
+    text: string,
+    images: WebviewImageInput[],
+    options: {
+      streamingBehavior?: StreamingBehavior | undefined;
+      forceQueue?: boolean;
+      attachStreamingBehavior?: boolean;
+    } = {},
+  ): Promise<void> {
     const api = this.#requireApi();
     const configuration = this.#configurationProvider();
     const normalizedImages = normalizeImageAttachments(images, configuration.maxImageBytes);
@@ -250,15 +268,29 @@ export class SessionRuntime {
     let requestId: string | undefined;
     const extensionCommand = await this.#resolveImmediateExtensionCommand(message);
     if (api !== this.#api || this.#disposed) throw new Error("The session process changed before submission.");
-    // Park while streaming or while an earlier prompt still awaits promotion; otherwise an idle-gap
-    // appendUserPrompt can steal the next agent_start and leave queue bubbles stuck.
-    const hasQueuedPrompts = this.view.queuedSteers.length > 0 || this.view.queuedFollowUps.length > 0;
-    const queuePrompt = !extensionCommand && (this.view.isStreaming || hasQueuedPrompts);
+    const streamingBehavior = options.streamingBehavior ?? configuration.streamingBehavior;
+
+    // Pi refuses prompts during a manual compaction, so FrostPi holds them locally until
+    // compaction_end. Mark them local-only so an extension run triggered meanwhile cannot claim them.
+    if (!extensionCommand && this.view.isCompacting && this.#compactionHoldsPrompts()) {
+      const queuedId = streamingBehavior === "steer"
+        ? this.#conversation.enqueueSteer(message, images)
+        : this.#conversation.enqueueFollowUp(message, images);
+      this.#conversation.holdQueuedPrompt(queuedId);
+      this.#heldForCompaction.push({ queuedId, text: message, images, streamingBehavior });
+      this.#notifyChange();
+      return;
+    }
+
+    // Park while streaming, while an earlier prompt still awaits promotion, or during an automatic
+    // compaction inside a run; otherwise an idle-gap appendUserPrompt can steal the next agent_start.
+    const hasPromotableQueued = this.#conversation.hasPromotableQueuedPrompts();
+    const queuePrompt = !extensionCommand
+      && (options.forceQueue === true || this.view.isStreaming || hasPromotableQueued || this.view.isCompacting);
 
     if (queuePrompt) {
       const recovery = this.#queuedPromptRecovery;
       if (!recovery) throw new Error("The session is not ready to accept queued messages.");
-      const streamingBehavior = requestedStreamingBehavior ?? configuration.streamingBehavior;
       const queuedId = streamingBehavior === "steer"
         ? this.#conversation.enqueueSteer(message, images)
         : this.#conversation.enqueueFollowUp(message, images);
@@ -282,18 +314,20 @@ export class SessionRuntime {
       return;
     }
 
+    const startedWhileCompacting = this.view.isCompacting;
     const turnId = this.#conversation.appendUserPrompt(message, images);
     this.#notifyChange();
 
     try {
       await api.prompt(message, {
         ...(normalizedImages.length ? { images: normalizedImages } : {}),
+        ...(options.attachStreamingBehavior ? { streamingBehavior } : {}),
         ...(ompPrompts ? { onRequestId: (id: string) => {
           requestId = id;
           ompPrompts.track(id, { turnId });
         } } : {}),
       });
-      if (extensionCommand) await this.#finishImmediateExtensionCommand(turnId);
+      if (extensionCommand) await this.#finishImmediateExtensionCommand(turnId, startedWhileCompacting);
     } catch (error) {
       if (requestId) ompPrompts?.forget(requestId);
       if (extensionCommand && isExtensionCommandCompletionUnconfirmed(error)) {
@@ -312,27 +346,124 @@ export class SessionRuntime {
     }
   }
 
+  /** Pi refuses prompts during manual compaction; automatic compaction runs inside an active run. */
+  #compactionHoldsPrompts(): boolean {
+    return this.#compactionReason === "manual" || (this.#compactionReason === null && !this.view.isStreaming);
+  }
+
+  #resetCompactionState(): void {
+    this.#heldForCompaction = [];
+    this.#compactionReason = null;
+    for (const resolve of this.#compactionStartWaiters) resolve();
+    this.#compactionStartWaiters.clear();
+  }
+
+  #dropHeldPrompts(): void {
+    const held = this.#heldForCompaction.splice(0);
+    for (const item of held) this.#conversation.removeQueuedPrompt(item.queuedId);
+  }
+
+  /** Drains prompts held through manual compaction serially, preserving order and real Pi turn anchoring. */
+  async #sendHeldPrompts(): Promise<void> {
+    if (this.#flushingHeldPrompts) return this.#flushingHeldPrompts;
+    const drain = this.#drainHeldPrompts().finally(() => {
+      if (this.#flushingHeldPrompts === drain) this.#flushingHeldPrompts = null;
+    });
+    this.#flushingHeldPrompts = drain;
+    return drain;
+  }
+
+  async #drainHeldPrompts(): Promise<void> {
+    const api = this.#api;
+    if (!api || this.#heldForCompaction.length === 0) return;
+    let startedIdleRun = false;
+
+    while (this.#heldForCompaction.length > 0) {
+      if (
+        this.#disposed
+        || api !== this.#api
+        || this.#abortRequested
+        || (this.view.status !== "ready" && this.view.status !== "running")
+      ) {
+        this.#dropHeldPrompts();
+        this.#notifyChange();
+        return;
+      }
+
+      const item = this.#heldForCompaction.shift()!;
+      const stillPending = this.#conversation.removeQueuedPrompt(item.queuedId);
+      if (!stillPending) continue;
+      this.#notifyChange();
+
+      const startIdleTurn = !startedIdleRun && !this.view.isStreaming && !this.#conversation.hasPromotableQueuedPrompts();
+      try {
+        if (startIdleTurn) {
+          startedIdleRun = true;
+          await this.#submitPrompt(item.text, item.images, {
+            streamingBehavior: item.streamingBehavior,
+            attachStreamingBehavior: true,
+          });
+        } else {
+          await this.#submitPrompt(item.text, item.images, {
+            streamingBehavior: item.streamingBehavior,
+            forceQueue: true,
+          });
+        }
+      } catch {
+        // The error notice is already recorded by #submitPrompt; avoid cascading duplicate failures.
+        if (this.#heldForCompaction.length > 0) {
+          this.#dropHeldPrompts();
+          this.#conversation.appendNotice("Stopped sending remaining queued messages after an error.", "warning");
+          this.#notifyChange();
+        }
+        return;
+      }
+    }
+  }
+
   async restoreQueuedPrompts(): Promise<QueuedPromptRecoveryOutcome> {
     if (!this.#queuedPromptRecovery) throw new Error("The session is not available for pending-message recovery.");
     return this.#queuedPromptRecovery.recoverAll();
   }
 
   async compact(customInstructions?: string): Promise<void> {
+    await (await this.beginCompaction(customInstructions)).done;
+  }
+
+  /**
+   * Starts a manual compaction and resolves once Pi emits `compaction_start` (or once the RPC
+   * settles first). Real Pi emits `compaction_start` before preflight checks such as "Nothing to
+   * compact", so post-start failures surface through `compaction_end`'s error notice while `done`
+   * settles at compaction completion.
+   */
+  async beginCompaction(customInstructions?: string): Promise<{ done: Promise<void> }> {
     this.#assertNotStartingNewConversation();
-    await this.#requireApi().compact(customInstructions);
+    const done = this.#requireApi().compact(customInstructions).then(() => undefined);
+    let started!: () => void;
+    const start = new Promise<void>((resolve) => { started = resolve; });
+    this.#compactionStartWaiters.add(started);
+    try {
+      await Promise.race([start, done]);
+    } finally {
+      this.#compactionStartWaiters.delete(started);
+    }
+    return { done };
   }
 
   async abort(): Promise<void> {
     await this.#extensionUi?.cancelAll();
     this.#abortRequested = true;
+    this.#dropHeldPrompts();
     try {
       await this.#requireApi().abort();
     } catch (error) {
       this.#abortRequested = false;
       throw error;
     }
-    // Abort cancels the active run; pending local queue UI is no longer trustworthy.
+    // Abort cancels the active run or compaction; pending local queue UI is no longer trustworthy.
+    this.#dropHeldPrompts();
     this.#conversation.clearQueuedPrompts();
+    if (!this.view.isStreaming && !this.view.isCompacting) this.#abortRequested = false;
     this.#notifyChange();
   }
 
@@ -433,6 +564,7 @@ export class SessionRuntime {
       }
       // Pi has committed: from here the old transcript must not stay on screen.
       onCommitted?.();
+      this.#resetCompactionState();
       this.#conversation.clearQueuedPrompts();
       this.#viewState.resetForNewConversation(NEW_SESSION_TITLE);
       return await this.#loadNewConversation(api, previousModel, previousThinkingLevel, hadConversation);
@@ -772,6 +904,8 @@ export class SessionRuntime {
     lifecycleVersion: number,
     inheritedModel?: SessionModelReference,
   ): Promise<void> {
+    this.#resetCompactionState();
+    this.#abortRequested = false;
     this.#viewState.setStatus("starting");
     this.#notifyChange();
 
@@ -829,6 +963,14 @@ export class SessionRuntime {
       readAvailability: () => compatibilityProfile.capabilities.queuedPromptRecovery ? this.#viewState.queueRecoveryAvailability() : "unavailable",
       getAttachmentLimits: () => ({ maxImageBytes: this.#configurationProvider().maxImageBytes, maxImages: 12 }),
       onChange: () => this.#notifyChange(),
+      held: () => this.#heldForCompaction,
+      releaseHeld: (queuedIds) => {
+        const released = new Set(queuedIds);
+        this.#heldForCompaction = this.#heldForCompaction.filter((prompt) => !released.has(prompt.queuedId));
+      },
+      waitForDrain: async () => {
+        if (this.#flushingHeldPrompts) await this.#flushingHeldPrompts;
+      },
     });
     this.#queuedPromptRecovery = queueRecovery;
     this.#extensionUi = new ExtensionUiCoordinator(api, {
@@ -854,6 +996,8 @@ export class SessionRuntime {
     });
     connection.onFailure((error) => {
       queueRecovery.dispose();
+      this.#resetCompactionState();
+      this.#abortRequested = false;
       this.#logger.error(`Session ${this.id} failed`, error);
       this.#stopLiveStatsRefresh();
       this.#conversation.finalizeLiveState();
@@ -1044,7 +1188,18 @@ export class SessionRuntime {
       }
       void this.#refreshAfterSettled();
     }
-    if (event.type === "compaction_end") void this.#refreshAfterCompaction();
+    if (event.type === "compaction_start") {
+      this.#compactionReason = typeof event.reason === "string" ? event.reason : null;
+      for (const started of this.#compactionStartWaiters) started();
+    }
+    if (event.type === "compaction_end") {
+      this.#compactionReason = null;
+      const aborted = event.aborted === true;
+      if (!this.view.isStreaming) this.#abortRequested = false;
+      void this.#refreshAfterCompaction();
+      if (aborted) this.#dropHeldPrompts();
+      else void this.#sendHeldPrompts();
+    }
   }
 
   async #handleQuestionUiRequest(request: RpcExtensionUiRequest): Promise<void> {
@@ -1183,7 +1338,7 @@ export class SessionRuntime {
    * After the prompt RPC returns, reconcile this command's optimistic turn against Pi state;
    * do not wait indefinitely for agent-turn events the command may never emit.
    */
-  async #finishImmediateExtensionCommand(turnId: string): Promise<void> {
+  async #finishImmediateExtensionCommand(turnId: string, startedWhileCompacting = false): Promise<void> {
     if (this.#disposed || this.view.isStreaming) return;
 
     let idleState: Awaited<ReturnType<PiRpcApi["getState"]>> | undefined;
@@ -1200,7 +1355,7 @@ export class SessionRuntime {
       if (this.#disposed || api !== this.#api) return;
       if (this.view.isStreaming || !this.#turnStillRunning(turnId)) return;
       if (!state) continue;
-      if (state.isStreaming || state.isCompacting || (state.pendingMessageCount ?? 0) > 0) return;
+      if (state.isStreaming || (!startedWhileCompacting && state.isCompacting) || (state.pendingMessageCount ?? 0) > 0) return;
 
       idleState = state;
       sawSuccessfulIdleState = true;

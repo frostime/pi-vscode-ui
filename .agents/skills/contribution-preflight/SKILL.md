@@ -11,7 +11,7 @@ Paths below are workspace-root-relative. Read `CONTRIBUTING.md` before implement
 
 Locate the affected source and SPEC through `.dev/docs/feature-map.md`. Trace the authoritative configuration, state and policy used by the existing feature before proposing another representation. For application changes, use `.agents/skills/dual-maintenance/SKILL.md` to choose source ownership, product adaptation and first checks without requiring Desktop for a VS Code-only integration.
 
-Compare the proposal with the existing responsibilities and durable guarantees. Obtain a maintainer decision before expanding them or changing product direction. A small fix that restores an existing contract can proceed directly; a local font-size adjustment is not automatically a contract change.
+Compare the proposal with the existing responsibilities and durable guarantees. If the change touches Pi session state, message flow, queueing, commands, or RPC behavior, run `.agents/skills/pi-parity-check/SKILL.md` before implementation to verify it does not break native Pi TUI behavior or extensions. Obtain a maintainer decision before expanding them or changing product direction. A small fix that restores an existing contract can proceed directly; a local font-size adjustment is not automatically a contract change.
 
 ## Apply the code-quality rules during implementation
 

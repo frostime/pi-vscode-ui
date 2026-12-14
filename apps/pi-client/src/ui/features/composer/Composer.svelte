@@ -49,15 +49,16 @@
   }));
   const sendShortcut = $derived(session.composerSendOnEnter ? "Enter" : "Ctrl+Enter");
   const streamingBehavior = $derived($composerStreamingBehaviors[session.id] ?? session.composerStreamingBehavior);
-  const unavailable = $derived(
+  const composerUnavailable = $derived(
     session.status === "queued" || session.status === "starting" || session.status === "stopping" || session.status === "failed"
-    || session.historyStatus === "queued" || session.historyStatus === "loading" || session.isCompacting || session.isForking || session.isNavigatingTree,
+    || session.historyStatus === "queued" || session.historyStatus === "loading" || session.isForking || session.isNavigatingTree,
   );
+  const pickerDisabled = $derived(composerUnavailable || session.isCompacting);
   // Keep the draft unchanged from request admission through result application.
   const recoveryBusy = $derived(
     $queuedPromptRecoveryRequests[session.id] !== undefined || session.queuedPromptRecovery.state === "recovering",
   );
-  const canSend = $derived((draft.text.trim().length > 0 || draft.images.length > 0) && !unavailable && !pendingRequestId && !recoveryBusy);
+  const canSend = $derived((draft.text.trim().length > 0 || draft.images.length > 0) && !composerUnavailable && !pendingRequestId && !recoveryBusy);
   const supportsImages = $derived(modelSupportsImages(session.model));
 
   export function focusAtEnd(): void {
@@ -224,7 +225,13 @@
       {promptHistory}
       readOnly={recoveryBusy}
       {commands}
-      placeholder={session.isNavigatingTree ? "Switching conversation branch…" : session.isStreaming || session.queuedSteers.length > 0 || session.queuedFollowUps.length > 0 ? "Steer or queue a message…" : "Ask Pi about this workspace…"}
+      placeholder={session.isNavigatingTree
+        ? "Switching conversation branch…"
+        : session.isCompacting && !session.isStreaming
+          ? "Queue a message for after compaction…"
+          : session.isStreaming || session.queuedSteers.length > 0 || session.queuedFollowUps.length > 0
+            ? "Steer or queue a message…"
+            : "Ask Pi about this workspace…"}
       onchange={setText}
       sendOnEnter={session.composerSendOnEnter}
       currentStreamingBehavior={streamingBehavior}
@@ -238,9 +245,9 @@
           model={session.model}
           models={session.availableModels}
           scopedModelIds={session.scopedModelIds}
-          disabled={unavailable}
+          disabled={pickerDisabled}
         />
-        <ThinkingLevelPicker sessionId={session.id} model={session.model} level={session.thinkingLevel} disabled={unavailable} />
+        <ThinkingLevelPicker sessionId={session.id} model={session.model} level={session.thinkingLevel} disabled={pickerDisabled} />
       </div>
       <div class="composer-toolbar-right">
         <span class="send-hint">{session.composerSendOnEnter ? "↵" : "Ctrl ↵"}</span>
@@ -248,7 +255,7 @@
           <button class="send-button stop-button" type="button" aria-label="Cancel Fork" title="Cancel Fork and restore the original session" onclick={() => postToHost({ type: "cancelFork", sessionId: session.id })}>
             <span class="codicon codicon-debug-stop"></span>
           </button>
-        {:else if session.isStreaming}
+        {:else if session.isStreaming || session.isCompacting}
           {#if canSend}
             <StreamingSendButton
               selected={streamingBehavior}
@@ -257,7 +264,13 @@
               onsubmit={submit}
             />
           {/if}
-          <button class="send-button stop-button" type="button" aria-label="Stop response" title="Stop the current response" onclick={() => postToHost({ type: "abort", sessionId: session.id })}>
+          <button
+            class="send-button stop-button"
+            type="button"
+            aria-label={session.isCompacting && !session.isStreaming ? "Stop compaction" : "Stop response"}
+            title={session.isCompacting && !session.isStreaming ? "Stop context compaction" : "Stop the current response"}
+            onclick={() => postToHost({ type: "abort", sessionId: session.id })}
+          >
             <span class="codicon codicon-debug-stop"></span>
           </button>
         {:else}

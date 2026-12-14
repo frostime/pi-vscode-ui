@@ -156,6 +156,8 @@ Remote SSH, WSL, and Dev Container workspaces run FrostPi and Pi in the remote w
 
 Paste PNG, JPEG, or WebP images directly into the composer.
 
+File references from the editor menu or `@` completion appear as editable tags in the input and file links in sent messages. Hover for the full path. In the input, click the filename to edit it or use × to remove it. Pi receives the complete path and line range without file contents; ordinary backticked code stays plain.
+
 Use `/` completion for Pi extension commands, prompt templates, skills, and FrostPi-local actions.
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references.
@@ -280,7 +282,7 @@ Close all sessions in a Project before removing it. Removing a Project does not 
   <sub>Demo projects and conversation: sessions keep running in the background when you switch projects.</sub>
 </p>
 
-Currently supports **Windows x64** and requires **Node.js 22.19+, Pi, and WebView2**. MSI builds install for all users and request administrator approval. See the [development guide](.dev/docs/development.md#product-local-work) to build and run from source, and [MSI signing setup](.dev/docs/release.md#msi-and-update-signing) for release builds. Ordinary source builds need no signing keys and leave network updates disabled.
+Currently supports **Windows x64** and requires **Node.js 22.19+, Pi, and WebView2**. FrostPi Desktop is distributed as an MSI that installs for all users and requests administrator approval. See the [development guide](.dev/docs/development.md#product-local-work) to build and run from source, and [MSI signing setup](.dev/docs/release.md#msi-and-update-signing) for release builds. Ordinary source builds need no signing keys and leave network updates disabled.
 
 ### Development
 

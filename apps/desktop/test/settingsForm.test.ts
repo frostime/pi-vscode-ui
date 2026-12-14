@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desktopOnlySettingDefinitions, desktopSettingDefinitions } from "../src/shared/desktopSettings.js";
+import { DEFAULT_DESKTOP_THEME, desktopOnlySettingDefinitions, desktopSettingDefinitions, desktopThemes, readDesktopTheme } from "../src/shared/desktopSettings.js";
 import { settingsPages, settingsByKey, matchesSettingSearch } from "../src/renderer/settingsPresentation.js";
 import { changedSettingKeys, createSettingsDraft, mergeSettingsDraft, parseSettingsDraft, settingDraftValue, type SettingsDraft } from "../src/renderer/settingsForm.js";
 
@@ -100,5 +100,17 @@ describe("Desktop settings presentation and original-key drafts", () => {
     expect(desktopSettingDefinitions[key]?.default).toBe(false);
     expect(settingDraftValue(key, createSettingsDraft({}))).toBe(false);
     expect(parseSettingsDraft({ [key]: true })).toEqual({ values: { [key]: true }, errors: {} });
+  });
+
+  it("defaults desktop.theme to GitHub Dark Default and pairs each theme with its opposite kind", () => {
+    expect(DEFAULT_DESKTOP_THEME).toBe("github-dark");
+    expect(desktopSettingDefinitions["desktop.theme"]?.default).toBe("github-dark");
+    expect(readDesktopTheme({})).toBe("github-dark");
+    expect(readDesktopTheme({ "desktop.theme": "unknown-theme" })).toBe("github-dark");
+    for (const [id, theme] of Object.entries(desktopThemes)) {
+      expect(readDesktopTheme({ "desktop.theme": id })).toBe(id);
+      expect(settingsByKey["desktop.theme"]?.enumLabels?.[id]).toBe(theme.label);
+      expect(desktopThemes[theme.toggleTo].kind).not.toBe(theme.kind);
+    }
   });
 });

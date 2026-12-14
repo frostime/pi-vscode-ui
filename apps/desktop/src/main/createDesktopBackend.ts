@@ -77,7 +77,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const publish = (channel: string, value: unknown): boolean => !disposed && transport.publish(channel, value);
   const applyAppearance = (): void => {
     const theme = readDesktopTheme(settingsStore.values);
-    native.appearance(theme, desktopThemes[theme].background, readDesktopZoom(settingsStore.values));
+    const entry = desktopThemes[theme];
+    native.appearance(entry.kind, entry.background, readDesktopZoom(settingsStore.values));
   };
   applyAppearance();
   const logger: RuntimeLogger = {

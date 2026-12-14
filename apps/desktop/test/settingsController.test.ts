@@ -77,6 +77,8 @@ describe("Desktop settings actions", () => {
     await expect(controller.handle({ type: "setTheme" })).rejects.toThrow("desktop.theme");
     expect(store.values["desktop.theme"]).toBe("light");
     expect((await controller.handle({ type: "setTheme", theme: "dark" })).values["desktop.theme"]).toBe("dark");
+    expect((await controller.handle({ type: "setTheme", theme: "github-light" })).values["desktop.theme"]).toBe("github-light");
+    expect((await controller.handle({ type: "setTheme", theme: "github-dark" })).values["desktop.theme"]).toBe("github-dark");
   });
 
   it("reports a damaged file without permitting import/reset/Save over it, then reloads a repair", async () => {

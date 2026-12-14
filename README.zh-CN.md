@@ -153,6 +153,8 @@ Remote SSH、WSL 和 Dev Container 工作区会在远程工作区 Extension Host
 
 可以直接将 PNG、JPEG 或 WebP 图片粘贴到编辑框中。
 
+通过编辑器菜单或 `@` 补全插入的文件引用会在输入框中显示为可编辑标签，发送后在消息中显示为文件链接。悬停可查看完整路径；在输入框中点击文件名可编辑原文，点击 `×` 可移除。Pi 只会收到完整路径和行号，不会读取或注入文件内容；普通反引号代码保持原样。
+
 使用 `/` 补全来查找 Pi 扩展命令、提示词模板、技能和 FrostPi 本地操作。
 
 使用 `@Selection`、`@CurrentFile` 或 `@path/to/file` 引用工作区内容。
@@ -276,7 +278,7 @@ Desktop 沿用你已有的 Pi 配置、扩展和会话历史，提供项目和�
   <sub>演示项目与对话：切换项目时，其他会话继续在后台运行。</sub>
 </p>
 
-当前支持 **Windows x64**，需要 **Node.js 22.19+、Pi 和 WebView2**。MSI 构建为所有用户安装并需要管理员批准。源码构建与启动方式见[开发指南](.dev/docs/development.md#product-local-work)；发布构建的 MSI 签名配置见 [MSI signing setup](.dev/docs/release.md#msi-and-update-signing)。普通源码构建无需签名密钥，且网络更新保持禁用。
+当前支持 **Windows x64**，需要 **Node.js 22.19+、Pi 和 WebView2**。FrostPi Desktop 以 MSI 形式发布，为所有用户安装并需要管理员批准。源码构建与启动方式见[开发指南](.dev/docs/development.md#product-local-work)；发布构建的 MSI 签名配置见 [MSI signing setup](.dev/docs/release.md#msi-and-update-signing)。普通源码构建无需签名密钥，且网络更新保持禁用。
 
 ### 开发
 

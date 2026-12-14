@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Editable file and selection reference tags in the Composer and clickable file links in sent user messages via explicit `` ref:`path:start-end` `` markers, leaving ordinary inline code plain without reading file contents. ([#47](https://github.com/frostime/pi-vscode-ui/pull/47))
+- Prompt queueing while Pi compacts context: `/compact` frees the Composer once compaction begins, prompts sent during manual compaction wait until it ends and can be withdrawn with images via **Restore all**, and prompts during automatic compaction queue directly into Pi. ([#19](https://github.com/frostime/pi-vscode-ui/pull/19))
+
+### Changed
+
+- Desktop ships only as the signed MSI: portable ZIP builds and their archive checksum, build-information and extraction-verification files are gone, and packaged checks run against the build output instead. Install the MSI once if you were running a portable build.
+- Pending **Steer** and **Queue** messages now dock in a compact, collapsible panel above the Composer with click-to-expand rows instead of sitting at the bottom of the scrolling transcript. (layout inspired by [#30](https://github.com/frostime/pi-vscode-ui/pull/30))
+- Change default theme of Desktop App from VsCode Dark/Light to Github theme
+
 ## [0.17.5] - 2026-12-12
 
 ### Changed

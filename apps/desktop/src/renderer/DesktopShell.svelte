@@ -107,7 +107,7 @@
   let sessionsSection = $state<HTMLDivElement>();
   let splitStart: { y: number; height: number } | null = null;
 
-  const nextTheme = $derived(theme === "dark" ? "light" : "dark");
+  const nextTheme = $derived(desktopThemes[theme].toggleTo);
   const themeAction = $derived(`Switch to ${desktopThemes[nextTheme].label}`);
   const activeProject = $derived(view.projects.find((project) => project.id === view.activeProjectId) ?? null);
   const activeSession = $derived(sessions.find((session) => session.id === activeSessionId));
@@ -832,11 +832,11 @@
 
   .project-list {
     flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px;
-    padding: 0 6px 6px; overflow-y: auto; overflow-x: hidden;
+    padding: 2px 6px 6px; overflow-y: auto; overflow-x: hidden;
   }
   .session-list {
-    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px;
-    padding: 0 6px 6px; overflow-y: auto; overflow-x: hidden;
+    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px;
+    padding: 2px 6px 6px; overflow-y: auto; overflow-x: hidden;
   }
   /* Scrollbars stay out of the way until the pointer is inside that section. */
   .project-list, .session-list { scrollbar-width: thin; scrollbar-color: transparent transparent; }
@@ -847,7 +847,7 @@
   }
   .project-list:hover, .session-list:hover { scrollbar-color: var(--frost-scrollbar) transparent; }
   .project-list:hover::-webkit-scrollbar-thumb, .session-list:hover::-webkit-scrollbar-thumb { background: var(--frost-scrollbar); }
-  .project-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border-radius: 5px; flex: none; }
+  .project-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border-radius: 6px; flex: none; transition: background 120ms ease; }
   .project-row:hover { background: var(--frost-hover); }
   .project-row.active { background: var(--frost-active); }
   .project-row.active::before {
@@ -897,8 +897,8 @@
 
   .session-row {
     min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 7px; align-items: start;
-    padding: 5px 4px 5px 8px; border: 0; border-radius: 5px; background: transparent;
-    color: var(--frost-text); text-align: left; cursor: pointer; flex: none;
+    padding: 5px 4px 5px 8px; border: 0; border-radius: 6px; background: transparent;
+    color: var(--frost-text); text-align: left; cursor: pointer; flex: none; transition: background 120ms ease;
   }
   .session-row:hover { background: var(--frost-hover); }
   .session-row.active { background: var(--frost-active); }
@@ -924,13 +924,14 @@
   .state-error { margin: 2px 3px; color: var(--frost-error); font-size: calc(var(--font-size-ui) - 3px); line-height: 1.4; overflow-wrap: anywhere; }
   .resume-return, .settings-button {
     display: flex; align-items: center; gap: 6px; padding: 6px 7px;
-    border-radius: 4px; background: transparent; text-align: left; cursor: pointer;
+    border-radius: 5px; background: transparent; text-align: left; cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
   }
   .resume-return { border: 1px solid var(--frost-border); color: var(--frost-link); font-size: calc(var(--font-size-ui) - 2.5px); }
   .resume-return:hover { background: var(--frost-hover); }
   .footer-actions { display: flex; align-items: center; gap: 4px; }
   .settings-button { flex: 1; color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 1.5px); }
-  .theme-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 4px; color: var(--frost-muted); background: transparent; cursor: pointer; }
+  .theme-button { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 5px; color: var(--frost-muted); background: transparent; cursor: pointer; transition: background 120ms ease, color 120ms ease; }
   .settings-button:hover, .theme-button:hover:not(:disabled) { background: var(--frost-hover); color: var(--frost-text); }
   .theme-button:disabled { opacity: .5; cursor: default; }
   .resume-return .codicon, .settings-button .codicon { flex: none; font-size: 13px; }
@@ -957,8 +958,9 @@
   }
   .bar-button {
     flex: none; min-height: 24px; display: inline-flex; align-items: center; gap: 5px;
-    padding: 0 6px; border-radius: 4px; color: var(--frost-muted); background: transparent;
+    padding: 0 6px; border-radius: 5px; color: var(--frost-muted); background: transparent;
     white-space: nowrap; cursor: pointer; font-size: calc(var(--font-size-ui) - 1.5px);
+    transition: background 120ms ease, color 120ms ease;
   }
   .bar-button:hover { color: var(--frost-text); background: var(--frost-hover); }
   .bar-button.restore { color: var(--frost-text); background: var(--frost-hover); box-shadow: inset 0 0 0 1px var(--frost-border); }
@@ -974,9 +976,10 @@
   .attention-label { font-weight: 500; }
   .project-context {
     flex: 0 1 auto; min-width: 0; max-width: min(60%, 480px); margin-left: auto;
-    display: flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 5px 0 7px;
-    border-radius: 4px; color: var(--frost-text); background: transparent;
+    display: flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 6px 0 7px;
+    border-radius: 5px; color: var(--frost-text); background: transparent;
     font-size: calc(var(--font-size-ui) - 1.5px); text-align: left; cursor: pointer;
+    transition: background 120ms ease;
   }
   .project-context:hover:not(:disabled), .project-context[aria-expanded="true"] { background: var(--frost-hover); }
   .project-context:focus-visible { outline: 1px solid var(--frost-focus); outline-offset: -1px; }
