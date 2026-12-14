@@ -8,6 +8,7 @@ Keep one purpose per PR. Split unrelated refactoring, formatting and dependency 
 
 Propose an issue for discussion before materially changing product direction, responsibilities, or durable guarantees.
 Small fixes/feature that restore an existing contract can go directly to a PR.
+Changes must not break behaviors or user-authored extensions that work in Pi's native TUI (pure GUI presentation and editing ergonomics are unaffected).
 A Pi tool proxy, global execution lock, provider credential store, custom TUI emulator or new persisted content requires an explicit product decision.
 
 ## Preserve ownership and code quality
