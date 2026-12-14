@@ -5,6 +5,12 @@
  */
 :root {
   color-scheme: dark;
+  /* Desktop binds `.client-region`'s `--frost-bg` to `--vscode-editor-background`
+   * (unlike VS Code's sidebar Webview, which uses `--vscode-sideBar-background`).
+   * Keep the editor canvas at `#010409` with stepped elevated widget/input
+   * surfaces rather than copying upstream `dark-default.json` verbatim, where
+   * `editorWidget` (`#010409`) is darker than `editor` (`#0d1117`).
+   */
   --vscode-sideBar-background: #080c12;
   --vscode-editor-background: #010409;
   --vscode-editorWidget-background: #12171f;
