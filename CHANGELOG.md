@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Pending **Steer** and **Queue** messages now dock in a compact, collapsible panel above the Composer with click-to-expand rows instead of sitting at the bottom of the scrolling transcript. (layout inspired by [#30](https://github.com/frostime/pi-vscode-ui/pull/30))
+- Change default theme of Desktop App from VsCode Dark/Light to Github theme
 
 ## [0.17.5] - 2026-12-12
 
