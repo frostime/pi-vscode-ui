@@ -57,7 +57,7 @@ Desktop ships as a signed MSI for all users with in-app updates. Build prerequis
 pnpm build:desktop
 ```
 
-Both root `build:desktop` and Desktop-local `build` rebuild JS and Rust. `build.mjs` then leaves a runnable layout at `src-tauri/target/release/` — the executable, `backend.cjs`, `pi-extensions/` and the runtime `package.json` — carrying the same runtime inventory the MSI installs, with the renderer embedded. There is no staging-only packaging shortcut; do not edit sources or run competing builds while checking it.
+Both root `build:desktop` and Desktop-local `build` rebuild JS and Rust. `build.mjs` then leaves a runnable layout at `src-tauri/target/release/` — the executable, `backend.cjs`, `pi-extensions/` and the runtime `package.json` — carrying the runnable subset of the MSI install inventory, with the renderer embedded. The MSI also installs the license notices and `Cargo.lock`. There is no staging-only packaging shortcut; do not edit sources or run competing builds while checking it.
 
 Packaged verification is `node scripts/smoke.mjs` from `apps/desktop` against that layout, with optional `--real-pi`/`--native-dialogs`. The runner reports its artifact directory; record results in the change record, and read their limits in `.dev/docs/testing.md` (`#real-host-verification`).
 

@@ -37,7 +37,7 @@
 
 ## Delivery & packaging
 
-- **Single published Desktop artifact (`apps/desktop/scripts/`):** The signed MSI, its `.msi.sig` and `FrostPi-desktop-update.json` are the only Desktop files published. Local packaged checks run `smoke.mjs` against the runnable layout `build.mjs` leaves at `src-tauri/target/release`, which must carry the MSI's runtime inventory: `backend.cjs`, `pi-extensions/`, and the runtime `package.json` whose `type: module` marks the extensions as ESM. Release checks cover MSI publication inputs, not payload hashes or source provenance.
+- **Single published Desktop artifact (`apps/desktop/scripts/`):** The signed MSI, its `.msi.sig` and `FrostPi-desktop-update.json` are the only Desktop files published. Local packaged checks run `smoke.mjs` against the runnable layout `build.mjs` leaves at `src-tauri/target/release`, which must carry the runnable subset of the MSI install inventory: `backend.cjs`, `pi-extensions/`, and the runtime `package.json` whose `type: module` marks the extensions as ESM. Release checks cover MSI publication inputs, not payload hashes or source provenance.
 
 ## Native authority & 32 MiB wire limit
 
