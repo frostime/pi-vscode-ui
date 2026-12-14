@@ -884,6 +884,9 @@ process.on("SIGTERM", () => process.exit(0));
     }])).rejects.toThrow("/compact does not support image attachments");
 
     await registry.sendPrompt(second, "/compact Keep code changes", []);
+    // sendPrompt acknowledges compaction_start. The summary arrives with compaction_end.
+    await waitFor(() => registry.sessionView(second)?.isCompacting === false
+      && conversationCompactions(registry.snapshot().activeSession).length > 0);
     expect(conversationTurns(registry.snapshot().activeSession)).toHaveLength(turnsBeforeCompaction);
     expect(conversationCompactions(registry.snapshot().activeSession)).toEqual([
       expect.objectContaining({ summary: "Compacted context: Keep code changes", tokensBefore: 42_000 }),
