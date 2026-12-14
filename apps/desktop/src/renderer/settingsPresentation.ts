@@ -1,4 +1,4 @@
-import { desktopSettingDefinitions, type SettingDefinition } from "../shared/desktopSettings.js";
+import { desktopSettingDefinitions, desktopThemes, type SettingDefinition } from "../shared/desktopSettings.js";
 
 export interface SettingPresentation {
   key: string;
@@ -36,7 +36,7 @@ export const settingsPages: readonly SettingsPage[] = [
     id: "appearance", title: "Appearance", icon: "color-mode", description: "Theme and typography for this Desktop app.",
     sections: [
       { title: "Theme", settings: [
-        { key: "desktop.theme", label: "Color theme", description: "Choose a built-in Desktop palette.", enumLabels: { dark: "Dark Modern", light: "Light Modern" } },
+        { key: "desktop.theme", label: "Color theme", description: "Choose a built-in Desktop palette.", enumLabels: Object.fromEntries(Object.entries(desktopThemes).map(([key, theme]) => [key, theme.label])) },
       ] },
       { title: "Interface", settings: [
         { key: "desktop.ui.fontFamily", label: "Interface font", description: "Sidebar, buttons, menus and settings. Default uses the system UI font; chat fonts set to Default also follow it.", placeholder: "default" },
