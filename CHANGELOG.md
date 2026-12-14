@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-15
+
 ### Added
 
 - Editable file and selection reference tags in the Composer and clickable file links in sent user messages via explicit `` ref:`path:start-end` `` markers, leaving ordinary inline code plain without reading file contents. ([#47](https://github.com/frostime/pi-vscode-ui/pull/47))
@@ -703,7 +705,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.2...v0.17.3
