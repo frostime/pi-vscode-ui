@@ -138,7 +138,7 @@ button.session-heading.active { background: var(--frost-hover); }
   top: calc(100% + 5px);
   width: min(340px, calc(100vw - 14px));
   padding: 5px;
-  background: var(--frost-surface-raised);
+  background: var(--frost-bg);
   border: 1px solid var(--frost-border);
   border-radius: var(--radius-sm);
   box-shadow: var(--frost-shadow);
