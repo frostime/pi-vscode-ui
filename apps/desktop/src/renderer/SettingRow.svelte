@@ -86,7 +86,7 @@
 </div>
 
 <style>
-  .setting { padding: 15px 18px; min-width: 0; border-bottom: 1px solid var(--frost-border); }
+  .setting { padding: 15px 18px; min-width: 0; border-bottom: 1px solid var(--frost-border-soft); }
   .setting:last-child { border-bottom: 0; }
   .setting-main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; align-items: start; gap: 18px; }
   .setting-copy { min-width: 0; }
@@ -106,11 +106,12 @@
   .effect { display: inline-flex; align-items: center; gap: 4px; margin-top: 7px; padding: 1px 6px; border: 1px solid var(--frost-border); border-radius: 3px; color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 3px); }
   .effect .codicon { font-size: 10px; }
   .control { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; min-height: 32px; }
-  input:not([type="checkbox"]), select, textarea { box-sizing: border-box; min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--frost-input-border); border-radius: 4px; background: var(--frost-input-bg); color: var(--frost-text); font: inherit; }
+  input:not([type="checkbox"]), select, textarea { box-sizing: border-box; min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--frost-input-border); border-radius: 5px; background: var(--frost-input-bg); color: var(--frost-text); font: inherit; transition: border-color 120ms ease; }
+  input:not([type="checkbox"]):hover:not(:disabled):not(:focus), select:hover:not(:disabled):not(:focus), textarea:hover:not(:disabled):not(:focus) { border-color: color-mix(in srgb, var(--frost-input-border) 65%, var(--frost-muted)); }
   input[type="number"] { width: 78px; }
   .unit { min-width: 20px; color: var(--frost-muted); font-size: var(--font-size-detail); }
-  .switch { appearance: none; flex: none; position: relative; width: 31px; height: 18px; margin: 5px 0; border-radius: 20px; background: var(--frost-muted); cursor: pointer; }
-  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .switch { appearance: none; flex: none; position: relative; width: 31px; height: 18px; margin: 5px 0; border-radius: 20px; background: var(--frost-muted); cursor: pointer; transition: background 140ms ease; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: left 140ms ease; }
   .switch:checked { background: var(--frost-accent); }
   .switch:checked::after { left: 16px; }
   .reset { flex: none; padding: 4px; background: transparent; color: var(--frost-muted); }

@@ -1,19 +1,134 @@
-/* Built-in palettes adapted from VS Code Dark Modern / Light Modern (MIT).
- * https://github.com/microsoft/vscode/tree/211a00dbedf7a224e0da0a2db3cf9cb6cb7a4bfb/extensions/theme-defaults/themes
+/* Built-in Desktop palettes:
+ * - GitHub Dark Default / Light Default adapted from primer/github-vscode-theme (MIT)
+ * - Dark Modern / Light Modern adapted from microsoft/vscode theme-defaults (MIT)
  * Supply the shared Webview variables on html, where --frost-* is resolved.
  */
 :root {
   color-scheme: dark;
+  /* Desktop binds `.client-region`'s `--frost-bg` to `--vscode-editor-background`
+   * (unlike VS Code's sidebar Webview, which uses `--vscode-sideBar-background`).
+   * Keep the editor canvas at `#010409` with stepped elevated widget/input
+   * surfaces rather than copying upstream `dark-default.json` verbatim, where
+   * `editorWidget` (`#010409`) is darker than `editor` (`#0d1117`).
+   */
+  --vscode-sideBar-background: #080c12;
+  --vscode-editor-background: #010409;
+  --vscode-editorWidget-background: #12171f;
+  --vscode-quickInput-background: #161b22;
+  --vscode-list-hoverBackground: #656c7626;
+  --vscode-list-activeSelectionBackground: #656c7640;
+  --vscode-foreground: #f0f6fc;
+  --vscode-descriptionForeground: #9198a1;
+  --vscode-widget-border: #30363d;
+  --vscode-input-background: #0d1117;
+  --vscode-input-border: #3d444d;
+  --vscode-focusBorder: #1f6feb;
+  --vscode-button-background: #238636;
+  --vscode-button-hoverBackground: #2ea043;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-secondaryBackground: #212830;
+  --vscode-button-secondaryHoverBackground: #2a313c;
+  --vscode-errorForeground: #f85149;
+  --vscode-editorWarning-foreground: #d29922;
+  --vscode-testing-iconPassed: #3fb950;
+  --vscode-textLink-foreground: #4493f8;
+  --vscode-textLink-activeForeground: #4493f8;
+  --vscode-textCodeBlock-background: #12171f;
+  --vscode-editor-selectionBackground: #1f6feb55;
+  --vscode-scrollbarSlider-background: #9198a133;
+  --vscode-scrollbarSlider-hoverBackground: #9198a152;
+  --vscode-badge-background: #1f6feb;
+  --vscode-badge-foreground: #ffffff;
+  --frost-shadow: 0 12px 32px rgba(0, 0, 0, .52), 0 0 0 1px rgba(240, 246, 252, .05);
+  --vscode-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --vscode-editor-font-family: Consolas, "Courier New", monospace;
+  --vscode-font-size: 13px;
+
+  --vscode-diffEditor-insertedLineBackground: #23863626;
+  --vscode-diffEditor-insertedTextBackground: #3fb9504d;
+  --vscode-diffEditor-insertedTextForeground: #f0f6fc;
+  --vscode-diffEditor-removedLineBackground: #da363326;
+  --vscode-diffEditor-removedTextBackground: #ff7b724d;
+  --vscode-diffEditor-removedTextForeground: #f0f6fc;
+
+  /* The shared highlight.js renderer consumes this bounded token palette,
+   * not TextMate rules. Colors follow GitHub Dark / Light syntax palettes.
+   */
+  --vscode-editorLineNumber-foreground: #9198a1;
+  --vscode-symbolIcon-keywordForeground: #ff7b72;
+  --vscode-symbolIcon-stringForeground: #a5d6ff;
+  --vscode-symbolIcon-numberForeground: #79c0ff;
+  --vscode-symbolIcon-functionForeground: #d2a8ff;
+  --vscode-symbolIcon-variableForeground: #ffa657;
+  --vscode-symbolIcon-classForeground: #7ee787;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-size-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-desktop-theme="github-light"] {
+  color-scheme: light;
+  --vscode-sideBar-background: #f6f8fa;
+  --vscode-editor-background: #ffffff;
+  --vscode-editorWidget-background: #f3f5f8;
+  --vscode-quickInput-background: #ffffff;
+  --vscode-list-hoverBackground: #818b981a;
+  --vscode-list-activeSelectionBackground: #818b9826;
+  --vscode-foreground: #1f2328;
+  --vscode-descriptionForeground: #59636e;
+  --vscode-widget-border: #d1d9e0;
+  --vscode-input-background: #ffffff;
+  --vscode-input-border: #d1d9e0;
+  --vscode-focusBorder: #0969da;
+  --vscode-button-background: #1f883d;
+  --vscode-button-hoverBackground: #1c8139;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-secondaryBackground: #eef1f4;
+  --vscode-button-secondaryHoverBackground: #e1e6eb;
+  --vscode-errorForeground: #d1242f;
+  --vscode-editorWarning-foreground: #9a6700;
+  --vscode-testing-iconPassed: #1a7f37;
+  --vscode-textLink-foreground: #0969da;
+  --vscode-textLink-activeForeground: #0969da;
+  --vscode-textCodeBlock-background: #f6f8fa;
+  --vscode-editor-selectionBackground: #0969da29;
+  --vscode-scrollbarSlider-background: #818b9833;
+  --vscode-scrollbarSlider-hoverBackground: #818b9852;
+  --vscode-badge-background: #0969da;
+  --vscode-badge-foreground: #ffffff;
+  --frost-shadow: 0 10px 28px rgba(31, 35, 40, .12), 0 1px 3px rgba(31, 35, 40, .06);
+
+  --vscode-diffEditor-insertedLineBackground: #aceebb4d;
+  --vscode-diffEditor-insertedTextBackground: #6fdd8b80;
+  --vscode-diffEditor-insertedTextForeground: #1f2328;
+  --vscode-diffEditor-removedLineBackground: #ffcecb4d;
+  --vscode-diffEditor-removedTextBackground: #ff818266;
+  --vscode-diffEditor-removedTextForeground: #1f2328;
+
+  --vscode-editorLineNumber-foreground: #59636e;
+  --vscode-symbolIcon-keywordForeground: #cf222e;
+  --vscode-symbolIcon-stringForeground: #0a3069;
+  --vscode-symbolIcon-numberForeground: #0550ae;
+  --vscode-symbolIcon-functionForeground: #6639ba;
+  --vscode-symbolIcon-variableForeground: #953800;
+  --vscode-symbolIcon-classForeground: #116329;
+}
+
+:root[data-desktop-theme="dark"] {
+  color-scheme: dark;
   --vscode-sideBar-background: #181818;
   --vscode-editor-background: #1f1f1f;
-  --vscode-editorWidget-background: #202020;
-  --vscode-quickInput-background: #222222;
+  --vscode-editorWidget-background: #252526;
+  --vscode-quickInput-background: #2b2b2d;
   --vscode-list-hoverBackground: #2a2d2e;
   --vscode-list-activeSelectionBackground: #04395e;
   --vscode-foreground: #cccccc;
   --vscode-descriptionForeground: #9d9d9d;
-  --vscode-widget-border: #313131;
-  --vscode-input-background: #313131;
+  --vscode-widget-border: #333333;
+  --vscode-input-background: #272728;
   --vscode-input-border: #3c3c3c;
   --vscode-focusBorder: #0078d4;
   --vscode-button-background: #0078d4;
@@ -27,20 +142,21 @@
   --vscode-testing-iconPassed: #89d185;
   --vscode-textLink-foreground: #4daafc;
   --vscode-textLink-activeForeground: #4daafc;
-  --vscode-textCodeBlock-background: #2b2b2b;
+  --vscode-textCodeBlock-background: #282829;
   --vscode-editor-selectionBackground: #264f78;
   --vscode-scrollbarSlider-background: #79797966;
   --vscode-scrollbarSlider-hoverBackground: #646464b3;
   --vscode-badge-background: #616161;
   --vscode-badge-foreground: #f8f8f8;
-  --vscode-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --vscode-editor-font-family: Consolas, monospace;
-  --vscode-font-size: 13px;
+  --frost-shadow: 0 12px 32px rgba(0, 0, 0, .44), 0 0 0 1px rgba(255, 255, 255, .04);
 
-  /* The shared highlight.js renderer consumes this bounded token palette,
-   * not TextMate rules. Dark+ / Light+ colors are adjusted where needed
-   * for contrast against the code-block surface.
-   */
+  --vscode-diffEditor-insertedLineBackground: #23863624;
+  --vscode-diffEditor-insertedTextBackground: #3fb95045;
+  --vscode-diffEditor-insertedTextForeground: #e5e5e5;
+  --vscode-diffEditor-removedLineBackground: #da363324;
+  --vscode-diffEditor-removedTextBackground: #f8514945;
+  --vscode-diffEditor-removedTextForeground: #e5e5e5;
+
   --vscode-editorLineNumber-foreground: #73a15e;
   --vscode-symbolIcon-keywordForeground: #c586c0;
   --vscode-symbolIcon-stringForeground: #ce9178;
@@ -50,18 +166,16 @@
   --vscode-symbolIcon-classForeground: #4ec9b0;
 }
 
-body { font-family: var(--font-ui); font-size: var(--font-size-ui); }
-
 :root[data-desktop-theme="light"] {
   color-scheme: light;
   --vscode-sideBar-background: #f8f8f8;
   --vscode-editor-background: #ffffff;
-  --vscode-editorWidget-background: #f8f8f8;
-  --vscode-quickInput-background: #f8f8f8;
-  --vscode-list-hoverBackground: #f2f2f2;
-  --vscode-list-activeSelectionBackground: #e8e8e8;
+  --vscode-editorWidget-background: #f3f3f3;
+  --vscode-quickInput-background: #ffffff;
+  --vscode-list-hoverBackground: #f0f0f0;
+  --vscode-list-activeSelectionBackground: #e4e6e8;
   --vscode-foreground: #3b3b3b;
-  --vscode-descriptionForeground: #3b3b3b;
+  --vscode-descriptionForeground: #6e6e6e;
   --vscode-widget-border: #e5e5e5;
   --vscode-input-background: #ffffff;
   --vscode-input-border: #cecece;
@@ -77,13 +191,20 @@ body { font-family: var(--font-ui); font-size: var(--font-size-ui); }
   --vscode-testing-iconPassed: #2e7d32;
   --vscode-textLink-foreground: #005fb8;
   --vscode-textLink-activeForeground: #005fb8;
-  --vscode-textCodeBlock-background: #f8f8f8;
+  --vscode-textCodeBlock-background: #f4f4f4;
   --vscode-editor-selectionBackground: #add6ff;
   --vscode-scrollbarSlider-background: #64646466;
   --vscode-scrollbarSlider-hoverBackground: #646464b3;
   --vscode-badge-background: #cccccc;
   --vscode-badge-foreground: #3b3b3b;
-  --frost-shadow: 0 12px 34px rgba(0,0,0,.14);
+  --frost-shadow: 0 10px 28px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .06);
+
+  --vscode-diffEditor-insertedLineBackground: #aceebb48;
+  --vscode-diffEditor-insertedTextBackground: #6fdd8b70;
+  --vscode-diffEditor-insertedTextForeground: #3b3b3b;
+  --vscode-diffEditor-removedLineBackground: #ffcecb48;
+  --vscode-diffEditor-removedTextBackground: #ff818255;
+  --vscode-diffEditor-removedTextForeground: #3b3b3b;
 
   --vscode-editorLineNumber-foreground: #008000;
   --vscode-symbolIcon-keywordForeground: #af00db;
