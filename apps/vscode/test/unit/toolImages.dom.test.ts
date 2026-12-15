@@ -58,7 +58,7 @@ it("loads only the selected image and ignores late or wrong-session replies", as
   await deliver(first); expect(createUrl).not.toHaveBeenCalled();
   await deliver({ ...second, sessionId: "another" }); expect(createUrl).not.toHaveBeenCalled();
   await deliver(second);
-  await fireEvent.click(view.getByRole("button", { name: "Enlarge Image 2" })); expect(view.getByRole("dialog", { name: "Image 2" })).toBeTruthy(); expect(posted).toHaveLength(2);
+  await fireEvent.click(view.getByRole("button", { name: "Enlarge Image 2" })); expect(await view.findByRole("dialog", { name: "Image 2" })).toBeTruthy(); expect(posted).toHaveLength(2);
   await fireEvent.keyDown(window, { key: "Escape" }); expect(view.queryByRole("dialog")).toBeNull();
   await fireEvent.click(view.getByRole("button", { name: "Previous image" })); expect(revokeUrl).toHaveBeenCalledTimes(1); expect(request().imageId).toBe("ref-1");
   await deliver(); await fireEvent.click(view.getByRole("button", { name: "Enlarge Image 1" }));

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ImageAttachmentView } from "$shared/model/conversationModel";
 
-  import ImageLightbox from "./ImageLightbox.svelte";
+
 
   let { images }: { images: ImageAttachmentView[] } = $props();
   let selected = $state<ImageAttachmentView | null>(null);
@@ -17,7 +17,9 @@
 </div>
 
 {#if selected}
-  <ImageLightbox src={selected.dataUrl} alt={selected.name} title={selected.name} onclose={() => selected = null} />
+  {#await import("./ImageLightbox.svelte") then { default: ImageLightbox }}
+    <ImageLightbox src={selected.dataUrl} alt={selected.name} title={selected.name} onclose={() => selected = null} />
+  {/await}
 {/if}
 
 <style>

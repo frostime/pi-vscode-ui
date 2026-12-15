@@ -1,7 +1,7 @@
 # In-App Artifact Preview（应用内媒体与单页 HTML 预览）
 
 - Skill：`change-based-development`
-- 状态：`ongoing`（已完成需求边界对齐、交互形态原型评审与 Desktop WebView2 CSP 技术 Spike，尚未开始产品代码实现）
+- 状态：`ongoing`（Desktop 静态媒体和 VS Code 预览页已接入；Desktop 可执行 HTML 尚未启用，需先满足宿主侧独立隔离。双端原生交互仍需验证。）
 - 创建 / 更新：2026-12-15
 - 分支：`feat/in-app-preview`（基于 `quasi-main@276a562`）
 

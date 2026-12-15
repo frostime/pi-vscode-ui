@@ -15,7 +15,8 @@
    - 预览 HTML 内容通过 Rust 自定义协议提供（见第 2 节），避免走 32 MiB JSON IPC 传输大文本，同时获得与主窗口彻底分离的响应头 CSP。
 3. **VS Code 端（`apps/vscode`）**
    - 图片内联预览共用共享层模态窗；文件链接的 `.html` 与 `.svg` 预览路由到 Extension Host 新增的轻量 `PreviewPanel`（基于 `vscode.window.createWebviewPanel`），在编辑区独立 Tab 打开并复用单一面板实例（与现有 `apps/vscode/src/extension/webview-host/SessionPanelManager.ts` 模式一致）。
-   - Extension Host 通过 `vscode.workspace.fs.readFile` 读取文件内容（天然兼容 Remote SSH / WSL），由 `PreviewPanel` 自己设置独立 CSP（允许单页内联脚本与 HTTPS CDN），不修改主聊天 Webview 的 `apps/vscode/src/extension/webview-host/createWebviewHtml.ts`，且不向预览页暴露任何操作 Agent/会话的消息桥接。
+   - Extension Host 按显示会话的工作目录解析链接，检查实际路径和类型，再通过 `vscode.workspace.fs.readFile` 读取文件。预览页用自己的 CSP，不修改主聊天 Webview 的 `apps/vscode/src/extension/webview-host/createWebviewHtml.ts`。HTML 只进入 `sandbox="allow-scripts"` 的 iframe；静态 SVG 复用原有 SVG 净化和 `<img>` 渲染。可信工具栏只接受当前文档的刷新和打开源码操作，不暴露 Agent / 会话的消息桥接。
+   - 不开放文件夹。HTML 的经典 `script[src]` 和 `link[rel=stylesheet]` 可以引用同级普通 `.js` / `.css` 文件；在 Extension Host 校验真实文件仍在同级目录后，只把该资源作为数据传入隔离页。不会解析模块、`fetch`、CSS 的额外本地依赖或目录子路径；不启动服务器。刷新会重新读取主文件和同级资源。
 
 ## 2. Desktop 端 HTML 隔离通道设计（Rust 自定义协议 + 沙盒 iframe）
 

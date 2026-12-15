@@ -76,7 +76,9 @@
     "onCommand:frostpi.configureProxy",
     "onCommand:frostpi.configureProxyCredentials",
     "onCommand:frostpi.copyLinkAddress",
-    "onCommand:frostpi.copyLinkPath"
+    "onCommand:frostpi.copyLinkPath",
+    "onCommand:frostpi.previewLink",
+    "onCommand:frostpi.previewLinkOpenSource"
   ],
   "contributes": {
     "viewsContainers": {
@@ -206,6 +208,14 @@
       {
         "command": "frostpi.copyLinkPath",
         "title": "Copy Path"
+      },
+      {
+        "command": "frostpi.previewLink",
+        "title": "Preview in FrostPi"
+      },
+      {
+        "command": "frostpi.previewLinkOpenSource",
+        "title": "Open Source"
       }
     ],
     "menus": {
@@ -216,6 +226,14 @@
         },
         {
           "command": "frostpi.copyLinkPath",
+          "when": "false"
+        },
+        {
+          "command": "frostpi.previewLink",
+          "when": "false"
+        },
+        {
+          "command": "frostpi.previewLinkOpenSource",
           "when": "false"
         }
       ],
@@ -229,6 +247,16 @@
           "command": "frostpi.copyLinkPath",
           "when": "(webviewId == 'frostpi.chat' || webviewId =~ /^frostpi\\.session\\.[0-9]+$/) && webviewSection == 'frostpiFileLink'",
           "group": "frostpi@1"
+        },
+        {
+          "command": "frostpi.previewLink",
+          "when": "(webviewId == 'frostpi.chat' || webviewId =~ /^frostpi\\.session\\.[0-9]+$/) && webviewSection == 'frostpiFileLink' && frostpiArtifactLink",
+          "group": "frostpi@2"
+        },
+        {
+          "command": "frostpi.previewLinkOpenSource",
+          "when": "(webviewId == 'frostpi.chat' || webviewId =~ /^frostpi\\.session\\.[0-9]+$/) && webviewSection == 'frostpiFileLink' && frostpiArtifactLink",
+          "group": "frostpi@3"
         }
       ],
       "editor/context": [
@@ -352,6 +380,14 @@
           "default": true,
           "scope": "resource",
           "description": "Fold each run of consecutive tool calls and reasoning into one expandable row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
+        },
+        "frostpi.conversation.artifactLinkOpenMode": {
+          "type": "string",
+          "enum": ["hostDefault", "native", "preview"],
+          "enumDescriptions": ["Use the product default (original behavior in VS Code; preview in Desktop).", "Use the original opener.", "Prefer preview inside FrostPi for supported files."],
+          "default": "hostDefault",
+          "scope": "resource",
+          "description": "Choose how supported file links in a FrostPi conversation open on a normal click. This does not change the context-menu actions."
         },
         "frostpi.conversation.maxWidth": {
           "type": "string",
