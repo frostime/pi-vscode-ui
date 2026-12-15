@@ -14,6 +14,7 @@ import { deliverSessionContextResult } from "../features/context-inspector/sessi
 import { promptSubmissionResult } from "../features/composer/promptSubmissionStore.svelte";
 import { claimQueuedPromptRecoveryResult } from "../features/composer/queuedPromptRecoveryStore.svelte";
 import { resolveForkResult } from "../features/conversation/forkMessageClient";
+import { artifactImagePreviewTarget } from "../features/conversation/artifactImagePreviewTarget";
 import { deliverMarkdownImageResult } from "../features/conversation/markdown/markdownImageClient";
 import { composerFocusTick, presentationStore, showToast } from "../state/sessionViewStore.svelte";
 
@@ -77,6 +78,11 @@ export function applyHostMessage(message: HostToWebviewMessage): void {
       }
       break;
     }
+    case "showArtifactImage":
+      if (get(clientCapabilities).artifactImageOverlay && get(presentationStore).displayedSession?.id === message.sessionId) {
+        artifactImagePreviewTarget.set({ path: message.path, sessionId: message.sessionId });
+      }
+      break;
     case "markdownImageResult":
       deliverMarkdownImageResult(message.requestId, message.sessionId, message.result);
       break;

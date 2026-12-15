@@ -2,7 +2,7 @@
   import type { ToolImageReference } from "$shared/model/toolCallModel";
   import { onHostMessage, postToHost } from "../../bridge/hostBridge";
   import { createId } from "../../utils/createId";
-  import ImageLightbox from "./ImageLightbox.svelte";
+
 
   let { sessionId, toolCallId, images }: { sessionId: string; toolCallId: string; images: ToolImageReference[] } = $props();
   // A removed selection must stay clamped if later results add images again.
@@ -89,7 +89,9 @@
     {/if}
   </div>
   {#if enlarged && src && !error}
-    <ImageLightbox {src} alt={selected.name} title={selected.name} onclose={() => enlarged = false} />
+    {#await import("./ImageLightbox.svelte") then { default: ImageLightbox }}
+      <ImageLightbox {src} alt={selected.name} title={selected.name} onclose={() => enlarged = false} />
+    {/await}
   {/if}
 {/if}
 

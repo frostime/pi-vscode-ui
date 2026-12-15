@@ -8,6 +8,7 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   import { pruneAnnotationReviews } from "./features/annotation-review/annotationReviewStore.svelte";
   import SessionContextModal from "./features/context-inspector/SessionContextModal.svelte";
   import { closeContextInspector, contextInspectorSessionId } from "./features/context-inspector/sessionContextClient";
+  import { artifactImagePreviewTarget } from "./features/conversation/artifactImagePreviewTarget";
   import OnboardingView from "./features/onboarding/OnboardingView.svelte";
   import PanelShell from "./shell/PanelShell.svelte";
   import SidebarShell from "./shell/SidebarShell.svelte";
@@ -28,6 +29,13 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
     /** Optional navigation roster; the complete presentation still owns session lifetime. */
     sidebarSessions?: SessionSummaryView[] | undefined;
   } = $props();
+
+  $effect(() => {
+    const target = $artifactImagePreviewTarget;
+    if (target && target.sessionId !== $presentationStore.displayedSession?.id) {
+      artifactImagePreviewTarget.set(null);
+    }
+  });
 
   // One ClientApp root per document: set synchronously at mount (intentionally
   // reading the initial prop value) so host-message application after entry
@@ -78,6 +86,14 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   {#if $presentationStore.displayedSession && $contextInspectorSessionId === $presentationStore.displayedSession.id}
     {#key $presentationStore.displayedSession.id}
       <SessionContextModal session={$presentationStore.displayedSession} onclose={closeContextInspector} />
+    {/key}
+  {/if}
+
+  {#if $artifactImagePreviewTarget && $artifactImagePreviewTarget.sessionId === $presentationStore.displayedSession?.id}
+    {#key $artifactImagePreviewTarget}
+      {#await import("./features/conversation/ArtifactImagePreview.svelte") then { default: ArtifactImagePreview }}
+        <ArtifactImagePreview path={$artifactImagePreviewTarget.path} onclose={() => artifactImagePreviewTarget.set(null)} />
+      {/await}
     {/key}
   {/if}
 

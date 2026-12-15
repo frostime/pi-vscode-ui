@@ -82,6 +82,7 @@ export type HostToWebviewPayload =
   | { type: "insertPromptText"; sessionId: string; text: string }
   | { type: "focusComposer" }
   | { type: "promptResult"; requestId: string; ok: boolean; error?: string }
+  | { type: "showArtifactImage"; sessionId: string; path: string }
   | { type: "markdownImageResult"; requestId: string; sessionId: string; result: MarkdownImageLoadResult }
   | {
       type: "forkResult";

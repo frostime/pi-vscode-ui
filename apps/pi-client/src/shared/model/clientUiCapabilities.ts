@@ -13,6 +13,10 @@ export interface ClientUiCapabilities {
   editorMentionSpecials: boolean;
   /** Host can open a conversation's local file reference in its native editor/viewer. */
   openReferencedLocation: boolean;
+  /** This host handles linked images and static SVGs in the shared preview overlay. */
+  artifactImageOverlay?: boolean;
+  /** This host opens HTML and static SVG previews in an independent editor tab. */
+  artifactEditorTab?: boolean;
   /**
    * Host supplies its own context menu for transcript links, so shared Markdown
    * must not add a second one. `false` means shared Markdown offers its own
@@ -28,6 +32,7 @@ export const VSCODE_CLIENT_UI_CAPABILITIES: ClientUiCapabilities = {
   sessionEditorTabs: true,
   editorMentionSpecials: true,
   openReferencedLocation: true,
+  artifactEditorTab: true,
   nativeLinkContextMenu: true, // The manifest contributes Copy Link Address / Copy Path under `webview/context`.
   exportDiagnostics: true,
 };

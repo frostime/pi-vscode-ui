@@ -35,6 +35,7 @@ const openFileSchema = z.object({
   line: z.number().int().positive().optional(),
   column: z.number().int().positive().optional(),
   endLine: z.number().int().positive().optional(),
+  artifactMode: z.enum(["prefer", "preview", "original"]).optional(),
 }).superRefine((message, context) => {
   if (message.column !== undefined && message.line === undefined) {
     context.addIssue({ code: "custom", message: "column requires line", path: ["column"] });
@@ -111,6 +112,7 @@ const payloadSchema = z.discriminatedUnion("type", [
     source: z.string().min(1).max(32_768),
     // Present only for the user's explicit `Load image` action on an HTTPS source.
     remote: z.literal(true).optional(),
+    artifact: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal("sendPrompt"),
