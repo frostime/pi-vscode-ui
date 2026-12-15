@@ -2,11 +2,9 @@
   import type { MarkdownImageFailureReason } from "$shared/bridge/hostToWebview";
   import { onDestroy, onMount } from "svelte";
 
-  import ImageLightbox from "../ImageLightbox.svelte";
+
   import { loadLocalMarkdownImage, loadRemoteMarkdownImage } from "./markdownImageClient";
   import { markdownImageCaption } from "./markdownImageCaption";
-  import { sanitizeMarkdownSvg } from "./sanitizeMarkdownSvg";
-
   const UNSUPPORTED_IMAGE_TYPE = "Unsupported image type. Supported: PNG, JPEG, WebP, GIF, AVIF, BMP, SVG.";
 
   let {
@@ -97,23 +95,15 @@
   }
 
   async function displayBytes(mimeType: string, bytes: Uint8Array): Promise<void> {
-    let blob: Blob;
-    if (mimeType === "image/svg+xml") {
-      const sanitized = sanitizeMarkdownSvg(new TextDecoder().decode(bytes));
-      if (!sanitized.ok) {
-        fail("Unable to parse SVG");
-        return;
-      }
-      svgWarning = sanitized.removedScripts;
-      blob = new Blob([sanitized.svg], { type: mimeType });
-    } else if (["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "image/bmp"].includes(mimeType)) {
-      blob = new Blob([Uint8Array.from(bytes).buffer], { type: mimeType });
-    } else {
-      fail(UNSUPPORTED_IMAGE_TYPE);
+    const { markdownImageBlob } = await import("./markdownImageBlob");
+    const result = markdownImageBlob(mimeType, bytes);
+    if (!result.ok) {
+      fail(result.error);
       return;
     }
     if (disposed) return;
-    ownedObjectUrl = URL.createObjectURL(blob);
+    svgWarning = result.removedScripts;
+    ownedObjectUrl = URL.createObjectURL(result.blob);
     imageUrl = ownedObjectUrl;
   }
 
@@ -174,6 +164,10 @@
     }
   }
 
+  function decodeBase64(value: string): Uint8Array {
+    return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  }
+
   function decodeDataImage(value: string): { mimeType: string; bytes: Uint8Array } | null {
     const match = value.match(/^data:(image\/(?:png|jpeg|webp|gif|avif|bmp|svg\+xml));base64,([a-z\d+/=\s]+)$/i);
     if (match) {
@@ -192,10 +186,7 @@
     }
   }
 
-  function decodeBase64(value: string): Uint8Array {
-    const binary = atob(value);
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  }
+
 
 </script>
 
@@ -269,7 +260,9 @@
 </span>
 
 {#if previewOpen && imageUrl}
-  <ImageLightbox src={imageUrl} {alt} title={caption} onclose={() => { previewOpen = false; }} />
+  {#await import("../ImageLightbox.svelte") then { default: ImageLightbox }}
+    <ImageLightbox src={imageUrl} {alt} title={caption} onclose={() => { previewOpen = false; }} />
+  {/await}
 {/if}
 
 <style>

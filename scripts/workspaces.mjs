@@ -5,7 +5,10 @@ const products = {
   vscode: {
     packageName: "frostpi",
     directory: "apps/vscode",
-    outputs: ["dist/extension/extension.cjs", "dist/webview/webview.js", "dist/webview/webview.css"],
+    outputs: [
+      "dist/extension/extension.cjs", "dist/extension/artifact-preview.cjs", "dist/artifact-preview/toolbar.js",
+      "dist/webview/webview.js", "dist/webview/webview.css",
+    ],
   },
   desktop: {
     packageName: "@frostime/frostpi-desktop",

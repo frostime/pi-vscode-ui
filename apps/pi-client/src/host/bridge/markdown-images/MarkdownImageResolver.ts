@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { InvalidArtifactPathError, resolveArtifactPreviewFile } from "../resolveArtifactPreviewFile.js";
 import type { MarkdownImageLoadResult } from "../../../shared/bridge/hostToWebview.js";
 import { detectRasterImageMimeType } from "./detectRasterImageMimeType.js";
 
@@ -17,6 +18,10 @@ export async function resolveLocalMarkdownImage(
 ): Promise<MarkdownImageLoadResult> {
   const filePath = localFilePath(source, sessionCwd, platform);
   if (!filePath) return { ok: false, reason: "invalidSource" };
+  return loadImageFile(filePath, maxBytes);
+}
+
+async function loadImageFile(filePath: string, maxBytes: number): Promise<MarkdownImageLoadResult> {
 
   try {
     const file = await stat(filePath);
@@ -28,6 +33,25 @@ export async function resolveLocalMarkdownImage(
     if (data.length > maxBytes) return { ok: false, reason: "tooLarge" };
     return classifyMarkdownImageBytes(data);
   } catch (error) {
+    return { ok: false, reason: nodeErrorCode(error) === "ENOENT" ? "notFound" : "readFailed" };
+  }
+}
+
+/** Resolves an explicitly clicked file reference, not a Markdown image URL. No search or URL decoding. */
+export async function resolveLocalArtifactImage(
+  source: string,
+  sessionCwd: string,
+  maxBytes: number,
+): Promise<MarkdownImageLoadResult> {
+  try {
+    const { path, kind } = await resolveArtifactPreviewFile(source, sessionCwd, ["image", "svg"]);
+    const result = await loadImageFile(path, maxBytes);
+    if (result.ok && (result.mimeType === "image/svg+xml") !== (kind === "svg")) {
+      return { ok: false, reason: "unsupportedType" };
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof InvalidArtifactPathError) return { ok: false, reason: "invalidSource" };
     return { ok: false, reason: nodeErrorCode(error) === "ENOENT" ? "notFound" : "readFailed" };
   }
 }

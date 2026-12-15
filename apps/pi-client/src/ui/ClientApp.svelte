@@ -6,6 +6,8 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   import { bridgeProviderUsageSource } from "./features/provider-usage/bridgeProviderUsageSource";
   import { clientCapabilities } from "./state/clientCapabilities.svelte";
   import { pruneAnnotationReviews } from "./features/annotation-review/annotationReviewStore.svelte";
+
+  import { artifactImagePreviewTarget } from "./features/conversation/artifactImagePreviewTarget";
   import OnboardingView from "./features/onboarding/OnboardingView.svelte";
   import PanelShell from "./shell/PanelShell.svelte";
   import SidebarShell from "./shell/SidebarShell.svelte";
@@ -26,6 +28,13 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
     /** Optional navigation roster; the complete presentation still owns session lifetime. */
     sidebarSessions?: SessionSummaryView[] | undefined;
   } = $props();
+
+  $effect(() => {
+    const target = $artifactImagePreviewTarget;
+    if (target && target.sessionId !== $presentationStore.displayedSession?.id) {
+      artifactImagePreviewTarget.set(null);
+    }
+  });
 
   // One ClientApp root per document: set synchronously at mount (intentionally
   // reading the initial prop value) so host-message application after entry
@@ -67,6 +76,14 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
       localCommands={localComposerCommands}
       {providerUsageSource}
     />
+  {/if}
+
+  {#if $artifactImagePreviewTarget && $artifactImagePreviewTarget.sessionId === $presentationStore.displayedSession?.id}
+    {#key $artifactImagePreviewTarget}
+      {#await import("./features/conversation/ArtifactImagePreview.svelte") then { default: ArtifactImagePreview }}
+        <ArtifactImagePreview path={$artifactImagePreviewTarget.path} onclose={() => artifactImagePreviewTarget.set(null)} />
+      {/await}
+    {/key}
   {/if}
 
   <div class="toast-stack" aria-live="polite">

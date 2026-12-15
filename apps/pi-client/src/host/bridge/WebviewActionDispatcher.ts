@@ -4,6 +4,7 @@ import { resolvePiAgentDirectory } from "../../core/_shared/pi-settings/loadPiSe
 
 import type { HostToWebviewPayload, MarkdownImageLoadResult } from "../../shared/bridge/hostToWebview.js";
 import type { WebviewToHostMessage } from "../../shared/bridge/webviewToHost.js";
+import { artifactPreviewKind, preferArtifactPreviewForLink } from "../../shared/files/artifactPreview.js";
 import type { ComposerDraftView } from "../../shared/model/composerDraftModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { buildProviderUsageEnvironment } from "../../core/network/buildPiProcessEnvironment.js";
@@ -11,11 +12,11 @@ import type { ProxyCredentials } from "../../core/network/proxyCredentials.js";
 import type { RuntimeLogger } from "../../core/diagnostics/RuntimeLogger.js";
 import type { WorkspaceFileSearch } from "../file-search/WorkspaceFileSearch.js";
 import { workspaceFileBoosts, workspaceFileExcludeRules } from "../file-search/mentionSearchContext.js";
-import { readConfiguration, readHostProxy } from "../readConfiguration.js";
+import { readArtifactLinkOpenMode, readConfiguration, readHostProxy } from "../readConfiguration.js";
 import type { ClientHost } from "../clientHost.js";
 import type { SessionRegistry } from "../SessionRegistry.js";
 import type { ComposerDraftCache } from "./ComposerDraftCache.js";
-import { resolveLocalMarkdownImage } from "./markdown-images/MarkdownImageResolver.js";
+import { resolveLocalArtifactImage, resolveLocalMarkdownImage } from "./markdown-images/MarkdownImageResolver.js";
 import { loadRemoteMarkdownImage } from "./markdown-images/RemoteMarkdownImageLoader.js";
 import type { ConnectionContext } from "./webviewTypes.js";
 
@@ -339,10 +340,30 @@ export class WebviewActionDispatcher {
         connection.insertPromptText(`${text} `);
         return;
       }
-      case "openFile":
+      case "openFile": {
+        const session = this.#displayedSession(connection);
+        const kind = artifactPreviewKind(message.path);
+        const mediaOverlay = this.#host.capabilities.artifactImageOverlay === true
+          && (kind === "image" || kind === "svg");
+        const editorTab = this.#host.capabilities.artifactEditorTab === true
+          && (kind === "html" || kind === "svg");
+        if ((mediaOverlay || editorTab) && session && (message.artifactMode === "preview"
+          || (message.artifactMode === "prefer" && preferArtifactPreviewForLink(
+            readArtifactLinkOpenMode(this.#host, session.cwd), mediaOverlay, message.line,
+          )))) {
+          if (mediaOverlay) {
+            connection.post({ type: "showArtifactImage", sessionId: session.id, path: message.path });
+          } else {
+            if (!this.#host.editor.openArtifactPreview) throw unsupportedHostAction("artifact preview");
+            await this.#host.editor.openArtifactPreview(message.path, session.cwd);
+          }
+          return;
+        }
+        if (message.artifactMode === "preview") throw unsupportedHostAction("artifact preview");
         if (!this.#host.editor.openReferencedLocation) throw unsupportedHostAction("openFile");
-        await this.#host.editor.openReferencedLocation(message, this.#displayedSession(connection)?.cwd);
+        await this.#host.editor.openReferencedLocation(message, session?.cwd);
         return;
+      }
       case "openDiff":
         if (!this.#host.editor.openFileDiff) throw unsupportedHostAction("openDiff");
         await this.#host.editor.openFileDiff(message.path);
@@ -451,9 +472,13 @@ export class WebviewActionDispatcher {
     const maxBytes = session?.attachmentLimits.maxImageBytes ?? 0;
     const result: MarkdownImageLoadResult = !session
       ? { ok: false, reason: "invalidSource" }
-      : message.remote
-        ? await this.#loadRemoteMarkdownImage(message.source, maxBytes)
-        : await resolveLocalMarkdownImage(message.source, session.cwd, maxBytes);
+      : message.artifact
+        ? this.#host.capabilities.artifactImageOverlay === true && !message.remote
+          ? await resolveLocalArtifactImage(message.source, session.cwd, maxBytes)
+          : { ok: false, reason: "invalidSource" }
+        : message.remote
+          ? await this.#loadRemoteMarkdownImage(message.source, maxBytes)
+          : await resolveLocalMarkdownImage(message.source, session.cwd, maxBytes);
     connection.post({
       type: "markdownImageResult",
       requestId: message.requestId,

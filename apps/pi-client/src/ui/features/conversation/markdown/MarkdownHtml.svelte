@@ -1,9 +1,11 @@
 <script lang="ts" module>
   import { get } from "svelte/store";
 
+  import { artifactPreviewKind } from "$shared/files/artifactPreview.js";
   import { absoluteFileReferencePath } from "$shared/files/fileReferences.js";
-  import { FILE_LINK_SECTION, LINK_TARGET_KEY, WEB_LINK_SECTION } from "$shared/model/linkContextMenu.js";
+  import { ARTIFACT_LINK_CONTEXT_KEY, FILE_LINK_SECTION, LINK_TARGET_KEY, WEB_LINK_SECTION } from "$shared/model/linkContextMenu.js";
 
+  import { postToHost } from "../../../bridge/hostBridge";
   import { clientCapabilities as capabilitiesStore } from "../../../state/clientCapabilities.svelte";
   import { presentationStore } from "../../../state/sessionViewStore.svelte";
   import { closeTranscriptLinkMenuOwnedBy, openTranscriptLinkMenu, type TranscriptLinkTarget } from "./transcriptLinkMenu";
@@ -112,7 +114,15 @@
     if (!get(capabilitiesStore).nativeLinkContextMenu) {
       if (!target) return;
       event.preventDefault();
-      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
+      const path = anchor.getAttribute("data-file-path");
+      const kind = path ? artifactPreviewKind(path) : undefined;
+      const artifactActions = path && get(capabilitiesStore).artifactImageOverlay && (kind === "image" || kind === "svg")
+        ? {
+            preview: () => postToHost({ type: "openFile", path, artifactMode: "preview" }),
+            original: () => postToHost({ type: "openFile", path, artifactMode: "original" }),
+          }
+        : undefined;
+      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement, artifactActions });
       return;
     }
     if (!target) {
@@ -120,7 +130,13 @@
       return;
     }
     const section = target.kind === "file" ? FILE_LINK_SECTION : WEB_LINK_SECTION;
-    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText }));
+    const path = anchor.getAttribute("data-file-path");
+    const kind = path ? artifactPreviewKind(path) : undefined;
+    const sessionId = get(presentationStore).displayedSession?.id;
+    const preview = path && sessionId && get(capabilitiesStore).artifactEditorTab && (kind === "html" || kind === "svg")
+      ? { [ARTIFACT_LINK_CONTEXT_KEY]: true, frostpiArtifactPath: path, frostpiArtifactSessionId: sessionId }
+      : {};
+    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText, ...preview }));
   }
 
   function anchorFromEvent(event: Event): Element | undefined {
@@ -130,7 +146,6 @@
 </script>
 
 <script lang="ts">
-  import { postToHost } from "../../../bridge/hostBridge";
   import { clientCapabilities } from "../../../state/clientCapabilities.svelte";
   import { ensureKatex, isKatexReady, renderMarkdownHtml } from "./renderMarkdown";
   import { mountMarkdownImages } from "./mountMarkdownImages";
@@ -279,6 +294,7 @@
     const anchor = target?.closest("a");
     const path = anchor?.getAttribute("data-file-path");
     if (path) {
+      const kind = artifactPreviewKind(path);
       claimLinkClick(event);
       if (!$clientCapabilities.openReferencedLocation) return;
       const line = positiveInteger(anchor?.getAttribute("data-file-line"));
@@ -287,6 +303,9 @@
       postToHost({
         type: "openFile",
         path,
+        ...(($clientCapabilities.artifactImageOverlay && (kind === "image" || kind === "svg"))
+          || ($clientCapabilities.artifactEditorTab && (kind === "html" || kind === "svg"))
+          ? { artifactMode: "prefer" as const } : {}),
         ...(line === undefined ? {} : { line }),
         ...(column === undefined ? {} : { column }),
         ...(endLine === undefined ? {} : { endLine }),

@@ -22,6 +22,8 @@ const required = [
   "extension/privacy.md",
   "extension/third_party_notices.md",
   "extension/dist/extension/extension.cjs",
+  "extension/dist/extension/artifact-preview.cjs",
+  "extension/dist/artifact-preview/toolbar.js",
   "extension/dist/pi-extensions/session-tree.js",
   "extension/dist/webview/webview.js",
   "extension/dist/webview/webview.css",

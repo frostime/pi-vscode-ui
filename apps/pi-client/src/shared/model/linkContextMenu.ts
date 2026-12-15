@@ -6,6 +6,7 @@
 export const WEB_LINK_SECTION = "frostpiWebLink";
 export const FILE_LINK_SECTION = "frostpiFileLink";
 export const LINK_TARGET_KEY = "frostpiLinkTarget";
+export const ARTIFACT_LINK_CONTEXT_KEY = "frostpiArtifactLink";
 
 export type LinkContextSection = typeof WEB_LINK_SECTION | typeof FILE_LINK_SECTION;
 

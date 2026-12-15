@@ -19,6 +19,7 @@ vi.mock("$ui/bridge/hostBridge", () => ({ postToHost: bridge.post }));
 const DESKTOP_CAPABILITIES: ClientUiCapabilities = {
   ...VSCODE_CLIENT_UI_CAPABILITIES,
   nativeLinkContextMenu: false,
+  artifactImageOverlay: true,
 };
 
 function rightClick(element: Element): MouseEvent {
@@ -87,6 +88,21 @@ describe("shared Markdown transcript link menu", () => {
     rightClick(link);
     await fireEvent.click(menuItem());
     expect(bridge.post).toHaveBeenLastCalledWith({ type: "copyText", text: "/repo/src/a.ts:7-9" });
+  });
+
+  it("offers separate one-time media open actions without treating them as a setting", async () => {
+    const view = render(MarkdownHtml, { props: { content: "[figure](reports/diagram.svg)" } });
+    const link = view.container.querySelector("a[data-file-path]")!;
+    await fireEvent.click(link);
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "prefer" });
+
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Preview in FrostPi" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "preview" });
+
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Open with Default App" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "original" });
   });
 
   it("keeps an open menu while another message mounts in the same Session", async () => {

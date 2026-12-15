@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VSCODE_CLIENT_UI_CAPABILITIES } from "$shared/model/clientUiCapabilities";
 import {
+  ARTIFACT_LINK_CONTEXT_KEY,
   FILE_LINK_SECTION,
   LINK_TARGET_KEY,
   linkTargetFromContext,
@@ -131,6 +132,20 @@ describe("MarkdownHtml link context menu", () => {
     presentationStore.set({ ...EMPTY_PRESENTATION, displayedSession: { cwd: "/other" } as SessionViewModel });
     rightClick(link);
     expect(linkTargetFromContext(menuContext, FILE_LINK_SECTION)).toBe("/other/src/a.ts:7");
+  });
+
+  it("adds native artifact context for an HTML link in the displayed Session", () => {
+    presentationStore.set({ ...EMPTY_PRESENTATION, displayedSession: { id: "session-preview", cwd: "/repo" } as SessionViewModel });
+    const view = render(MarkdownHtml, { props: { content: "[report](./report.html)" } });
+
+    rightClick(view.container.querySelector("a[data-file-path]")!);
+
+    expect(menuContext).toMatchObject({
+      webviewSection: FILE_LINK_SECTION,
+      [ARTIFACT_LINK_CONTEXT_KEY]: true,
+      frostpiArtifactPath: "./report.html",
+      frostpiArtifactSessionId: "session-preview",
+    });
   });
 
   it("offers nothing for text outside links or for links the product cannot open", () => {

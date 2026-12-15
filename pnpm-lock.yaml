@@ -123,6 +123,9 @@ importers:
       minimatch:
         specifier: ^10.2.5
         version: 10.2.5
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
       svelte:
         specifier: ^5.56.5
         version: 5.56.5(@typescript-eslint/types@8.64.0)
