@@ -1,7 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- Load the upstream rule declaration for every UI consumer.
 /// <reference path="../../../types/markdown-it-image.d.ts" />
 import DOMPurify from "dompurify";
-import hljs from "highlight.js/lib/common";
 import MarkdownIt from "markdown-it";
 import type StateBlock from "markdown-it/lib/rules_block/state_block.mjs";
 import imageRule from "markdown-it/lib/rules_inline/image.mjs";
@@ -10,6 +9,8 @@ import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
 import { parseFileHref, parseFileReference, type FileReference } from "../../../../shared/files/fileReferences.js";
 import { matchPromptReferenceAt, promptReferenceLabel } from "../../../../shared/files/promptReferences.js";
 import { renderDiffHtml } from "../diffPresentation.js";
+import { deferredFenceLanguages, highlightFence } from "./codeHighlight.js";
+import { upgradeWhenUnselected } from "./onDemandMarkup.js";
 
 const katexCache = new Map<string, string>();
 const KATEX_CACHE_LIMIT = 256;
@@ -22,22 +23,25 @@ type KatexRender = (source: string, options: {
 }) => string;
 
 let katexRender: KatexRender | null = null;
-let katexLoad: Promise<void> | null = null;
+let katexLoad: Promise<boolean> | null = null;
 
-/** Lazy-load KaTeX so it stays out of the webview entry chunk. */
-export function ensureKatex(): Promise<void> {
-  if (katexRender) return Promise.resolve();
-  katexLoad ??= Promise.all([
-    import("katex"),
-    import("katex/dist/katex.min.css"),
-  ]).then(([mod]) => {
-    katexRender = mod.default.renderToString.bind(mod.default);
-  });
-  return katexLoad;
+export function ensureKatex(): Promise<boolean> {
+  if (katexRender) return Promise.resolve(true);
+  // The async module owns both the renderer and its stylesheet. Do not paint KaTeX markup without its CSS.
+  return katexLoad ??= import("./katexEngine").then(({ renderToString }) => {
+    katexRender = renderToString;
+    return true;
+  }, () => false);
 }
 
-export function isKatexReady(): boolean {
-  return katexRender !== null;
+/** Upgrade only math placeholders; do not replace the transcript's HTML or other DOM. */
+export function upgradeMarkdownMath(root: HTMLElement): () => void {
+  const pending = [...root.querySelectorAll<HTMLElement>("code[data-math-pending]")];
+  if (!pending.length) return () => undefined;
+  return upgradeWhenUnselected(root, pending, ensureKatex(), (node) => {
+    const html = renderKatex(node.textContent ?? "", node.dataset.mathPending === "block");
+    node.outerHTML = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -53,31 +57,23 @@ function renderKatex(source: string, displayMode: boolean): string {
   const cached = katexCache.get(key);
   if (cached !== undefined) return cached;
 
-  let html: string;
   if (!katexRender) {
-    // Placeholder until ensureKatex() finishes; MarkdownHtml re-renders after load.
-    html = `<code class="math-fallback">${escapeHtml(source)}</code>`;
-  } else {
-    try {
-      html = katexRender(source, {
-        displayMode,
-        throwOnError: false,
-        output: "html",
-        strict: "ignore",
-      });
-    } catch {
-      html = `<code class="math-fallback">${escapeHtml(source)}</code>`;
-    }
+    // Only parsed math tokens create placeholders that request the renderer.
+    return `<code class="math-fallback" data-math-pending="${displayMode ? "block" : "inline"}">${escapeHtml(source)}</code>`;
   }
 
-  // Only cache successful KaTeX output; placeholders must refresh after load.
-  if (katexRender) {
-    if (katexCache.size >= KATEX_CACHE_LIMIT) {
-      const first = katexCache.keys().next().value;
-      if (first !== undefined) katexCache.delete(first);
-    }
-    katexCache.set(key, html);
+  let html: string;
+  try {
+    html = katexRender(source, { displayMode, throwOnError: false, output: "html", strict: "ignore" });
+  } catch {
+    return `<code class="math-fallback">${escapeHtml(source)}</code>`;
   }
+
+  if (katexCache.size >= KATEX_CACHE_LIMIT) {
+    const first = katexCache.keys().next().value;
+    if (first !== undefined) katexCache.delete(first);
+  }
+  katexCache.set(key, html);
   return html;
 }
 
@@ -337,12 +333,13 @@ function renderFenceHtml(code: string, language: string): string {
   const isDiff = normalizedLanguage === "diff" || normalizedLanguage === "patch";
   const highlighted = isDiff
     ? renderDiffHtml(code)
-    : language && hljs.getLanguage(language)
-      ? hljs.highlight(code, { language }).value
-      : escapeHtml(code);
+    : highlightFence(code, language);
+  const pending = highlighted === undefined && deferredFenceLanguages.has(normalizedLanguage)
+    ? ` data-highlight-language="${escapeHtml(normalizedLanguage)}"`
+    : "";
   const wrapClass = WRAP_LANGUAGES.has(normalizedLanguage) ? " wrap" : "";
   const languageClass = isDiff ? " language-diff" : "";
-  return `<pre class="hljs${wrapClass}${languageClass}"><span class="code-scroll"><code>${highlighted}</code></span></pre>`;
+  return `<pre class="hljs${wrapClass}${languageClass}"><span class="code-scroll"><code${pending}>${highlighted ?? escapeHtml(code)}</code></span></pre>`;
 }
 
 const markdown: MarkdownIt = new MarkdownIt({

@@ -47,13 +47,19 @@ export default defineConfig({
     outDir: "dist/webview",
     emptyOutDir: false,
     sourcemap: process.env.FROSTPI_SOURCEMAP === "1",
-    cssCodeSplit: false,
+    cssCodeSplit: true,
+    // Font URLs must be local assets in a packaged webview; VS Code font-src excludes data:.
+    assetsInlineLimit: (file) => /[\\/]katex[\\/]dist[\\/]fonts[\\/]/.test(file) ? false : undefined,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       input: resolve(import.meta.dirname, "src/webview/main.ts"),
       output: {
         entryFileNames: "webview.js",
-        assetFileNames: (assetInfo) => assetInfo.name?.endsWith(".css") ? "webview.css" : "assets/[name][extname]",
+        assetFileNames: (assetInfo) => {
+          if (assetInfo.names.includes("main.css") || assetInfo.names.includes("webview.css")) return "webview.css";
+          if (assetInfo.names.some((name) => name.endsWith(".css"))) return "chunks/[name]-[hash][extname]";
+          return "assets/[name][extname]";
+        },
         chunkFileNames: "chunks/[name].js",
       },
     },
