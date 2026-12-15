@@ -2,6 +2,7 @@
 
 use std::sync::OnceLock;
 
+mod environment;
 mod native;
 mod node_backend;
 mod process_tree;
@@ -518,6 +519,9 @@ fn publish_window_state(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    // Windows Installer relaunches FrostPi with only the machine environment;
+    // restore the missing user variables before any consumer reads them.
+    environment::repair_inherited_environment();
     // Decide launch ownership before touching the profile, the backend or the tray,
     // so the rejected runner exits before creating kernel state of its own.
     match single_instance::claim(&profile_directory()) {
