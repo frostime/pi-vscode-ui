@@ -5,7 +5,7 @@ import { PiRpcCommandError, PiRpcProcessError, PiRpcProtocolError } from "./prot
 import { isRpcChunkFrame, RpcChunkAssembler } from "./protocol/RpcChunkAssembler.js";
 import { isRpcMessage, isRpcResponse, type RpcCommand, type RpcEvent, type RpcResponse, type RpcSessionState } from "./protocol/rpcTypes.js";
 import { BoundedTextBuffer, STDERR_EXCERPT_MARKER } from "./process/processDiagnostics.js";
-import { normalizeWindowsInvocation, resolvePiExecutable } from "./process/resolvePiExecutable.js";
+import { resolvePiExecutable } from "./process/resolvePiExecutable.js";
 import { piRpcDialect } from "./dialects/pi/piRpcDialect.js";
 import type { RpcDialect } from "./dialects/RpcDialect.js";
 
@@ -101,31 +101,24 @@ export class PiRpcConnection {
       : Promise.resolve(undefined);
     this.#decoder = new JsonlDecoder((record) => this.#handleRecord(record));
 
-    const invocation = normalizeWindowsInvocation(resolvePiExecutable({
+    const invocation = resolvePiExecutable({
       ...(this.#options.command ? { command: this.#options.command } : {}),
       ...(this.#options.commandArgs ? { commandArgs: this.#options.commandArgs } : {}),
-    }));
+    });
     const spec: PiRpcLaunchSpec = {
       command: invocation.command,
       args: [...invocation.args, "--mode", "rpc", ...(this.#options.args ?? [])],
       cwd: this.#options.cwd,
       env: mergeEnvironment(process.env, this.#options.env),
     };
-    let child: ChildProcessWithoutNullStreams;
-    try {
-      child = this.#options.launcher
-        ? this.#options.launcher(spec)
-        : spawn(spec.command, [...spec.args], {
-            cwd: spec.cwd,
-            env: spec.env,
-            stdio: ["pipe", "pipe", "pipe"],
-            shell: false,
-          });
-    } catch (error) {
-      throw new PiRpcProcessError(
-        `Pi could not start (${invocation.source}: ${invocation.command}): ${asError(error).message}`,
-      );
-    }
+    const child = this.#options.launcher
+      ? this.#options.launcher(spec)
+      : spawn(spec.command, [...spec.args], {
+          cwd: spec.cwd,
+          env: spec.env,
+          stdio: ["pipe", "pipe", "pipe"],
+          shell: false,
+        });
     this.#child = child;
 
     child.stdout.on("data", (chunk: Buffer) => this.#decoder?.push(chunk));

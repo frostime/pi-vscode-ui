@@ -1,28 +1,7 @@
-# Desktop MSI relaunch Pi startup failure — Plan
+# 实施与验证
 
-## 阶段 1：环境补齐（Desktop Rust）
-
-- [x] 新增 `apps/desktop/src-tauri/src/environment.rs`：注册表读取 + 展开 + 纯合并函数 + 单测。
-- [x] `Cargo.toml` 增加 `windows-sys` feature `Win32_System_Environment`。
-- [x] `main.rs` 在最早期调用环境补齐（先于 single-instance/profile/backend）。
-- [x] `apps/desktop/SPEC.md` 记录启动环境补齐契约。
-- [x] 运行 `cargo test`（至少覆盖 environment 单测与既有 Rust 测试）。
-
-## 阶段 2：Windows 启动路径防御（`packages/pi-rpc`）
-
-- [x] `resolvePiExecutable.ts`：win32 PATH 兜底实际查找 `pi.exe`/`pi.cmd`/`pi.bat`，找不到返回 `pi.exe`。
-- [x] 新增 Windows `.cmd`/`.bat` 启动规范化：sibling npm CLI → `node.exe + cli.js`；否则可操作错误。
-- [x] `PiRpcConnection.start()` 同步 spawn 错误包装为 `PiRpcProcessError`（含 command/source）。
-- [x] 更新/新增 vitest 测试并运行 `pnpm --filter @frostime/pi-rpc test`、typecheck、lint。
-- [x] 更新 `packages/pi-rpc/SPEC.md` 契约。
-- [x] 重建 `packages/pi-rpc` dist 并运行受影响的下游检查（pi-client/desktop 类型检查或测试）。
-
-## 阶段 3：收尾与证据
-
-- [x] 以仅机器 PATH 复跑 `tmp/spike-resolution.mjs` 验证真实 dist 不再 EINVAL（修复后应走到 sibling CLI 或明确报错/正常解析）。
-- [x] 更新 `TARGET-SPEC`/`METHOD` 验证记录与 README 状态。
-- [x] 检查完整 diff 与文档，提交到分支 `fix/desktop-relaunch-pi-env`。
-
-## 未执行项
-
-- [ ] 真实 MSI 升级后自动重启实例新建会话成功（需用户 UAC 安装到本机，由用户在发布前或下次升级确认）。
+- [x] 在 Desktop Rust 的启动边界按现有 MSI 参数补 PATH，保留 profile 校验。
+- [x] 撤掉共享 Pi 启动改动；现有 MSI 参数格式不变。
+- [x] Windows 上运行 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml`：11 项通过，覆盖 PATH 增量合并与既有 profile 参数。
+- [x] `pnpm build:desktop` 后，用不含 Node 或 Pi 的最小 PATH 和现有私有 profile 参数启动打包布局：隔离 profile 中已启动已安装的 Pi 并完成离线 RPC 命令，没有模型请求。这是重启模拟，不是 MSI 安装。
+- [ ] 用独立产品标识、安装位置及测试 profile 做一次真实旧版到新版 MSI 升级，验证自动重启后能新建 Pi 会话。不要替换正常安装。

@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Choose a recovery action for runtime, discovery, search and editor failures without changing session authority.
 scope:
   - apps/**
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 
 # Troubleshooting
@@ -14,7 +14,7 @@ VS Code provides FrostPi Output and diagnostic export. Desktop does not provide 
 
 | Symptom | Applies to | Check or recovery |
 |---|---|---|
-| Pi does not start | Both products | Verify the configured executable and `pi --mode rpc` in the actual Host environment. A `.js`/`.mjs`/`.cjs` entry also needs `node` on that environment's PATH. Desktop's GUI launch PATH can differ from a development shell; inspect the explicit executable setting rather than relying on shell aliases. Desktop also merges missing machine and user registry environment variables (including PATH) at startup, so an MSI-relaunched instance sees the same user PATH as a Start-menu launch |
+| Pi does not start | Both products | Verify the configured executable and `pi --mode rpc` in the actual Host environment. A `.js`/`.mjs`/`.cjs` entry also needs `node` on that environment's PATH. Desktop's GUI launch PATH can differ from a development shell; inspect the explicit executable setting rather than relying on shell aliases. If a Windows installer just opened FrostPi, fully exit and reopen it from the Start menu to recover the normal launch environment. |
 | A restored Session cannot load | Both | If only history failed, use retry/load; the child may still be live. A missing/corrupt/incompatible file needs external repair or closing the FrostPi entry, not an empty replacement under the same identity |
 | Commands or models look stale | Both, subject to runtime support | Refresh the relevant picker. Extensions may register commands dynamically; cached startup metadata is not the complete runtime surface |
 | Desktop UI stays old | Desktop | JS-only checks do not update the embedded renderer. Rebuild with `pnpm build:desktop`; `start` only launches the existing exe |

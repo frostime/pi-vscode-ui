@@ -1,7 +1,5 @@
-import { accessSync, constants, existsSync, statSync } from "node:fs";
-import { basename, delimiter, dirname, extname, join } from "node:path";
-
-import { PiRpcProcessError } from "../protocol/protocolErrors.js";
+import { accessSync, constants, existsSync } from "node:fs";
+import { basename, delimiter, join } from "node:path";
 
 export interface PiInvocation {
   command: string;
@@ -16,13 +14,6 @@ export interface ResolvePiExecutableOptions {
   currentScript?: string;
   platform?: NodeJS.Platform;
 }
-
-const WINDOWS_PATH_COMMANDS = ["pi.exe", "pi.cmd", "pi.bat"] as const;
-const WINDOWS_SCRIPT_EXTENSIONS = new Set([".cmd", ".bat"]);
-const PI_NODE_ENTRIES = [
-  ["node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js"],
-  ["node_modules", "@earendil-works", "pi-coding-agent", "dist", "bundle", "cli.js"],
-] as const;
 
 export function resolvePiExecutable(options: ResolvePiExecutableOptions = {}): PiInvocation {
   if (options.command) {
@@ -39,49 +30,16 @@ export function resolvePiExecutable(options: ResolvePiExecutableOptions = {}): P
   }
 
   const platform = options.platform ?? process.platform;
-  const pathValue = options.path ?? process.env.PATH ?? "";
-  const installedCli = findInstalledPiCli(pathValue);
+  const installedCli = findInstalledPiCli(options.path ?? process.env.PATH ?? "");
   if (installedCli) {
     return { command: platform === "win32" ? "node.exe" : "node", args: [installedCli], source: "path-module" };
   }
 
-  if (platform === "win32") {
-    // A bare "pi.cmd" cannot be spawned without a shell on supported Node
-    // versions; resolve an existing launcher so the caller can launch it or
-    // reject it with an actionable diagnostic.
-    return { command: findWindowsPathCommand(pathValue) ?? "pi.exe", args: [], source: "path-command" };
-  }
-
-  return { command: "pi", args: [], source: "path-command" };
-}
-
-/**
- * Windows cannot spawn `.cmd`/`.bat` files with `shell: false`. Rewrite a
- * standard npm shim to the node CLI beside it; reject other shims explicitly
- * instead of starting a shell or letting `spawn` fail with a bare `EINVAL`.
- */
-export function normalizeWindowsInvocation(
-  invocation: PiInvocation,
-  options: { platform?: NodeJS.Platform; path?: string } = {},
-): PiInvocation {
-  const platform = options.platform ?? process.platform;
-  if (platform !== "win32" || !WINDOWS_SCRIPT_EXTENSIONS.has(extname(invocation.command).toLowerCase())) {
-    return invocation;
-  }
-  const scriptPath = locateScript(invocation.command, options.path ?? process.env.PATH ?? "");
-  if (scriptPath) {
-    const directory = dirname(scriptPath);
-    const cli = PI_NODE_ENTRIES
-      .map((segments) => join(directory, ...segments))
-      .find(isExistingFile);
-    if (cli) {
-      return { command: "node.exe", args: [cli, ...invocation.args], source: invocation.source };
-    }
-  }
-  throw new PiRpcProcessError(
-    `Windows cannot start the .cmd/.bat launcher ${scriptPath ?? invocation.command} without a shell. `
-    + "Set frostpi.pi.executable to the Pi CLI .js file or an .exe, or make the installed node_modules layout available on PATH.",
-  );
+  return {
+    command: platform === "win32" ? "pi.cmd" : "pi",
+    args: [],
+    source: "path-command",
+  };
 }
 
 export function invocationExists(invocation: PiInvocation): boolean {
@@ -107,35 +65,4 @@ function findInstalledPiCli(pathValue: string): string | undefined {
     if (existsSync(sibling)) return sibling;
   }
   return undefined;
-}
-
-function findWindowsPathCommand(pathValue: string): string | undefined {
-  for (const directory of pathValue.split(delimiter)) {
-    if (!directory) continue;
-    for (const name of WINDOWS_PATH_COMMANDS) {
-      const candidate = join(directory, name);
-      if (isExistingFile(candidate)) return candidate;
-    }
-  }
-  return undefined;
-}
-
-function locateScript(command: string, pathValue: string): string | undefined {
-  if (command.includes("\\") || command.includes("/")) {
-    return isExistingFile(command) ? command : undefined;
-  }
-  for (const directory of pathValue.split(delimiter)) {
-    if (!directory) continue;
-    const candidate = join(directory, command);
-    if (isExistingFile(candidate)) return candidate;
-  }
-  return undefined;
-}
-
-function isExistingFile(filePath: string): boolean {
-  try {
-    return statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
 }

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PiRpcConnection } from "../src/PiRpcConnection.js";
 import { ohMyPiRpcDialect } from "../src/dialects/ohMyPi/ohMyPiRpcDialect.js";
 import { STDERR_EXCERPT_MARKER } from "../src/process/processDiagnostics.js";
-import { PiRpcCommandError, PiRpcProcessError } from "../src/protocol/protocolErrors.js";
+import { PiRpcCommandError } from "../src/protocol/protocolErrors.js";
 
 let fixtureDir = "";
 let fixturePath = "";
@@ -329,18 +329,6 @@ describe("PiRpcConnection", () => {
 
     await connection.stop();
     await expect(request).rejects.toThrow(/stopped/);
-  });
-
-  it("wraps a synchronous spawn failure with the resolved invocation", async () => {
-    const connection = new PiRpcConnection({
-      cwd: fixtureDir,
-      command: "bad\0command",
-      requestTimeoutMs: 500,
-      startupTimeoutMs: 500,
-    });
-    const failure = await connection.start().catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(PiRpcProcessError);
-    expect((failure as Error).message).toMatch(/configured/);
   });
 
   it("rejects pending commands when the child exits", async () => {
