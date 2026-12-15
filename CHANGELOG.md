@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Failed to invoke pi command after MSI updating
+
 ## [0.18.0] - 2026-12-15
 
 ### Added
