@@ -98,6 +98,6 @@
 
 <style>
 .user-message-stack { max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; }
-/* Timestamp leads the hover row; the shared chip style lives in styles/tokens.css. */
+/* Timestamp leads the hover row; the shared chip style lives in styles/conversation.css. */
 .action-row-timestamp { margin-right: 6px; }
 </style>

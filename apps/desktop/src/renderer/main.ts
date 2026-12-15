@@ -1,3 +1,4 @@
+import "@vscode/codicons/dist/codicon.css";
 import "@frostime/pi-client/ui/styles";
 import "./theme.css";
 
