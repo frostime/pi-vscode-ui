@@ -37,6 +37,8 @@ Shared UI changes affecting host-supplied themes, typography, resource URLs or s
 
 ## Real-client UI interaction
 
+For the real VS Code command palette and FrostPi Webview, use the repository skill at `.agents/skills/frostpi-vscode-gui/SKILL.md`. It routes both exploratory Playwright use and the Close Session smoke test through an isolated VS Code window with fake Pi. This runner uses VS Code's workbench-rendered custom dialogs; it does not cover Windows native prompts.
+
 Use Desktop's CDP runner for real-browser layout, input and focus checks. Build with `pnpm build:desktop` first: JS-only output does not update the embedded renderer. See [development prerequisites](development.md#product-local-work).
 
 Extend `apps/desktop/scripts/smoke.mjs` with its existing fixtures/waits and `cdp-client.mjs`; do not add another automation path. Tell the user before running it: it opens and operates visible windows, including close/reopen and crash checks. Desktop results do not establish VS Code bindings or native dialog behavior unless that operation is exercised.
