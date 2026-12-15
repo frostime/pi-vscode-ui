@@ -36,7 +36,7 @@ fn extend_path(inherited: &OsStr, login_path: &OsStr) -> Option<OsString> {
     missing.peek()?;
 
     let mut path = inherited.to_os_string();
-    if !path.is_empty() {
+    if !path.is_empty() && !inherited.as_encoded_bytes().ends_with(b";") {
         path.push(";");
     }
     path.push(env::join_paths(missing).ok()?);
@@ -106,6 +106,14 @@ mod tests {
         assert_eq!(
             extend_path(OsStr::new(r"C:\Windows;C:\npm;"), OsStr::new(r"C:\npm")),
             None
+        );
+    }
+
+    #[test]
+    fn avoids_doubling_a_trailing_semicolon() {
+        assert_eq!(
+            extend_path(OsStr::new(r"C:\Windows;"), OsStr::new(r"C:\user\npm")),
+            Some(OsString::from(r"C:\Windows;C:\user\npm"))
         );
     }
 }
