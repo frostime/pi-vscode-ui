@@ -53,7 +53,7 @@
 /* Sibling chrome crosses component instances; keep unscoped. */
 :global(.response-activity + .response-activity) { padding-top: 0; }
 .response-actions { justify-content: flex-start; }
-/* Timestamp trails the hover row; the shared chip style lives in styles/tokens.css. */
+/* Timestamp trails the hover row; the shared chip style lives in styles/conversation.css. */
 .response-actions .action-row-timestamp { margin-left: auto; }
 .response-error { color: var(--frost-error); }
 </style>

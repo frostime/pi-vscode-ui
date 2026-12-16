@@ -1,10 +1,13 @@
-import "@vscode/codicons/dist/codicon.css";
 import "./styles/reset.css";
 import "./styles/vscode-theme.css";
 import "./styles/tokens.css";
+import "./styles/shell.css";
+import "./styles/primitives.css";
+import "./styles/conversation.css";
 import "./styles/sessions.css";
 import "./styles/composer.css";
 import "./styles/pickers.css";
 import "./styles/typography.css";
 import "./styles/markdown.css";
+import "./features/conversation/transcriptDisclosures.css";
 import "./styles/motion.css";

@@ -21,6 +21,9 @@ Governs only rules that span shared UI features across both products. Presentati
 - **Scoped by default:** Component-private chrome belongs in that Svelte component's scoped style; never append a single-feature rule to a global sheet merely because one exists.
 - **Single global entry (`apps/pi-client/src/ui/styles/`):** Keep shared primitives/tokens, cross-tree shell selectors, generated Markdown styles, and `body`-mounted surfaces (such as CodeMirror tooltips) in `apps/pi-client/src/ui/styles/` consumed through one common entry by both products—never maintain parallel import lists.
 
+- **Separate shared responsibilities:** `tokens.css` declares shared variables; `shell.css`, `primitives.css` and `conversation.css` own the cross-component rules for shell layout, reusable controls and transcript chrome. New private rules belong to the owning component rather than these sheets.
+- **Host owns the Codicon map:** VS Code loads the built-in glyph subset from `apps/vscode/src/webview/webviewCodicons.css`; add a mapping from the pinned Codicon release when using a new `codicon-*` class there. Desktop keeps the full upstream map because user-defined labels can reference arbitrary `$(icon)` names.
+
 ## User-owned state & motion
 
 - **Preserve user state across live updates:** Streaming content and scalar status refreshes must not reopen collapsed sections, discard unfinished input, or pull the viewport back once the user scrolls away (follow output only on initial display, Session switch, or a new turn).
