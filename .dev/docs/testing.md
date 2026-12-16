@@ -5,7 +5,7 @@ scope:
   - apps/**/test/**
   - packages/**/test/**
   - scripts/test/**
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # Testing Strategy
@@ -36,6 +36,8 @@ Finish shared boundary/assembly changes with `pnpm check`: version policy, lint,
 Shared UI changes affecting host-supplied themes, typography, resource URLs or shell integration need Desktop build/smoke. A component-private style edit alone does not; use focused tests and the [UI spec](design/ui-spec.md) for appearance, keyboard and narrow-width checks. DOM tests cannot establish rendered fonts or native resource loading.
 
 ## Real-client UI interaction
+
+For the real VS Code command palette and FrostPi Webview, use the repository skill at `.agents/skills/frostpi-vscode-gui/SKILL.md`. It routes both exploratory Playwright use and the Close Session smoke test through an isolated VS Code window with fake Pi. The smoke verifies FrostPi's response to Cancel and Confirm through a workbench-rendered custom dialog. It does not exercise Windows-native confirmation or Open/Save file pickers.
 
 Use Desktop's CDP runner for real-browser layout, input and focus checks. Build with `pnpm build:desktop` first: JS-only output does not update the embedded renderer. See [development prerequisites](development.md#product-local-work).
 
