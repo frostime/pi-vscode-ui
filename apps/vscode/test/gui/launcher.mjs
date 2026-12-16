@@ -33,6 +33,35 @@ export function processIsAlive(pid) {
   }
 }
 
+function running(app) {
+  return app.exitCode === null && app.signalCode === null;
+}
+
+async function stopOwnedProcessTree(app) {
+  // Never target Code by executable name; other IDE windows may be open.
+  const result = spawnSync("taskkill.exe", ["/PID", String(app.pid), "/T", "/F"], {
+    windowsHide: true, encoding: "utf8", timeout: 5000,
+  });
+  if (result.status !== 0 && processIsAlive(app.pid)) {
+    const detail = result.error?.message || result.stderr?.trim() || "taskkill exited with status " + result.status;
+    throw new Error("Could not stop owned VS Code process " + app.pid + ": " + detail);
+  }
+  await waitFor("owned VS Code process " + app.pid + " to exit", () => !running(app), { timeout: 5000 });
+}
+
+export async function closeOwnedGuiProcess(app, { stop = stopOwnedProcessTree, clean }) {
+  try {
+    if (app?.pid && running(app)) await stop(app);
+    await clean();
+  } finally {
+    // A failed stop leaves the child running. Release both its process and pipe handles
+    // so the caller can report the failure and exit without claiming it was stopped.
+    app?.stdout?.destroy();
+    app?.stderr?.destroy();
+    app?.unref();
+  }
+}
+
 async function present(file) {
   try {
     await access(file, constants.R_OK);
@@ -119,21 +148,21 @@ export async function launchGui({ signal } = {}) {
   }
 
   async function close() {
-    if (app?.pid && app.exitCode === null && app.signalCode === null) {
-      // Never target Code by executable name; other IDE windows may be open.
-      const result = spawnSync("taskkill.exe", ["/PID", String(app.pid), "/T", "/F"], { windowsHide: true, encoding: "utf8", timeout: 5000 });
-      if (result.status !== 0 && processIsAlive(app.pid)) {
-        throw new Error("Could not stop owned VS Code process " + app.pid + ": " + (result.error?.message ?? result.stderr?.trim()));
-      }
-      await exited;
+    try {
+      await closeOwnedGuiProcess(app, {
+        clean: async () => {
+          const pid = await fixturePid();
+          if (pid) await waitFor("the fake Pi process to exit during cleanup", () => !processIsAlive(pid), { timeout: 3000 });
+          const resolved = await realpath(directory);
+          if (path.dirname(resolved).toLowerCase() !== temp.toLowerCase() || !path.basename(resolved).startsWith(rootPrefix)) {
+            throw new Error("Refusing to clean an unexpected path: " + resolved);
+          }
+          await rm(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+        },
+      });
+    } catch (error) {
+      throw new Error(error.message + "; temporary GUI test data may remain at " + directory, { cause: error });
     }
-    const pid = await fixturePid();
-    if (pid) await waitFor("the fake Pi process to exit during cleanup", () => !processIsAlive(pid), { timeout: 3000 });
-    const resolved = await realpath(directory);
-    if (path.dirname(resolved).toLowerCase() !== temp.toLowerCase() || !path.basename(resolved).startsWith(rootPrefix)) {
-      throw new Error("Refusing to clean an unexpected path: " + resolved);
-    }
-    await rm(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
   }
 
   function append(lines, chunk) {
