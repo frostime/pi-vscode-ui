@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import process from "node:process";
 
 import AdmZip from "adm-zip";
@@ -25,6 +25,8 @@ const required = [
   "extension/dist/pi-extensions/session-tree.js",
   "extension/dist/webview/webview.js",
   "extension/dist/webview/webview.css",
+  "extension/dist/webview/chunks/extendedCodeGrammars.js",
+  "extension/dist/webview/chunks/katexEngine.js",
   "extension/dist/webview/assets/codicon.ttf",
   "extension/dist/webview/vendor/mermaid.min.js",
   "extension/assets/icon.png",
@@ -50,6 +52,16 @@ if (/url\(\s*["']?\/assets\//.test(webviewCss)) {
 }
 if (!webviewCss.includes("./assets/codicon.ttf")) {
   throw new Error("Webview CSS does not reference the packaged Codicon font with a relative URL.");
+}
+const katexCss = entries.find((entry) => /^extension\/dist\/webview\/chunks\/katexEngine-.*\.css$/.test(entry));
+if (!katexCss) throw new Error("VSIX is missing the on-demand KaTeX stylesheet.");
+const fontPaths = [...zip.readAsText(katexCss).matchAll(/url\(\s*["\x27]?([^"\x27)\s]+)/g)].map((match) => match[1]);
+if (!fontPaths.length) throw new Error("KaTeX stylesheet has no packaged fonts.");
+for (const font of fontPaths) {
+  const target = posix.join(posix.dirname(katexCss), font);
+  if (!/^\.\.?\//.test(font) || !normalizedEntries.has(target.toLowerCase())) {
+    throw new Error("KaTeX has an unresolved or non-relative font: " + font);
+  }
 }
 const manifest = JSON.parse(zip.readAsText("extension/package.json"));
 if (manifest.publisher !== "frostime" || manifest.name !== "frostpi") {

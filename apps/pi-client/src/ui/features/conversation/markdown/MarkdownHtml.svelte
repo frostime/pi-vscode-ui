@@ -132,30 +132,19 @@
 <script lang="ts">
   import { postToHost } from "../../../bridge/hostBridge";
   import { clientCapabilities } from "../../../state/clientCapabilities.svelte";
-  import { ensureKatex, isKatexReady, renderMarkdownHtml } from "./renderMarkdown";
+  import { renderMarkdownHtml, upgradeMarkdownMath } from "./renderMarkdown";
   import { mountMarkdownImages } from "./mountMarkdownImages";
+  import { upgradeMarkdownCode } from "./codeHighlight";
 
   let { content, promptReferences = false }: { content: string; promptReferences?: boolean } = $props();
 
   let container: HTMLDivElement | undefined = $state();
 
-  // Bumps after KaTeX chunk loads so math placeholders re-render.
-  let katexGeneration = $state(isKatexReady() ? 1 : 0);
+  const html = $derived(renderMarkdownHtml(content, promptReferences));
 
   $effect(() => {
-    if (isKatexReady()) return;
-    let cancelled = false;
-    void ensureKatex().then(() => {
-      if (!cancelled) katexGeneration += 1;
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  const html = $derived.by(() => {
-    void katexGeneration;
-    return renderMarkdownHtml(content, promptReferences);
+    void html;
+    if (container) return upgradeMarkdownMath(container);
   });
 
   $effect(() => {
@@ -185,6 +174,7 @@
     if (!root) return;
     void html; // dependency on the rendered markup
     const images = mountMarkdownImages(root);
+    const stopCodeUpgrade = upgradeMarkdownCode(root);
     for (const [index, pre] of [...root.querySelectorAll("pre.hljs")].entries()) {
       pre.setAttribute("data-code-block-index", String(index));
       const wrapped = wrapOverrides.get(index) ?? pre.classList.contains("wrap");
@@ -194,6 +184,7 @@
     }
     return () => {
       images.destroy();
+      stopCodeUpgrade();
       if (previewOwner === root) cancelLinkPreview();
     };
   });
