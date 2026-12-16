@@ -1,3 +1,4 @@
+import "./webviewCodicons.css";
 import "$ui/styles";
 
 import { mount } from "svelte";

@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-17
+
+### Added
+
+- Add an isolated VS Code GUI test runner and project skill for driving the real command palette and Webview with fake Pi (`pnpm --silent gui:vscode open` / `smoke`). ([#55](https://github.com/frostime/pi-vscode-ui/pull/55))
+
+### Changed
+
+- Consolidate shared Webview styles, ship only the Codicon mappings the VS Code Webview uses, and load mathematical notation and extended code highlighting only when the transcript needs them, so plain conversations no longer load KaTeX; the first formula or extended-language code block may briefly show readable source before it is formatted. ([#56](https://github.com/frostime/pi-vscode-ui/pull/56), [#57](https://github.com/frostime/pi-vscode-ui/pull/57))
+
+### Fixed
+
+- Restore missing Windows login PATH entries when an in-app MSI update relaunches Desktop, so Pi installed on the machine resolves again and new sessions can start it without quitting and reopening the app.
+
 ## [0.18.0] - 2026-12-15
 
 ### Added
@@ -705,7 +719,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...v0.17.4

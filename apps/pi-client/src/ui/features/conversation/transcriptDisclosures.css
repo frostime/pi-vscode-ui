@@ -1,0 +1,45 @@
+/* Shared disclosure chrome for branch summaries, compactions, and custom transcript entries. */
+.branch-summary-block,
+.compaction-block,
+.custom-message-block {
+  margin: 5px 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--frost-border-soft);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--frost-surface) 56%, transparent);
+}
+.branch-summary-trigger,
+.compaction-trigger,
+.custom-message-trigger {
+  width: 100%;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--frost-muted);
+  cursor: pointer;
+  text-align: left;
+}
+.branch-summary-trigger:hover,
+.compaction-trigger:hover,
+.custom-message-trigger:hover { color: var(--frost-text); background: var(--frost-hover); }
+.branch-summary-trigger > .codicon:first-child,
+.compaction-trigger > .codicon:first-child,
+.custom-message-trigger > .codicon:first-child { color: var(--frost-link); }
+.branch-summary-label,
+.compaction-label,
+.custom-message-type { color: var(--frost-text); font-size: var(--font-size-detail); font-weight: 600; }
+.branch-summary-context,
+.compaction-tokens,
+.custom-message-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--font-size-ui) - 2.5px); }
+.branch-summary-content,
+.compaction-summary,
+.custom-message-content {
+  padding: 8px 10px 10px 31px;
+  border-top: 1px solid var(--frost-border-soft);
+  color: var(--frost-muted);
+  font-size: 11.5px;
+}

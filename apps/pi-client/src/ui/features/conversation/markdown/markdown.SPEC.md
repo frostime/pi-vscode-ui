@@ -4,7 +4,7 @@ description: CSP and sanitization red lines, Host-mediated image loading, link r
 scope:
   - apps/pi-client/src/ui/features/conversation/markdown/**
   - apps/pi-client/src/host/bridge/markdown-images/**
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 
 # Conversation Markdown Rendering
@@ -15,4 +15,5 @@ updated: 2026-12-10
 - **Windows UNC / device-namespace refusal (`MarkdownImageResolver.ts`):** Refuse Windows network shares (`\\server\share`, `//server/share`, `file://server/...`) before any filesystem access unless the Session's own `cwd` is on that same share (prevents silent SMB/NTLM credential leaks), and always refuse device-namespace paths (`\\?\...`, `\\.\...`).
 - **SVG image isolation (`sanitizeMarkdownSvg.ts`, `MarkdownImage.svelte`):** Strip `<script>` elements and render SVG images only as Blob URLs inside `<img>`—never inject SVG into rendered Markdown DOM; warn if scripts were removed. Identify Host-loaded images by content bytes rather than file extension, and keep conversation display formats separate from prompt-attachment formats.
 - **Link routing & VS Code event quirk (`MarkdownHtml.svelte`):** File links, whitelisted inline-code references, and sent user-message `ref:` file-reference tags (enabled only on user messages; ordinary inline code and assistant/tool Markdown stay unchanged) route through validated `openFile` (same-document fragments stay anchors; hosts without file navigation strip link styling and action). HTTP(S) links open only via `openExternal`. FrostPi-routed clicks must stop propagation so VS Code's window listener (which ignores `defaultPrevented`) does not also trigger its built-in opener.
+- **Optional rendering resources:** Only parsed math or a supported extended code-fence language can trigger its bundled renderer resources. Ordinary text, inline code and unknown fence languages do not trigger them. Paint KaTeX output after its local stylesheet is ready. Both upgrades replace only their own text, keep active selections, and leave readable source if the resource cannot load. Retain all highlight.js common languages and aliases; do not add message-controlled resource URLs or loosen the CSP.
 - **Copy boundary (`copyMessageClient.ts`):** Copy original protocol text in order only—never rendered DOM, HTML, SVG, math markup, images, reasoning, tools, or notices.

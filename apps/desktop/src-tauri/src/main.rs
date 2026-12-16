@@ -2,6 +2,8 @@
 
 use std::sync::OnceLock;
 
+#[cfg(windows)]
+mod environment;
 mod native;
 mod node_backend;
 mod process_tree;
@@ -362,26 +364,36 @@ fn start_backend(app: &tauri::App) -> Result<Backend, Box<dyn std::error::Error>
     Ok(backend)
 }
 
-// Used only to preserve a custom data profile through MSI's automatic relaunch.
+// Private argument sent by the in-app updater, not a Project directory.
 const PROFILE_ARGUMENT: &str = "--frostpi-user-data=";
+fn initialize_launch() {
+    // The updater in the old version supplies this argument, so use it as the
+    // relaunch marker rather than requiring a flag that old versions cannot send.
+    let msi_profile = std::env::args()
+        .skip(1)
+        .find_map(|arg| arg.strip_prefix(PROFILE_ARGUMENT).map(PathBuf::from));
+    #[cfg(windows)]
+    let msi_relaunch = msi_profile.is_some();
+    let profile = msi_profile
+        .or_else(|| std::env::var_os("FROSTPI_DESKTOP_USER_DATA").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA must be defined")).join("FrostPi"));
+    if !profile.is_absolute() {
+        rfd::MessageDialog::new()
+            .set_title("FrostPi data directory is invalid")
+            .set_description("FrostPi requires an absolute Windows data directory, for example D:\\FrostPiData. Set FROSTPI_DESKTOP_USER_DATA to an absolute path. Relative paths are not supported; no profile was opened and no default directory was substituted.")
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        std::process::exit(1);
+    }
+    PROFILE_KEPT.set(profile).expect("profile initialized twice");
+    #[cfg(windows)]
+    if msi_relaunch {
+        environment::restore_relaunch_path();
+    }
+}
+
 fn profile_directory() -> PathBuf {
-    PROFILE_KEPT.get_or_init(|| {
-        // MSI can change the working directory and inherited environment. Its
-        // private argument names the original instance's already-resolved profile.
-        let profile = std::env::args().skip(1)
-            .find_map(|arg| arg.strip_prefix(PROFILE_ARGUMENT).map(PathBuf::from))
-            .or_else(|| std::env::var_os("FROSTPI_DESKTOP_USER_DATA").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA must be defined")).join("FrostPi"));
-        if !profile.is_absolute() {
-            rfd::MessageDialog::new()
-                .set_title("FrostPi data directory is invalid")
-                .set_description("FrostPi requires an absolute Windows data directory, for example D:\\FrostPiData. Set FROSTPI_DESKTOP_USER_DATA to an absolute path. Relative paths are not supported; no profile was opened and no default directory was substituted.")
-                .set_level(rfd::MessageLevel::Error)
-                .show();
-            std::process::exit(1);
-        }
-        profile
-    }).clone()
+    PROFILE_KEPT.get().expect("profile not initialized").clone()
 }
 fn local_url(url: &tauri::Url) -> bool {
     // An allowed origin alone is insufficient: other paths receive the SPA
@@ -518,6 +530,7 @@ fn publish_window_state(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    initialize_launch();
     // Decide launch ownership before touching the profile, the backend or the tray,
     // so the rejected runner exits before creating kernel state of its own.
     match single_instance::claim(&profile_directory()) {
