@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add an isolated VS Code GUI test runner and project skill for driving the real command palette and Webview with fake Pi (`pnpm gui:vscode open` / `smoke`). ([#55](https://github.com/frostime/pi-vscode-ui/pull/55))
+
 ### Fixed
 
 - Failed to invoke pi command after MSI updating
