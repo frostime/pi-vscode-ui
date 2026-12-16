@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add an isolated VS Code GUI test runner and project skill for driving the real command palette and Webview with fake Pi (`pnpm gui:vscode open` / `smoke`). ([#55](https://github.com/frostime/pi-vscode-ui/pull/55))
 
+### Changed
+
+- Load mathematical notation and extended code highlighting only when the transcript needs them, so plain conversations no longer load KaTeX; the first formula or extended-language code block may briefly show readable source before it is formatted. ([#57](https://github.com/frostime/pi-vscode-ui/pull/57))
+
 ### Fixed
 
 - Failed to invoke pi command after MSI updating
