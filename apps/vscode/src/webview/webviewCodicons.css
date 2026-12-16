@@ -69,6 +69,7 @@
 .codicon-close:before { content: "\ea76" }
 .codicon-sync:before { content: "\ea77" }
 .codicon-file:before { content: "\ea7b" }
+.codicon-ellipsis:before { content: "\ea7c" }
 .codicon-trash:before { content: "\ea81" }
 .codicon-history:before { content: "\ea82" }
 .codicon-terminal:before { content: "\ea85" }
