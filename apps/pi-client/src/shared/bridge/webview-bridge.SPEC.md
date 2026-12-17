@@ -22,7 +22,7 @@ updated: 2026-12-10
 
 ## Snapshot/delta & revision integrity
 
-- **Per-Connection delta cache (`WebviewConnection.ts`, `collectionDelta.ts`):** Each Connection computes and caches deltas solely for its displayed Session and advances that cache **only after successful delivery**. Hidden, failed, newly visible, or recreated views recover exclusively from a fresh Host snapshot—never browser persistence.
+- **Per-Connection delta baseline (`WebviewConnection.ts`, `collectionDelta.ts`):** Each Connection tracks only its displayed Session and advances the baseline **only after successful delivery**. A view shown again may receive deltas only if the same Webview still holds that Session's baseline. A failed delivery, Webview remount, or draft-ownership change invalidates the baseline; restore it from a fresh Host snapshot, never from browser persistence.
 - **Ordered collection & revision rules:** `conversationItems` `upsert` requires unchanged prefix order (removal/reordering requires `replace`); writers replace changed objects rather than mutating in place so keyed Webview disclosure state survives reconciliation. `conversationContentRevision` advances only on projected conversation-content changes, never scalar stats/status updates.
 
 ## Transient resources (files, images, tree & Provider Usage)
