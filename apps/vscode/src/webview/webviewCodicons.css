@@ -95,9 +95,11 @@
 .codicon-folder-opened:before { content: "\eaf7" }
 .codicon-gear:before { content: "\eaf8" }
 .codicon-globe:before { content: "\eb01" }
+.codicon-link-external:before { content: "\eb14" }
 .codicon-link:before { content: "\eb15" }
 .codicon-list-ordered:before { content: "\eb16" }
 .codicon-loading:before { content: "\eb19" }
+.codicon-open-preview:before { content: "\eb28" }
 .codicon-question:before { content: "\eb32" }
 .codicon-refresh:before { content: "\eb37" }
 .codicon-save:before { content: "\eb4b" }
