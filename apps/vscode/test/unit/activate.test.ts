@@ -20,7 +20,11 @@ vi.mock("vscode", async () => {
   const disposable = { dispose() {} };
   return {
     ...vscodeStorageModule,
-    window: { ...vscodeStorageModule.window, registerWebviewViewProvider: () => disposable },
+    window: {
+      ...vscodeStorageModule.window,
+      registerWebviewViewProvider: () => disposable,
+      registerWebviewPanelSerializer: () => disposable,
+    },
     workspace: {
       ...vscodeStorageModule.workspace,
       onDidChangeConfiguration: () => disposable,
