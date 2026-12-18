@@ -45,6 +45,50 @@ vi.mock("vscode", () => ({
 const { SessionWebviewCoordinator, referenceDestinationItems } = await import("../../src/extension/webview-host/SessionWebviewCoordinator.js");
 
 describe("Session Webview coordination", () => {
+  it.each([false, true])("restores a visible Session Tab with startOnOpen=%s in its workspace", (startOnOpen) => {
+    const session = { id: "saved", title: "Saved", cwd: "/worktrees/feature" };
+    const registry = {
+      snapshot: () => ({ sessions: [session] }),
+      sessionView: (sessionId: string) => sessionId === session.id ? session : null,
+      hasSession: (sessionId: string) => sessionId === session.id,
+      retainProvisionalSession: vi.fn(),
+      configurationScope: () => "/workspace/project",
+      startIfStopped: vi.fn(() => Promise.resolve()),
+      onDidChange: new vscodeMock.EventEmitter<void>().event,
+      onDidToast: new vscodeMock.EventEmitter<unknown>().event,
+      onDidSetComposerText: new vscodeMock.EventEmitter<unknown>().event,
+    };
+    const host = {
+      createEventEmitter: <T>() => new vscodeMock.EventEmitter<T>(),
+      configuration: {
+        getConfiguration: (_section: string, scope?: string) => ({
+          get: (key: string, fallback: unknown) => {
+            if (key !== "session.startOnOpen") return fallback;
+            return scope === "/workspace/project" ? startOnOpen : !startOnOpen;
+          },
+        }),
+      },
+    };
+    const coordinator = new SessionWebviewCoordinator(
+      registry as never,
+      { error: vi.fn(), info: vi.fn() } as never,
+      {} as never,
+      () => Promise.resolve(undefined),
+      host as never,
+    );
+    const panel = { ...createPanel(), viewType: "frostpi.session.1" };
+    try {
+      coordinator.restorePanel(panel as never, { sessionId: session.id });
+
+      expect(panel.title).toBe("FrostPi · Saved");
+      expect(panel.webview.html).toContain("frostpi-session-tab");
+      expect(panel.dispose).not.toHaveBeenCalled();
+      expect(registry.startIfStopped.mock.calls).toEqual(startOnOpen ? [[session.id]] : []);
+    } finally {
+      coordinator.dispose();
+    }
+  });
+
   it("closes the Session with its editor tab only when the setting asks for it", async () => {
     const vscode = await import("vscode");
     const registryEvents = {

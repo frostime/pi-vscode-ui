@@ -36,3 +36,7 @@ In a Playwright client, import `connectGui`, `commandPalette`, and `frostPiFrame
 Drive the visible UI, then verify the resulting state. For example, assert that a draft is still present after canceling Close Session, not merely that the dialog disappeared. Record which UI path and state you actually observed.
 
 The Close Session smoke uses VS Code's `custom` confirmation rendered inside the real workbench. Playwright exercises the choice and its FrostPi outcome, not a Windows-native confirmation or the operating system's Open/Save file pickers. Do not report native coverage, real model flows, or Desktop results from this runner. Use `.dev/docs/testing.md` when deciding whether another test layer is needed.
+
+## UI and style changes
+
+When the task changes UI or styling, capture named screenshots of the affected states in the Playwright script and view them before concluding. Screenshots supplement DOM and interaction assertions.
