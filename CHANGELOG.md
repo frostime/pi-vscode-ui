@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-20
+
 ### Added
 
 - Reopen Session Tabs after VS Code restarts in their previous groups and positions, without bypassing each Session's `startOnOpen` setting. ([#37](https://github.com/frostime/pi-vscode-ui/pull/37))
