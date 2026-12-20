@@ -232,6 +232,7 @@ FrostPi 为 Pi 子进程支持继承、VS Code、自定义和直连代理模式�
 - `frostpi.composer.fileMentions.respectSearchExclude`
 - `frostpi.composer.fileMentions.respectIgnoreFiles`
 - `frostpi.composer.fileMentions.followSymlinks`
+- `frostpi.composer.fileMentions.indexCache`
 - `frostpi.attachments.maxImageBytes`
 - `frostpi.questionTool.enabled`
 - `frostpi.network.proxy.mode`
