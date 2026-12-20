@@ -27,17 +27,15 @@ describe("a finished turn with collapseTurnTrace", () => {
 
     expect([...plan.trace!.collapsedItemIds]).toEqual(["t1", "r1", "interim", "t2", "t3"]);
     expect(plan.trace).toMatchObject({ anchorItemId: "final", summary: { steps: 5 } });
-    // Opened, the trace still folds each run of steps and shows the interim reply between them.
-    expect([...plan.groups!.groupsByFirstItemId.keys()]).toEqual(["t1", "t2"]);
-    expect(plan.groups!.groupsByFirstItemId.get("t1")).toMatchObject({ steps: 2, active: false, detail: "bash, reasoning" });
-    expect(plan.groups!.groupIdByItemId.has("interim")).toBe(false);
-    expect(plan.groups!.groupIdByItemId.has("final")).toBe(false);
   });
 
   it("does not repeat the trace as a group when it holds a single run of steps", () => {
-    const plan = planTurnItems(turn("completed", [tool("t1"), reasoning("r1"), tool("t2"), response("final")]), true, true);
-    expect(plan.trace).not.toBeNull();
-    expect(plan.groups).toBeNull();
+    const items = [tool("t1"), reasoning("r1"), tool("t2"), response("final")];
+    for (const collapseRunningTurnTrace of [true, false]) {
+      const plan = planTurnItems(turn("completed", items), true, collapseRunningTurnTrace);
+      expect(plan.trace).not.toBeNull();
+      expect(plan.groups).toBeNull();
+    }
   });
 
   it("anchors interrupted turns without a response on the last activity", () => {
@@ -78,8 +76,98 @@ describe("a finished turn with collapseTurnTrace", () => {
   it("stays flat when collapse is disabled or no activity precedes the anchor", () => {
     expect(planTurnItems(turn("completed", [response("final")]), true)).toEqual(FLAT);
     expect(planTurnItems(turn("completed", [tool("t1"), response("final")]), false)).toEqual(FLAT);
-    // The running-turn setting does not reach a finished turn.
-    expect(planTurnItems(turn("completed", [tool("t1"), tool("t2"), response("final")]), false, true)).toEqual(FLAT);
+    expect(planTurnItems(turn("completed", [tool("t1"), tool("t2"), response("final")]), false, false)).toEqual(FLAT);
+  });
+
+  it("keeps the runs folded while it ran once the turn ends without a summary", () => {
+    const items = [tool("t1"), reasoning("r1"), response("interim"), tool("t2"), tool("t3"), response("final")];
+    const plan = planTurnItems(turn("completed", items, 0, 1_000), false, true);
+
+    expect(plan.trace).toBeNull();
+    expect([...plan.groups!.groupsByFirstItemId.keys()]).toEqual(["t1", "t2"]);
+    expect(plan.groups!.groupsByFirstItemId.get("t2")).toMatchObject({ steps: 2, active: false, detail: "bash ×2" });
+    expect(plan.groups!.groupIdByItemId.has("interim")).toBe(false);
+    // The same run keeps its id from the running turn, so a run the user opened stays open.
+    const running = planTurnItems(turn("running", items.slice(0, 5)), false, true);
+    expect([...running.groups!.groupsByFirstItemId.keys()]).toEqual(["t1", "t2"]);
+    // A completed turn without a reply has no summary to anchor even with the setting on; its runs stay folded too.
+    const unanswered = planTurnItems(turn("completed", [tool("a"), tool("b")], 0, 1), true, true);
+    expect(unanswered.trace).toBeNull();
+    expect(unanswered.groups?.groupsByFirstItemId.has("a")).toBe(true);
+  });
+});
+
+describe("collapseRunningTurnTrace and collapseTurnTrace, in each combination", () => {
+  // Two runs of steps around an interim reply, then the final reply.
+  const items = [tool("t1"), reasoning("r1"), response("interim"), tool("t2"), tool("t3"), response("final")];
+  const combinations = [
+    { collapseRunningTurnTrace: false, collapseTurnTrace: false },
+    { collapseRunningTurnTrace: false, collapseTurnTrace: true },
+    { collapseRunningTurnTrace: true, collapseTurnTrace: false },
+    { collapseRunningTurnTrace: true, collapseTurnTrace: true },
+  ];
+  const groupedRuns = (plan: TurnItemPlan): string[][] => {
+    const runs = new Map<string, string[]>();
+    for (const [itemId, groupId] of plan.groups?.groupIdByItemId ?? []) runs.set(groupId, [...(runs.get(groupId) ?? []), itemId]);
+    return [...runs.values()];
+  };
+
+  it.each(combinations)(
+    "finished turn with collapseRunningTurnTrace $collapseRunningTurnTrace and collapseTurnTrace $collapseTurnTrace",
+    ({ collapseRunningTurnTrace, collapseTurnTrace }) => {
+      const plan = planTurnItems(turn("completed", items, 0, 1_000), collapseTurnTrace, collapseRunningTurnTrace);
+
+      // collapseTurnTrace alone decides whether the work before the final reply is one summary.
+      expect(plan.trace ? [...plan.trace.collapsedItemIds] : null)
+        .toEqual(collapseTurnTrace ? ["t1", "r1", "interim", "t2", "t3"] : null);
+      // collapseRunningTurnTrace alone decides whether each run is one row, in the turn or inside the opened summary.
+      // Replies are never part of a run.
+      expect(groupedRuns(plan)).toEqual(collapseRunningTurnTrace ? [["t1", "r1"], ["t2", "t3"]] : []);
+      if (!collapseRunningTurnTrace) expect(plan.groups).toBeNull();
+    },
+  );
+
+  it.each(combinations)(
+    "running turn with collapseRunningTurnTrace $collapseRunningTurnTrace and collapseTurnTrace $collapseTurnTrace",
+    ({ collapseRunningTurnTrace, collapseTurnTrace }) => {
+      const plan = planTurnItems(turn("running", items.slice(0, 5)), collapseTurnTrace, collapseRunningTurnTrace);
+
+      // No summary until the turn ends, whatever collapseTurnTrace says.
+      expect(plan.trace).toBeNull();
+      expect(groupedRuns(plan)).toEqual(collapseRunningTurnTrace ? [["t1", "r1"], ["t2", "t3"]] : []);
+    },
+  );
+
+  it("keeps a run after the summary's final reply folded, as it was while the turn ran", () => {
+    // Stopped during the tools that followed an interim reply: that reply is the last one, so the tools sit below the summary.
+    const stoppedItems = [tool("t1"), tool("t2"), response("note"), tool("t3"), running("t4", "sleep 60")];
+    const whileRunning = planTurnItems(turn("running", stoppedItems), true, true);
+    expect(groupedRuns(whileRunning)).toEqual([["t1", "t2"], ["t3", "t4"]]);
+
+    const stopped = planTurnItems(turn("aborted", stoppedItems, 0, 1_000), true, true);
+    expect(stopped.trace).toMatchObject({ stateLabel: "Stopped", anchorItemId: "note" });
+    expect([...stopped.trace!.collapsedItemIds]).toEqual(["t1", "t2"]);
+    // The summary is its single run; the run after the reply keeps its id and is no longer in progress.
+    expect(groupedRuns(stopped)).toEqual([["t3", "t4"]]);
+    expect(stopped.groups!.groupsByFirstItemId.get("t3")).toMatchObject({ steps: 2, active: false, detail: "bash ×2" });
+
+    expect(planTurnItems(turn("aborted", stoppedItems, 0, 1_000), true, false).groups).toBeNull();
+  });
+
+  it("does not group the summary's steps with its last step when a stopped turn has no reply", () => {
+    const plan = planTurnItems(turn("aborted", [tool("t1"), tool("t2"), tool("t3")], 0, 1), true, true);
+    expect(plan.trace).toMatchObject({ anchorItemId: "t3", anchorLabel: "Last step" });
+    expect(plan.groups).toBeNull();
+  });
+
+  it("describes a finished run by what it did, inside a summary as outside one", () => {
+    for (const collapseTurnTrace of [true, false]) {
+      const plan = planTurnItems(turn("completed", items, 0, 1_000), collapseTurnTrace, true);
+      expect([...plan.groups!.groupsByFirstItemId.values()]).toEqual([
+        { id: "t1", steps: 2, errors: 0, active: false, detail: "bash, reasoning" },
+        { id: "t2", steps: 2, errors: 0, active: false, detail: "bash ×2" },
+      ]);
+    }
   });
 });
 
@@ -132,7 +220,7 @@ describe("a running turn with collapseRunningTurnTrace (Focus View)", () => {
     expect(prepared.groups!.groupsByFirstItemId.get("ok")).toMatchObject({ active: true, detail: "Preparing tool call" });
 
     // Inside a stopped turn's trace nothing is in progress, even if a tool never reported its end.
-    const stopped = planTurnItems(turn("aborted", [tool("ok"), running("stuck", "sleep"), response("partial"), tool("x"), tool("y"), response("end")], 0, 1), true);
+    const stopped = planTurnItems(turn("aborted", [tool("ok"), running("stuck", "sleep"), response("partial"), tool("x"), tool("y"), response("end")], 0, 1), true, true);
     expect(stopped.groups!.groupsByFirstItemId.get("ok")).toMatchObject({ active: false, detail: "bash ×2" });
   });
 

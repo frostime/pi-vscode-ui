@@ -102,7 +102,7 @@ class FakeRegistry {
   readonly temporary = new Set<string>();
   readonly retained = new Set<string>();
   readonly activations: string[] = [];
-  readonly cancelledCloses = new Set<string>();
+  readonly closes: string[] = [];
   activeSessionId: string | null = null;
   resume: () => Promise<string | undefined> = () => Promise.resolve(undefined);
   opened: ((sessionId: string) => void) | undefined;
@@ -158,7 +158,7 @@ class FakeRegistry {
   }
 
   closeSession(sessionId: string): Promise<void> {
-    if (this.cancelledCloses.has(sessionId)) return Promise.resolve();
+    this.closes.push(sessionId);
     this.sessions.delete(sessionId);
     this.temporary.delete(sessionId);
     if (this.activeSessionId === sessionId) this.activeSessionId = [...this.sessions.keys()].at(-1) ?? null;
@@ -518,94 +518,106 @@ describe("DesktopProjectNavigation", () => {
     });
   });
 
-  it.each([true, false])("removes a Project and its owned Sessions without affecting other Projects (selected: %s)", async (selected) => {
+  it.each([true, false])("removes an empty Project without closing Sessions or changing another Project's foreground (selected: %s)", async (selected) => {
     await withWorkspace(async ({ projects, roots }) => {
       const storage = memoryMemento();
-      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd), fakeSession("worktree", roots.a.cwd), fakeSession("b1", roots.b.cwd)]);
-      await new SessionPersistence(storage).save(null, [persistedSession("a1", roots.a.cwd), persistedSession("b1", roots.b.cwd)]);
-      registry.activeSessionId = selected ? "a1" : "b1";
+      const registry = new FakeRegistry([fakeSession("b1", roots.b.cwd)]);
+      await new SessionPersistence(storage).save(null, [persistedSession("b1", roots.b.cwd)]);
+      registry.activeSessionId = selected ? null : "b1";
       projects.selectProject(selected ? roots.a.id : roots.b.id);
       const { navigation } = createNavigation(projects, registry, storage);
       await navigation.initialize();
-      // Ownership, not cwd, decides which Sessions removal closes.
-      registry.sessions.get("worktree")!.cwd = roots.b.cwd;
-      registry.temporary.add("worktree");
-      await navigation.removeProject(roots.a.id, () => Promise.resolve(true));
+
+      await navigation.removeProject(roots.a.id);
       await navigation.flush();
 
       expect(projects.list().map((project) => project.id)).toEqual([roots.b.id, roots.c.id]);
       expect(projects.selected?.id ?? null).toBe(selected ? null : roots.b.id);
       expect([...registry.sessions.keys()]).toEqual(["b1"]);
       expect(registry.activeSessionId).toBe(selected ? null : "b1");
+      expect(registry.closes).toEqual([]);
       expect(registry.activations).toEqual([]);
       expect(navigation.view.sessionProjects).toEqual({ b1: roots.b.id });
       const saved = storage.get<{ sessionProjects: Record<string, string>; lastSessions: Record<string, string> }>(NAVIGATION_STORAGE_KEY)!;
       expect(saved.sessionProjects).toEqual({ b1: roots.b.id });
-      expect(saved.lastSessions[roots.a.id]).toBeUndefined();
+      expect(saved.lastSessions).toEqual(selected ? {} : { [roots.b.id]: "b1" });
     });
   });
 
-  it("keeps the Project on removal cancellation, including a shared Session close cancellation", async () => {
-    await withWorkspace(async ({ projects, roots }) => {
-      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd)]);
-      registry.activeSessionId = "a1";
-      const { navigation } = createNavigation(projects, registry);
-      await navigation.initialize();
-      await navigation.removeProject(roots.a.id, () => Promise.resolve(false));
-      expect(registry.activeSessionId).toBe("a1");
-      expect(registry.hasSession("a1")).toBe(true);
+  const refusalCases: Array<{ state: string; status: SessionRuntimeStatus; temporary: boolean }> = [
+    { state: "idle", status: "ready", temporary: false },
+    { state: "running", status: "running", temporary: false },
+    { state: "stopped", status: "stopped", temporary: false },
+    { state: "failed", status: "failed", temporary: false },
+    { state: "temporary", status: "ready", temporary: true },
+  ];
 
-      registry.cancelledCloses.add("a1");
-      await navigation.removeProject(roots.a.id, () => Promise.resolve(true));
-      expect(projects.list()).toContainEqual(roots.a);
-      expect(navigation.view.sessionProjects.a1).toBe(roots.a.id);
-      expect(registry.hasSession("a1")).toBe(true);
-      expect(registry.activeSessionId).toBe("a1");
-    });
-  });
-
-  it("preserves a Session resumed into another Project while removal confirmation is open", async () => {
+  it.each(refusalCases)("refuses to remove a Project that owns a $state Session and changes nothing", async ({ status, temporary }) => {
     await withWorkspace(async ({ projects, roots }) => {
-      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd), fakeSession("b1", roots.b.cwd)]);
+      const owned = fakeSession("owned", roots.a.cwd);
+      owned.status = status;
+      const registry = new FakeRegistry([owned, fakeSession("b1", roots.b.cwd)]);
+      if (temporary) registry.temporary.add(owned.id);
       registry.activeSessionId = "b1";
       projects.selectProject(roots.b.id);
       const { navigation } = createNavigation(projects, registry);
       await navigation.initialize();
-      const confirmation = deferred<boolean>();
-      const removing = navigation.removeProject(roots.a.id, () => confirmation.promise);
-      await navigation.run(() => Promise.resolve("a1"));
-      confirmation.resolve(true);
-      await removing;
-      expect(registry.hasSession("a1")).toBe(true);
-      expect(navigation.view.sessionProjects.a1).toBe(roots.b.id);
+      // Ownership, not cwd, keeps this Session under the target Project.
+      owned.cwd = roots.b.cwd;
+      const before = navigation.view;
+      expect(before.sessionProjects[owned.id]).toBe(roots.a.id);
+
+      await expect(navigation.removeProject(roots.a.id)).rejects.toThrow("Close every Session in this Project before removing it.");
+
+      expect(registry.closes).toEqual([]);
+      expect([...registry.sessions.keys()]).toEqual([owned.id, "b1"]);
+      expect(registry.sessions.get(owned.id)?.status).toBe(status);
+      expect(registry.sessions.get(owned.id)?.cwd).toBe(roots.b.cwd);
+      expect(registry.temporary.has(owned.id)).toBe(temporary);
+      expect(projects.list()).toContainEqual(roots.a);
+      expect(projects.selected?.id).toBe(roots.b.id);
+      expect(projects.list().map((project) => project.id)).toEqual([roots.a.id, roots.b.id, roots.c.id]);
       expect(registry.activeSessionId).toBe("b1");
-      expect(projects.list()).not.toContainEqual(roots.a);
+      expect(navigation.view).toEqual(before);
     });
   });
 
-  it("does not allow New/Resume and Project removal to leave orphaned Sessions", async () => {
+  it("does not allow New/Resume and Project removal to overlap", async () => {
     await withWorkspace(async ({ projects, roots }) => {
-      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd)]);
+      const registry = new FakeRegistry();
       const { navigation } = createNavigation(projects, registry);
       await navigation.initialize();
+
       const discovery = deferred<void>();
       const opening = navigation.run(async () => {
         await discovery.promise;
         return registry.create(roots.a.cwd);
       });
-      await expect(navigation.removeProject(roots.a.id, () => Promise.resolve(true))).rejects.toThrow("Finish or cancel New/Resume");
+      await flush();
+      await expect(navigation.removeProject(roots.a.id)).rejects.toThrow("Finish or cancel New/Resume");
+      expect(projects.list()).toContainEqual(roots.a);
+      expect(projects.selected?.id).toBe(roots.a.id);
+      expect(registry.sessions.size).toBe(0);
+
       discovery.resolve();
       const opened = expectationOfSessionId(await opening);
       expect(navigation.view.sessionProjects[opened]).toBe(roots.a.id);
 
-      const confirmation = deferred<boolean>();
-      const removing = navigation.removeProject(roots.a.id, () => confirmation.promise);
-      await expect(navigation.run(() => Promise.resolve("a1"))).rejects.toThrow("being removed");
+      // The new Session now owns the Project; removal refuses until the user closes it.
+      await expect(navigation.removeProject(roots.a.id)).rejects.toThrow("Close every Session");
+      expect(registry.sessions.has(opened)).toBe(true);
+      await registry.closeSession(opened);
+
+      const clearing = deferred<void>();
+      registry.nextClear = clearing.promise;
+      const removing = navigation.removeProject(roots.a.id);
+      await flush();
+      await expect(navigation.run(() => Promise.resolve(opened))).rejects.toThrow("being removed");
       await expect(navigation.selectProject(roots.a.id)).rejects.toThrow("being removed");
-      confirmation.resolve(true);
+      clearing.resolve();
       await removing;
-      expect(registry.sessions.size).toBe(0);
       expect(projects.list()).not.toContainEqual(roots.a);
+      expect(registry.closes).toEqual([opened]);
     });
   });
 

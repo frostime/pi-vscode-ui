@@ -6,9 +6,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-17
+
+### Added
+
+- Add an isolated VS Code GUI test runner and project skill for driving the real command palette and Webview with fake Pi (`pnpm --silent gui:vscode open` / `smoke`). ([#55](https://github.com/frostime/pi-vscode-ui/pull/55))
+
+### Changed
+
+- Consolidate shared Webview styles, ship only the Codicon mappings the VS Code Webview uses, and load mathematical notation and extended code highlighting only when the transcript needs them, so plain conversations no longer load KaTeX; the first formula or extended-language code block may briefly show readable source before it is formatted. ([#56](https://github.com/frostime/pi-vscode-ui/pull/56), [#57](https://github.com/frostime/pi-vscode-ui/pull/57))
+
 ### Fixed
 
-- `@` file mentions find files whose name contains what you type, also in very large workspaces. Every keystroke used to search the workspace again with `fd`, and that search stopped at its first 500 matches, which could all be unrelated paths, or ran out of time before reaching the file. FrostPi now lists the workspace once and matches the list as you type; the list is refreshed in the background every 20 seconds while you use `@`. The first `@` in a session still searches with `fd` per query while the list is built.
+- Restore missing Windows login PATH entries when an in-app MSI update relaunches Desktop, so Pi installed on the machine resolves again and new sessions can start it without quitting and reopening the app.
+
+## [0.18.0] - 2026-12-15
+
+### Added
+
+- Editable file and selection reference tags in the Composer and clickable file links in sent user messages via explicit `` ref:`path:start-end` `` markers, leaving ordinary inline code plain without reading file contents. ([#47](https://github.com/frostime/pi-vscode-ui/pull/47))
+- Prompt queueing while Pi compacts context: `/compact` frees the Composer once compaction begins, prompts sent during manual compaction wait until it ends and can be withdrawn with images via **Restore all**, and prompts during automatic compaction queue directly into Pi. ([#19](https://github.com/frostime/pi-vscode-ui/pull/19))
+
+### Changed
+
+- Desktop ships only as the signed MSI: portable ZIP builds and their archive checksum, build-information and extraction-verification files are gone, and packaged checks run against the build output instead. Install the MSI once if you were running a portable build.
+- Pending **Steer** and **Queue** messages now dock in a compact, collapsible panel above the Composer with click-to-expand rows instead of sitting at the bottom of the scrolling transcript. (layout inspired by [#30](https://github.com/frostime/pi-vscode-ui/pull/30))
+- Change default theme of Desktop App from VsCode Dark/Light to Github theme
+
+## [0.17.5] - 2026-12-12
+
+### Changed
+
+- Extension request titles now keep a 3.5-line preview with an expand toggle instead of clipping to one ellipsized line.
+- The start page now groups **New session** with an attached temporary-session button and sets **Resume session** beside them; the temporary-session tooltip states that the session is never saved.
+
+### Fixed
+
+- Desktop fails to invoke system notification on agent settled.
+
+## [0.17.4] - 2026-12-09
+
+### Changed
+
+- Align the output-speed, **Usage** and context indicators on one baseline and tighten the row above the Composer.
+- The green lamp indicator of a ready(idle) session is dimmed to make it read clearly against the brighter pulsing lamp of a running Session.
+
+### Fixed
+
+- Keep the VS Code session list on the remote machine, so another computer opening the same remote workspace can see it. ([#45](https://github.com/frostime/pi-vscode-ui/pull/45))
+
+## [0.17.3] - 2026-12-07
+
+### Added
+
+- Recall earlier prompts from the current conversation branch with Up/Down when the cursor is at the start of the Composer. Returning past the newest prompt restores the original draft. ([#52](https://github.com/frostime/pi-vscode-ui/issues/52))
+
+### Changed
+
+- Make the output-speed icon smaller, soften its dial outline and increase the gap before its value to match the adjacent Usage and context indicators.
+
+### Fixed
+
+- Match Desktop sidebar Session lamps to the conversation header: green when ready, pulsing green while running, yellow while queued, starting or stopping, and gray when stopped. Input requests retain yellow warning icons, and failures retain red error icons. Hover over a Session to see its status.
+
+## [0.17.2] - 2026-12-06
+
+### Added
+
+- View images from tool results inside tool cards under an **Images** tab. Normal conversation updates carry only image references; each recorded image loads on demand when viewed, and leaving **Images** or folding the card releases its resources. ([#27](https://github.com/frostime/pi-vscode-ui/pull/27))
+- Send Windows system notifications from Desktop MSI installations while the experimental `frostpi.notifications.experimental.enabled` setting is on and the window is unfocused when a turn completes, a session fails, or FrostPi waits for input. Notifications are display-only and off by default; portable installations do not register for them.
+- View the current or last model request's average output speed in a compact badge beside **Usage**, with output tokens and elapsed time in its details. The details mark streaming estimates with `≈`. ([#26](https://github.com/frostime/pi-vscode-ui/pull/26))
+- Reuse the source session's Pi provider and model when creating regular or temporary chats in a single-folder VS Code workspace or Desktop Project. New chats opened from a Session Tab use that tab's model. ([#28](https://github.com/frostime/pi-vscode-ui/pull/28))
+
+### Changed
+
+- Apply **Focus View** step grouping to finished turns and opened **Worked** summaries, not only running turns. The settings for step grouping and the finished-turn summary now work independently. ([#44](https://github.com/frostime/pi-vscode-ui/pull/44))
+- Let VS Code conversations, Composer and supporting panels fill the available Webview width instead of stopping at 960px. Desktop keeps its existing content-width limit. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Let model names use the remaining Composer toolbar space instead of a fixed text-width cap, while leaving room for adjacent controls. ([#46](https://github.com/frostime/pi-vscode-ui/pull/46))
+- Cap the conversation content column with the new `frostpi.conversation.maxWidth` setting.
+- Automatically refresh the selected provider usage after **Usage** is first opened, including while its popover is closed. Refresh waits five minutes after each query finishes; reopening keeps the selection and latest result.
+
+## [0.17.1] - 2026-11-29
+
+### Added
+
+- Enable `frostpi.composer.sendOnEnter` to send prompts with Enter. It is off by default; Shift+Enter inserts a newline, and Ctrl/Cmd+Enter sends in either mode. ([#31](https://github.com/frostime/pi-vscode-ui/pull/31), [#32](https://github.com/frostime/pi-vscode-ui/issues/32))
+- Close a session from the command palette or a custom shortcut with **FrostPi: Close Session**, keeping its saved history. ([#22](https://github.com/frostime/pi-vscode-ui/issues/22))
+- Right-click a link in a message to copy it: **Copy Link Address** for a web link, **Copy Path** for a file link, which copies the full path with its line. VS Code's own **Copy** only copies selected text, so it copied nothing from a link. Desktop offers the same two actions in its own link menu, with the path resolved from the session's working directory.
+
+### Changed
+
+- Label restart commands and confirmation buttons as restarting Pi processes, not closing sessions. ([#48](https://github.com/frostime/pi-vscode-ui/pull/48))
+- Always confirm Close with the session's name and consequences, including when idle or closing an editor tab with session-close enabled. Permanent-delete fallback confirmations also name the session.
+- Require all sessions in a Desktop Project to be closed before removing the Project, instead of closing them during removal.
+
+### Fixed
+
+- Prevent Desktop from turning blank when clicking a relative directory link such as `dir/`. Directory links now use the normal local-path opener, and other links cannot navigate the application window to a different document.
+- Keep cache-miss notices in step with Pi 1.6.1, which renamed the `showCacheMissNotices` setting to `notices.cacheMisses`. FrostPi reads the new key and falls back to the old one, so the notices follow Pi whether or not Pi has already rewritten your `settings.json`.
+- Show Pi tool interruptions as stopped instead of failed, both live and when reopening the conversation. ([#51](https://github.com/frostime/pi-vscode-ui/pull/51))
+- Open a message's web link through one host path instead of both FrostPi and the VS Code Webview opener. VS Code's trust policy decides whether to ask for confirmation; trusted destinations may open directly. ([#20](https://github.com/frostime/pi-vscode-ui/pull/20))
+- Make Desktop action and session-command test fixtures portable across operating systems. ([#50](https://github.com/frostime/pi-vscode-ui/pull/50))
 
 ## [0.17.0] - 2026-11-25
 
@@ -621,7 +719,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...v0.18.0
+[0.17.5]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...v0.17.5
+[0.17.4]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.3...v0.17.4
+[0.17.3]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.2...v0.17.3
+[0.17.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.7...v0.17.0
 [0.16.7]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/frostime/pi-vscode-ui/compare/v0.16.5...v0.16.6

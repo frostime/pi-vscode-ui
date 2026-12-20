@@ -39,7 +39,9 @@ export default defineConfig({
     emptyOutDir: true,
     // Shared loaders resolve vendor assets beside the entry, as in the VS Code Webview.
     assetsDir: "",
-    cssCodeSplit: false,
+    cssCodeSplit: true,
+    // Font URLs must be local assets in a packaged webview; VS Code font-src excludes data:.
+    assetsInlineLimit: (file) => /[\\/]katex[\\/]dist[\\/]fonts[\\/]/.test(file) ? false : undefined,
     chunkSizeWarningLimit: 800,
   },
 });

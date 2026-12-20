@@ -24,6 +24,9 @@ export function applyHostMessage(message: HostToWebviewMessage): void {
     case "setChatTypography":
       applyChatTypography(message.typography);
       break;
+    case "setContentMaxWidth":
+      document.documentElement.style.setProperty("--content-max-width", message.maxWidth);
+      break;
     case "snapshot":
       presentationStore.set(message.presentation);
       if (message.presentation.displayedSession && message.draft) {

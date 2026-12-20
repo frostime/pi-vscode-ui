@@ -35,6 +35,7 @@
   const aboveWidgets = $derived(session.extensionWidgets.filter((widget) => widget.placement === "above"));
   const belowWidgets = $derived(session.extensionWidgets.filter((widget) => widget.placement === "below"));
 
+  // [SPEC] Inserting annotations mutates only the Composer draft, preserves existing text/attachments, and never auto-sends.
   async function insertAnnotations(prompt: string): Promise<void> {
     if (isQueuedPromptRecoveryPending(session.id) || session.queuedPromptRecovery.state === "recovering") {
       showToast("info", "Wait for pending message recovery to finish before inserting annotations.");
@@ -60,6 +61,7 @@
   {#key session.id}
     <ResponseAnnotationWorkspace sessionId={session.id} {review} oninsert={insertAnnotations} />
   {/key}
+  <!-- [SPEC] Annotation review must never hide blocking Host-owned Extension UI. -->
   {#if session.pendingExtensionUi.length > 0}
     <div class="composer-region annotation-extension-ui">
       <ExtensionUiHost sessionId={session.id} requests={session.pendingExtensionUi} />

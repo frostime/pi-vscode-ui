@@ -2,6 +2,8 @@
 
 use std::sync::OnceLock;
 
+#[cfg(windows)]
+mod environment;
 mod native;
 mod node_backend;
 mod process_tree;
@@ -362,29 +364,43 @@ fn start_backend(app: &tauri::App) -> Result<Backend, Box<dyn std::error::Error>
     Ok(backend)
 }
 
-// Used only to preserve a custom data profile through MSI's automatic relaunch.
+// Private argument sent by the in-app updater, not a Project directory.
 const PROFILE_ARGUMENT: &str = "--frostpi-user-data=";
+fn initialize_launch() {
+    // The updater in the old version supplies this argument, so use it as the
+    // relaunch marker rather than requiring a flag that old versions cannot send.
+    let msi_profile = std::env::args()
+        .skip(1)
+        .find_map(|arg| arg.strip_prefix(PROFILE_ARGUMENT).map(PathBuf::from));
+    #[cfg(windows)]
+    let msi_relaunch = msi_profile.is_some();
+    let profile = msi_profile
+        .or_else(|| std::env::var_os("FROSTPI_DESKTOP_USER_DATA").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA must be defined")).join("FrostPi"));
+    if !profile.is_absolute() {
+        rfd::MessageDialog::new()
+            .set_title("FrostPi data directory is invalid")
+            .set_description("FrostPi requires an absolute Windows data directory, for example D:\\FrostPiData. Set FROSTPI_DESKTOP_USER_DATA to an absolute path. Relative paths are not supported; no profile was opened and no default directory was substituted.")
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        std::process::exit(1);
+    }
+    PROFILE_KEPT.set(profile).expect("profile initialized twice");
+    #[cfg(windows)]
+    if msi_relaunch {
+        environment::restore_relaunch_path();
+    }
+}
+
 fn profile_directory() -> PathBuf {
-    PROFILE_KEPT.get_or_init(|| {
-        // MSI can change the working directory and inherited environment. Its
-        // private argument names the original instance's already-resolved profile.
-        let profile = std::env::args().skip(1)
-            .find_map(|arg| arg.strip_prefix(PROFILE_ARGUMENT).map(PathBuf::from))
-            .or_else(|| std::env::var_os("FROSTPI_DESKTOP_USER_DATA").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA must be defined")).join("FrostPi"));
-        if !profile.is_absolute() {
-            rfd::MessageDialog::new()
-                .set_title("FrostPi data directory is invalid")
-                .set_description("FrostPi requires an absolute Windows data directory, for example D:\\FrostPiData. Set FROSTPI_DESKTOP_USER_DATA to an absolute path. Relative paths are not supported; no profile was opened and no default directory was substituted.")
-                .set_level(rfd::MessageLevel::Error)
-                .show();
-            std::process::exit(1);
-        }
-        profile
-    }).clone()
+    PROFILE_KEPT.get().expect("profile not initialized").clone()
 }
 fn local_url(url: &tauri::Url) -> bool {
-    url.port().is_none()
+    // An allowed origin alone is insufficient: other paths receive the SPA
+    // fallback HTML, whose relative scripts cannot boot the application there.
+    matches!(url.path(), "/" | "/index.html")
+        && url.query().is_none()
+        && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
         && (url.host_str() == Some("tauri.localhost") && matches!(url.scheme(), "http" | "https")
@@ -514,6 +530,7 @@ fn publish_window_state(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    initialize_launch();
     // Decide launch ownership before touching the profile, the backend or the tray,
     // so the rejected runner exits before creating kernel state of its own.
     match single_instance::claim(&profile_directory()) {
@@ -523,7 +540,7 @@ fn main() {
         }
     }
     tauri::Builder::default()
-        // Rust updater API only. No updater permissions are granted to the webview.
+        // Native plugin operations stay behind the trusted backend wire, not renderer permissions.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![desktop_connect, desktop_request])
         .setup(|app| {
@@ -560,6 +577,35 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .unwrap_or_else(|_| { rfd::MessageDialog::new().set_title("FrostPi Desktop could not start").set_description("Check the following, then open FrostPi again:\n\n1. Install Node.js 22.19 or newer and make sure node is on the Windows PATH. If a newly installed Node.js is still not found, sign out of Windows and sign in again to refresh the desktop environment.\n2. Install or repair Microsoft Edge WebView2 Runtime.\n3. Repair the FrostPi MSI installation, or extract the entire portable ZIP. Keep the Desktop executable, backend.cjs and the pi-extensions folder together.\n\nPi is installed separately. If Pi is missing, the app will show setup instructions when you start a session.").set_level(rfd::MessageLevel::Error).show(); std::process::exit(1); })
+        .unwrap_or_else(|_| { rfd::MessageDialog::new().set_title("FrostPi Desktop could not start").set_description("Check the following, then open FrostPi again:\n\n1. Install Node.js 22.19 or newer and make sure node is on the Windows PATH. If a newly installed Node.js is still not found, sign out of Windows and sign in again to refresh the desktop environment.\n2. Install or repair Microsoft Edge WebView2 Runtime.\n3. Repair the FrostPi MSI installation, or reinstall FrostPi Desktop to restore its program files.\n\nPi is installed separately. If Pi is missing, the app will show setup instructions when you start a session.").set_level(rfd::MessageLevel::Error).show(); std::process::exit(1); })
         .run(|app, event| { if let tauri::RunEvent::ExitRequested { api, .. } = event { let backend = app.state::<Backend>(); if !backend.0.closing.load(Ordering::Acquire) { api.prevent_exit(); tray::request_exit(app); } } });
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::local_url;
+
+    #[test]
+    fn permits_only_the_application_entry_document_and_its_fragments() {
+        for url in [
+            "http://tauri.localhost/",
+            "https://tauri.localhost/index.html",
+            "tauri://localhost/",
+            "http://tauri.localhost/#section",
+            "tauri://localhost/index.html#section",
+        ] {
+            assert!(local_url(&tauri::Url::parse(url).unwrap()), "{url}");
+        }
+        for url in [
+            "http://tauri.localhost/dir/",
+            "http://tauri.localhost/src/file.ts",
+            "tauri://localhost/dir/",
+            "http://tauri.localhost/?path=dir/",
+            "https://example.com/",
+            "http://tauri.localhost:1234/",
+            "http://user@tauri.localhost/",
+        ] {
+            assert!(!local_url(&tauri::Url::parse(url).unwrap()), "{url}");
+        }
+    }
 }

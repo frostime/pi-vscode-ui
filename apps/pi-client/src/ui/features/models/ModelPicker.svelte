@@ -27,6 +27,7 @@
   let scrollContainer = $state<HTMLDivElement | null>(null);
   let expandedProviders = $state<Set<string>>(new Set());
 
+  // [SPEC] Scoped/All is presentation-only over Pi's unfiltered `models`; missing/empty scope fails open to All.
   const scopedIds = $derived.by(() => new Set(scopedModelIds));
   const hasScopedModels = $derived(scopedIds.size > 0);
   const effectiveScope = $derived(scope === "scoped" && hasScopedModels ? "scoped" : "all");

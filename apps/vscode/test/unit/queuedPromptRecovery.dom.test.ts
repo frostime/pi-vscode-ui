@@ -85,7 +85,7 @@ function session(
     isStreaming: true, isCompacting: false, isForking: false, historyStatus: "loaded",
     model: { id: "model", provider: "example", supportsImages: true }, thinkingLevel: "off",
     availableModels: [], scopedModelIds: [], commands: [], attachmentLimits: { maxImages: options.maxImages ?? 4, maxImageBytes: 1_000 },
-    collapseTurnTrace: false, collapseRunningTurnTrace: false, composerStreamingBehavior: "steer",
+    collapseTurnTrace: false, collapseRunningTurnTrace: false, composerSendOnEnter: true, composerStreamingBehavior: "steer",
     networkProxy: { mode: "direct", label: "Direct", restartRequired: false },
     questionTool: { configuredEnabled: false, appliedEnabled: false, restartRequired: false },
     conversationItems: [],
@@ -152,6 +152,41 @@ describe("pending message recovery entry", () => {
     const view = render(ClientApp, { props: { localComposerCommands: stubCommands } });
     expect(view.queryByRole("button", { name: /Restore all/ })).toBeNull();
     expect(view.queryByLabelText("Queued prompts")).toBeNull();
+  });
+
+  it("docks the compact pending panel above the composer with collapse, row expand, and ref-chip restore", async () => {
+    const refText = "Inspect ref:`docs/my file.md:10-20` carefully";
+    presentationStore.set(presentation("sidebar", session("session", {
+      queued: [queuedPrompt("steer", refText), queuedPrompt("queue", "second pending", [queuedImage])],
+    })));
+    const view = render(ClientApp, { props: { localComposerCommands: stubCommands } });
+
+    const docked = view.getByLabelText("Queued prompts");
+    const scroller = view.container.querySelector(".conversation")!;
+    expect(scroller.contains(docked)).toBe(false);
+    expect(view.container.querySelector(".conversation-frame")?.contains(docked)).toBe(true);
+
+    const toggle = view.getByRole("button", { name: /Pending · 2/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(view.container.querySelectorAll(".pending-row")).toHaveLength(2);
+
+    const firstRow = view.container.querySelectorAll<HTMLButtonElement>(".pending-row-button")[0]!;
+    expect(firstRow.getAttribute("aria-expanded")).toBe("false");
+    await fireEvent.click(firstRow);
+    expect(firstRow.getAttribute("aria-expanded")).toBe("true");
+    expect(firstRow.classList.contains("expanded")).toBe(true);
+
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(view.container.querySelector(".pending-list")).toBeNull();
+
+    await fireEvent.click(toggle);
+    expect(view.container.querySelectorAll(".pending-row")).toHaveLength(2);
+
+    await fireEvent.click(view.getByRole("button", { name: /Restore all/ }));
+    const { requestId } = restoreRequest();
+    deliver(mergeResult(requestId, refText));
+    await waitFor(() => expect(view.container.querySelector(".cm-file-reference")?.textContent).toBe("my file.md:10-20"));
   });
 
   it("holds editor-tab externalization until the pending recovery result arrives", async () => {

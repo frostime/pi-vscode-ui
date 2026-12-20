@@ -83,7 +83,6 @@ export function parseSettingsDraft(draft: SettingsDraft): { values: DesktopSetti
     }
     if (definition.enum && !definition.enum.includes(String(value))) errors[key] = "Choose a listed option.";
     if (typeof value === "string" && setting.disabledOptions?.includes(value)) errors[key] = "This option is unavailable in Desktop. Choose another option or Reset.";
-    if (setting.unavailable && value !== definition.default) errors[key] = "This setting is unavailable in Desktop. Use Reset.";
     values[key] = value;
   }
   const endpoint = values["frostpi.network.proxy.endpoint"];

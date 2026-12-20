@@ -48,7 +48,7 @@ export interface TurnStepGroups {
 export interface TurnItemPlan {
   /** Set for a finished turn whose work folds into one summary above its final reply. */
   trace: TurnTrace | null;
-  /** Runs of steps that fold into one row each: across a running turn, or inside an opened trace. */
+  /** Runs of steps that fold into one row each, in the turn itself or inside an opened trace. */
   groups: TurnStepGroups | null;
 }
 
@@ -58,29 +58,39 @@ const MAX_GROUP_DETAIL_KINDS = 4;
 const MAX_STEP_LABEL_LENGTH = 72;
 
 /**
- * The two settings are orthogonal, one per phase of a turn.
+ * Two settings, one job each. Neither is tied to a phase of the turn.
  *
- * - While a turn runs, `collapseRunningTurnTrace` folds each run of consecutive tool
- *   calls and reasoning into one row; replies stay visible in order.
- * - Once it has finished, `collapseTurnTrace` folds everything before the final reply
- *   (tools, reasoning, interim replies and notices) into one summary, as only the last
- *   reply is the model's answer to the user. Inside an opened summary each run of steps
- *   stays folded, unless the summary holds nothing but one run: then the summary is
- *   that run, and a second row inside it would only repeat it.
+ * - `collapseRunningTurnTrace` decides whether each run of consecutive tool calls and
+ *   reasoning folds into one row. It applies wherever such a run shows: while the turn
+ *   runs, after it has ended, and inside an opened summary. Replies, notices and
+ *   structural markers stay visible and end the run before them. The key keeps its
+ *   name from when it covered running turns only.
+ * - `collapseTurnTrace` decides whether a turn that has ended folds everything before
+ *   its final reply (tools, reasoning, interim replies and notices) into one summary,
+ *   as only the last reply is the model's answer to the user. It says nothing about
+ *   how the rows inside that summary are grouped.
+ *
+ * A summary that holds nothing but one run is that run: a group row inside it would
+ * only repeat it, so opening the summary shows its steps directly. Runs below the
+ * summary, after the reply it is anchored on, group like any other.
+ *
+ * A run keeps the id of its first step through all of this, so a run the reader opened
+ * while the turn ran stays open once the turn ends.
  */
 export function planTurnItems(
   turn: Pick<AgentTurnView, "status" | "items" | "startedAt" | "endedAt">,
   collapseTurnTrace: boolean,
   collapseRunningTurnTrace = false,
 ): TurnItemPlan {
-  if (turn.status === "running") {
-    return { trace: null, groups: collapseRunningTurnTrace ? planStepGroups(turn.items, true) : null };
-  }
-  const trace = collapseTurnTrace ? planTurnTrace(turn) : null;
-  if (!trace) return { trace: null, groups: null };
+  const running = turn.status === "running";
+  const trace = !running && collapseTurnTrace ? planTurnTrace(turn) : null;
+  if (!collapseRunningTurnTrace) return { trace, groups: null };
+  if (!trace) return { trace: null, groups: planStepGroups([turn.items], running) };
   const traced = turn.items.filter((item) => trace.collapsedItemIds.has(item.id));
   const onlySteps = traced.every((item) => item.type === "reasoning" || item.type === "tool");
-  return { trace, groups: onlySteps ? null : planStepGroups(traced, false) };
+  // Steps can follow the anchor when the turn ended after its last reply, for example stopped mid-tool.
+  const afterAnchor = turn.items.slice(turn.items.findIndex((item) => item.id === trace.anchorItemId) + 1);
+  return { trace, groups: planStepGroups([onlySteps ? [] : traced, afterAnchor], false) };
 }
 
 function planTurnTrace(turn: Pick<AgentTurnView, "status" | "items" | "startedAt" | "endedAt">): TurnTrace | null {
@@ -147,7 +157,8 @@ export function formatTraceSummaryLabel(summary: TurnTraceSummary): string {
   return parts.join(" · ");
 }
 
-function planStepGroups(items: readonly AgentTurnItemView[], running: boolean): TurnStepGroups | null {
+/** Groups the runs of each section; a run never continues from one section into the next. */
+function planStepGroups(sections: ReadonlyArray<readonly AgentTurnItemView[]>, running: boolean): TurnStepGroups | null {
   const groupsByFirstItemId = new Map<string, TurnStepGroup>();
   const groupIdByItemId = new Map<string, string>();
   let run: Array<ReasoningActivityView | ToolActivityView> = [];
@@ -168,12 +179,14 @@ function planStepGroups(items: readonly AgentTurnItemView[], running: boolean): 
     for (const step of steps) groupIdByItemId.set(step.id, first.id);
   };
 
-  for (const item of items) {
-    // Replies, notices and structural markers stay visible and end the run before them.
-    if (item.type === "reasoning" || item.type === "tool") run.push(item);
-    else closeRun();
+  for (const items of sections) {
+    for (const item of items) {
+      // Replies, notices and structural markers stay visible and end the run before them.
+      if (item.type === "reasoning" || item.type === "tool") run.push(item);
+      else closeRun();
+    }
+    closeRun();
   }
-  closeRun();
   return groupsByFirstItemId.size === 0 ? null : { groupsByFirstItemId, groupIdByItemId };
 }
 

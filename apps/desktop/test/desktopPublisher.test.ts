@@ -60,6 +60,20 @@ describe("Desktop publication limit", () => {
     expect((packets[0]?.value as { error: string }).error).toContain("may already have changed pending input");
   });
 
+  it("returns a correlated inline error for an oversized tool image and delivers the next smaller image", async () => {
+    const { wire, packets, publish } = publisher();
+    const large = { type: "toolImageResult", requestId: "large-image", sessionId: "session", result: { ok: true, dataUrl: "data:image/png;base64," + "A".repeat(2048) } };
+    expect(publish("frostpi:client:out", large)).toBe(false);
+    const small = { ...large, requestId: "small-image", result: { ok: true, dataUrl: "data:image/png;base64,AA==" } };
+    expect(publish("frostpi:client:out", small)).toBe(true);
+    await wire.flush();
+    expect(packets).toEqual([
+      { kind: "event", channel: "frostpi:client:out", value: { bridgeVersion: expect.any(String) as string, type: "toolImageResult",
+        sessionId: "session", requestId: "large-image", result: { ok: false, error: expect.stringContaining("32 MiB") as string } } },
+      { kind: "event", channel: "frostpi:client:out", value: small },
+    ]);
+  });
+
   it("settles a rejected image request with the existing tooLarge result", async () => {
     const { wire, packets, publish } = publisher();
     expect(publish("frostpi:client:out", { type: "markdownImageResult", requestId: "r", sessionId: "s", result: { ok: true, data: "x".repeat(2048) } })).toBe(false);

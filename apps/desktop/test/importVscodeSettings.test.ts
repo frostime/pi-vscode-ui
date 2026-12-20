@@ -38,17 +38,22 @@ describe("VS Code default-user settings import", () => {
     expect(await readFile(file, "utf8")).toBe(text);
   });
 
-  it("skips invalid known values and unsupported notifications without disclosing input", async () => {
+  it("skips invalid known values without disclosing input", async () => {
     const result = await preview({
       "chat.fontSize": "secret", "files.exclude": { "**/build": "secret" },
-      "frostpi.notifications.experimental.enabled": true, "editor.fontFamily": "Test Mono",
+      "editor.fontFamily": "Test Mono",
       "unknown-secret": true,
     });
     expect(result.values).toEqual({ "editor.fontFamily": "Test Mono" });
-    expect(result.notices).toHaveLength(3);
+    expect(result.notices).toHaveLength(2);
     expect(result.notices.join(" ")).toContain("chat.fontSize");
-    expect(result.notices.join(" ")).toContain("frostpi.notifications.experimental.enabled");
     expect(result.notices.join(" ")).not.toContain("secret");
+  });
+
+  it("imports the notification opt-in that Desktop saves and reads", async () => {
+    const result = await preview({ "frostpi.notifications.experimental.enabled": true });
+    expect(result).toEqual({ values: { "frostpi.notifications.experimental.enabled": true }, notices: [] });
+    expect(validateDesktopSettings(result.values)).toEqual([]);
   });
 
   it.each(["http://localhost:8080", "socks5://localhost:1080"])("explicitly converts vscode mode using %s", async (endpoint) => {

@@ -1,6 +1,7 @@
 import type { RpcEvent, RpcModel, RpcSessionEntry } from "@frostime/pi-rpc";
 
 import type { WebviewImageInput } from "../../shared/bridge/webviewToHost.js";
+import type { ResponseMetricsView } from "../../shared/model/sessionViewModel.js";
 import type {
   AgentActivityView,
   AgentTurnStatus,
@@ -41,7 +42,7 @@ import {
   emptyCacheAnalysis,
   isSignificantCacheMiss,
 } from "./cacheMissDetection.js";
-import { contentToBlocks, createToolView, extractText, extractToolDiff, isRecord, recordValue, stringValue } from "./messageAssembler.js";
+import { contentToBlocks, createToolView, extractToolOutput, extractToolDiff, isRecord, recordValue, stringValue } from "./messageAssembler.js";
 
 export interface ActiveBranchEdge {
   branchPointId: string | null;
@@ -54,6 +55,7 @@ export interface ConversationProjectionSnapshot {
   queuedSteers: readonly QueuedPromptView[];
   queuedFollowUps: readonly QueuedPromptView[];
   contentRevision: number;
+  responseMetrics?: ResponseMetricsView;
 }
 
 export type ConversationReconcileResult = "applied" | "reload";
@@ -70,6 +72,12 @@ interface AssistantPlacement {
   timestamp: number;
 }
 
+interface ResponseMeter {
+  /** Absent between turn_start and the first assistant message. */
+  id?: string;
+  metrics: ResponseMetricsView;
+}
+
 const CACHE_MISS_NOTICE_ID_PREFIX = "cache-miss-";
 
 export class ConversationProjection {
@@ -77,12 +85,15 @@ export class ConversationProjection {
   readonly #assistantMessageAdapter = new PiAssistantMessageAdapter();
   #queuedSteers: QueuedPromptView[] = [];
   #queuedFollowUps: QueuedPromptView[] = [];
+  /** Queued prompts held only by FrostPi (manual compaction), never promotable by Pi events. */
+  readonly #localOnlyQueuedIds = new Set<string>();
   #recoveringQueueContent = false;
   #activeTurnId: string | null = null;
   #persistedTurn: PersistedTurnState | null = null;
   #pendingLiveErrorTurnId: string | null = null;
   #sequence = 0;
   #contentRevision = 0;
+  #responseMetrics: ResponseMeter | undefined;
   readonly #persistedEntryIds = new Set<string>();
   readonly #eligibleLiveTurnIds: string[] = [];
   readonly #eligibleLiveTurnIdSet = new Set<string>();
@@ -99,12 +110,17 @@ export class ConversationProjection {
     this.#maxImages = maxImages;
   }
 
+  toolImage(toolCallId: string, imageId: string): ImageAttachmentView | undefined {
+    return this.#store.toolImage(toolCallId, imageId);
+  }
+
   read(): ConversationProjectionSnapshot {
     return {
       items: this.#store.read(),
       queuedSteers: this.#queuedSteers,
       queuedFollowUps: this.#queuedFollowUps,
       contentRevision: this.#contentRevision,
+      ...(this.#responseMetrics ? { responseMetrics: this.#responseMetrics.metrics } : {}),
     };
   }
 
@@ -114,6 +130,7 @@ export class ConversationProjection {
     this.#persistedTurn = null;
     this.#pendingLiveErrorTurnId = null;
     this.#resetStreamingAssistant();
+    this.#responseMetrics = undefined;
     this.#persistedEntryIds.clear();
     this.#eligibleLiveTurnIds.length = 0;
     this.#eligibleLiveTurnIdSet.clear();
@@ -208,6 +225,18 @@ export class ConversationProjection {
     return id;
   }
 
+  /** Marks a queued prompt as held locally by FrostPi so Pi events cannot promote it into a run. */
+  holdQueuedPrompt(id: string): void {
+    if (this.#queuedSteers.some((item) => item.id === id) || this.#queuedFollowUps.some((item) => item.id === id)) {
+      this.#localOnlyQueuedIds.add(id);
+    }
+  }
+
+  hasPromotableQueuedPrompts(): boolean {
+    const promotable = (item: QueuedPromptView) => !this.#localOnlyQueuedIds.has(item.id);
+    return this.#queuedSteers.some(promotable) || this.#queuedFollowUps.some(promotable);
+  }
+
   /** Keep content authoritative after recovery invalidates optimistic queue correspondence. */
   beginQueueRecovery(): void {
     this.#recoveringQueueContent = true;
@@ -215,6 +244,7 @@ export class ConversationProjection {
 
   clearQueuedPrompts(): void {
     this.#recoveringQueueContent = false;
+    this.#localOnlyQueuedIds.clear();
     if (this.#queuedSteers.length === 0 && this.#queuedFollowUps.length === 0) return;
     this.#queuedSteers = [];
     this.#queuedFollowUps = [];
@@ -222,6 +252,7 @@ export class ConversationProjection {
   }
 
   removeQueuedPrompt(id: string): boolean {
+    this.#localOnlyQueuedIds.delete(id);
     const nextSteers = this.#queuedSteers.filter((item) => item.id !== id);
     const nextFollowUps = this.#queuedFollowUps.filter((item) => item.id !== id);
     if (nextSteers.length === this.#queuedSteers.length && nextFollowUps.length === this.#queuedFollowUps.length) return false;
@@ -257,7 +288,7 @@ export class ConversationProjection {
 
   finalizeLiveState(): void {
     this.#store.finalizeUnresolvedTools();
-    this.#assistantMessageAdapter.reset();
+    this.#resetStreamingAssistant();
     this.#markContentChanged();
   }
 
@@ -270,11 +301,15 @@ export class ConversationProjection {
       case "agent_start":
         this.#startAgentTurn();
         break;
+      case "turn_start":
+        // The provider can withhold message_start until its first output arrives.
+        this.#responseMetrics = { metrics: { startedAt: Date.now() } };
+        return;
       case "agent_end":
         this.#endAgentAttempt(event.willRetry === true);
         break;
       case "agent_settled":
-        this.#settleAgentTurn();
+        this.#settleAgentTurn(event.aborted === true);
         break;
       case "message_start":
         if (
@@ -414,7 +449,7 @@ export class ConversationProjection {
       const turn = this.#persistedTurnFor(entry.id, timestamp);
       const source = persistedAssistantSource(entry);
       if (!source) return;
-      const status = assistantMessageStatus(message.stopReason);
+      const status = assistantMessageStatus(message.stopReason, message.errorMessage);
       this.#validatedBlocks(message.content, undefined, source.fallbackViewMessageId);
       const placement = this.#store.placeAssistant({
         turnId: turn.id,
@@ -430,7 +465,7 @@ export class ConversationProjection {
       });
       if (placement.kind === "conflict") throw new Error(`Persisted assistant placement conflict: ${placement.reason}`);
       this.#analyzeAssistantMessage({ turnId: turn.id, viewMessageId: placement.viewMessageId, status, timestamp }, message);
-      if (message.stopReason === "error") {
+      if (status === "error") {
         this.#persistedTurn = { turnId: turn.id, phase: "error-awaiting-continuation" };
       } else if (!continuesWithTools(message.stopReason, assistantPartsFromMessage(message))) {
         this.#setTurnStatus(turn.id, statusToTurnStatus(status), timestamp);
@@ -450,7 +485,7 @@ export class ConversationProjection {
         name: stringValue(message.toolName, "tool"),
         args: {},
         status: message.isError === true ? "error" : "complete",
-        output: extractText(message.content).slice(-160_000),
+        ...extractToolOutput(message.content, message.toolCallId, 160_000, this.#maxImages, this.#maxImageBytes),
         ...(diff ? { diff } : {}),
         isError: message.isError === true,
         endedAt: timestamp,
@@ -502,7 +537,16 @@ export class ConversationProjection {
       return;
     }
     let active = this.#activeTurn();
-    if (this.#hasQueuedPrompts() && active?.status === "running" && active.items.length === 0) {
+    const awaitingInitialUserEvent =
+      active?.userMessage !== undefined
+      && !active.userMessage.sourceEntryId
+      && !this.#eligibleLiveTurnIdSet.has(active.id);
+    if (
+      this.hasPromotableQueuedPrompts()
+      && active?.status === "running"
+      && active.items.length === 0
+      && !awaitingInitialUserEvent
+    ) {
       this.#store.removeTopLevelItem(active.id);
       this.#activeTurnId = null;
       active = undefined;
@@ -532,12 +576,14 @@ export class ConversationProjection {
     this.#pendingLiveErrorTurnId = null;
   }
 
-  #settleAgentTurn(): void {
+  #settleAgentTurn(aborted: boolean): void {
     this.#recoveringQueueContent = false;
     this.#store.finalizeUnresolvedTools();
     if (this.#activeTurnId) {
       const turn = this.#turn(this.#activeTurnId);
-      if (turn.status === "running") {
+      if (aborted && turn.status !== "aborted") {
+        this.#setTurnStatus(turn.id, "aborted", Date.now());
+      } else if (turn.status === "running") {
         this.#setTurnStatus(turn.id, this.#pendingLiveErrorTurnId === turn.id ? "error" : "completed", Date.now());
       }
     }
@@ -546,8 +592,10 @@ export class ConversationProjection {
     this.#resetStreamingAssistant();
   }
 
-  #resetStreamingAssistant(): void {
+  #resetStreamingAssistant({ keepPendingResponse = false } = {}): void {
     this.#assistantMessageAdapter.reset();
+    if (keepPendingResponse && this.#responseMetrics?.id === undefined) return;
+    if (this.#responseMetrics?.metrics.durationMs === undefined) this.#responseMetrics = undefined;
   }
 
   #placeCustomMessageEntry(entry: RpcSessionEntry, kind: "entry-appended" | "persisted", turnId?: string): void {
@@ -604,7 +652,7 @@ export class ConversationProjection {
     const turn = this.#activeTurn() ?? this.#ensureLiveTurn(timestamp);
     this.#activeTurnId = turn.id;
     const status: MessageStatus = message.phase === "final"
-      ? assistantMessageStatus(message.stopReason)
+      ? assistantMessageStatus(message.stopReason, message.errorMessage)
       : message.legacyFailure ?? "streaming";
     const placement = this.#store.placeAssistant({
       turnId: turn.id,
@@ -623,6 +671,7 @@ export class ConversationProjection {
       ),
     });
     if (placement.kind !== "placed") return undefined;
+    this.#updateResponseMetrics(placement.viewMessageId, message, event, status);
     if (status === "streaming") this.#setTurnStatus(turn.id, "running");
     else if (status === "error") {
       this.#pendingLiveErrorTurnId = turn.id;
@@ -635,6 +684,38 @@ export class ConversationProjection {
       this.#setTurnStatus(turn.id, "completed", Date.now());
     }
     return { turnId: turn.id, viewMessageId: placement.viewMessageId, status, timestamp };
+  }
+
+  #updateResponseMetrics(id: string, message: AdaptedAssistantMessage, event: RpcEvent, status: MessageStatus): void {
+    if (status === "error" || status === "aborted" || message.stopReason === "deferred") {
+      this.#responseMetrics = undefined;
+      return;
+    }
+    const meter = this.#responseMetrics;
+    const observed = meter?.id === undefined || meter.id === id ? meter : undefined;
+    // A turn begins before request preparation. Prefer Pi's request timestamp once known.
+    const startedAt = observed?.id === id ? observed.metrics.startedAt : message.timestamp ?? observed?.metrics.startedAt;
+    if (message.phase === "streaming") {
+      // Some providers repeat the opening usage count in every delta.
+      const outputTokens = estimateOutputTokens(message.parts);
+      this.#responseMetrics = { id, metrics: {
+        startedAt: startedAt ?? Date.now(),
+        ...(outputTokens > 0 ? { outputTokens, estimated: true } : {}),
+      } };
+      return;
+    }
+    const rawMessage = recordValue(event.message);
+    const output = recordValue(rawMessage.usage).output;
+    const reported = typeof output === "number" && Number.isSafeInteger(output) && output > 0 ? output : undefined;
+    const nativeDuration = rawMessage.durationMs;
+    const observedDuration = observed && startedAt !== undefined ? Math.max(0, Date.now() - startedAt) : undefined;
+    const durationMs = typeof nativeDuration === "number" && Number.isFinite(nativeDuration) && nativeDuration > 0
+      ? nativeDuration : observedDuration;
+    const outputTokens = reported ?? estimateOutputTokens(message.parts);
+    this.#responseMetrics = outputTokens > 0 && startedAt !== undefined && durationMs ? { id, metrics: {
+      startedAt, durationMs, outputTokens,
+      ...(reported === undefined ? { estimated: true } : {}),
+    } } : undefined;
   }
 
   #applyToolStart(event: RpcEvent): void {
@@ -665,7 +746,7 @@ export class ConversationProjection {
       name: stringValue(event.toolName, "tool"),
       args: recordValue(event.args),
       status: "running",
-      output: extractText(event.partialResult).slice(-80_000),
+      ...extractToolOutput(event.partialResult, event.toolCallId, 80_000, this.#maxImages, this.#maxImageBytes),
       isError: false,
       timestamp: Date.now(),
     });
@@ -685,7 +766,7 @@ export class ConversationProjection {
       name: stringValue(event.toolName, "tool"),
       args: recordValue(event.args),
       status: isError ? "error" : "complete",
-      output: extractText(event.result).slice(-160_000),
+      ...extractToolOutput(event.result, event.toolCallId, 160_000, this.#maxImages, this.#maxImageBytes),
       ...(diff ? { diff } : {}),
       isError,
       endedAt,
@@ -762,7 +843,7 @@ export class ConversationProjection {
     // in Pi's selected-but-undelivered race. It must not supply transcript content.
     this.#takeNextQueuedPrompt();
     if (active?.status === "running") this.#setTurnStatus(active.id, "completed", timestamp);
-    this.#resetStreamingAssistant();
+    this.#resetStreamingAssistant({ keepPendingResponse: true });
     const turn = this.#createUserTurn("", [], timestamp);
     turn.userMessage.blocks = this.#validatedBlocks(message.content, message.attachments, turn.userMessage.id);
     this.#store.appendItem(turn);
@@ -772,7 +853,7 @@ export class ConversationProjection {
   }
 
   #tryPromoteQueuedUserMessage(event: RpcEvent): boolean {
-    if (!this.#hasQueuedPrompts()) return false;
+    if (!this.hasPromotableQueuedPrompts()) return false;
     const message = event.message;
     if (!isRecord(message) || message.role !== "user") return false;
 
@@ -782,10 +863,10 @@ export class ConversationProjection {
       const prior = this.#turn(this.#activeTurnId);
       if (prior.status === "running") this.#setTurnStatus(prior.id, "completed", Date.now());
     }
-    this.#resetStreamingAssistant();
+    this.#resetStreamingAssistant({ keepPendingResponse: true });
 
     const timestamp = numericValue(message.timestamp) ?? promoted.timestamp;
-    const turn = this.#createUserTurn(promoted.text, promoted.images, timestamp);
+    const turn = this.#createUserTurn(promoted.text, promoted.images, timestamp, promoted.id);
     this.#store.appendItem(turn);
     this.#activeTurnId = turn.id;
     this.#markLiveTurnEligible(turn.id);
@@ -828,24 +909,21 @@ export class ConversationProjection {
   #promoteNextQueuedPrompt(): AgentTurnView | undefined {
     const next = this.#takeNextQueuedPrompt();
     if (!next) return undefined;
-    const turn = this.#createUserTurn(next.text, next.images, next.timestamp);
+    const turn = this.#createUserTurn(next.text, next.images, next.timestamp, next.id);
     this.#store.appendItem(turn);
     return turn;
   }
 
+  /** Takes the next prompt Pi has (steers first); prompts FrostPi still holds stay queued. */
   #takeNextQueuedPrompt(): QueuedPromptView | undefined {
-    const steer = this.#queuedSteers[0];
+    const steer = this.#queuedSteers.find((item) => !this.#localOnlyQueuedIds.has(item.id));
     if (steer) {
-      this.#queuedSteers = this.#queuedSteers.slice(1);
+      this.#queuedSteers = this.#queuedSteers.filter((item) => item !== steer);
       return steer;
     }
-    const followUp = this.#queuedFollowUps[0];
-    if (followUp) this.#queuedFollowUps = this.#queuedFollowUps.slice(1);
+    const followUp = this.#queuedFollowUps.find((item) => !this.#localOnlyQueuedIds.has(item.id));
+    if (followUp) this.#queuedFollowUps = this.#queuedFollowUps.filter((item) => item !== followUp);
     return followUp;
-  }
-
-  #hasQueuedPrompts(): boolean {
-    return this.#queuedSteers.length > 0 || this.#queuedFollowUps.length > 0;
   }
 
   #refreshBranchControls(branchEdges: readonly ActiveBranchEdge[]): void {
@@ -926,6 +1004,7 @@ export class ConversationProjection {
     text: string,
     images: readonly WebviewImageInput[] | readonly ImageAttachmentView[],
     timestamp: number,
+    promotedId?: string,
   ): AgentTurnView & { userMessage: ConversationMessageView } {
     const blocks: MessageBlockView[] = [];
     if (text) blocks.push({ type: "text", text });
@@ -939,7 +1018,8 @@ export class ConversationProjection {
       timestamp,
     };
     return {
-      id: `turn-${message.id}`,
+      // Only an actual promotion transfers identity. Recovery consumes display slots without this guarantee.
+      id: promotedId ?? `turn-${message.id}`,
       type: "turn",
       userMessage: message,
       items: [],
@@ -1029,6 +1109,19 @@ export class ConversationProjection {
   #markContentChanged(): void {
     this.#contentRevision += 1;
   }
+}
+
+function estimateOutputTokens(parts: readonly AdaptedAssistantPart[]): number {
+  let characters = 0;
+  for (const part of parts) {
+    if (part.type === "text" || part.type === "thinking") characters += part.text.length;
+    if (part.type === "tool") {
+      characters += part.tool.state === "preparing" ? part.tool.rawArguments.length
+        : part.tool.name.length + JSON.stringify(part.tool.arguments).length;
+    }
+  }
+  // Match Pi's characters-per-token heuristic.
+  return Math.ceil(characters / 4);
 }
 
 function cacheMissNotice(viewMessageId: string, miss: CacheMiss, timestamp: number): SessionNoticeView {
@@ -1133,6 +1226,10 @@ function assistantActivities(
   if (status === "error" && errorMessage) {
     const errorIndex = Math.max(-1, ...parts.map((part) => part.contentIndex)) + 1;
     activities.push(responseActivity(messageId, errorIndex, [{ type: "error", text: errorMessage }], status, timestamp));
+  }
+  if (status === "aborted" && !activities.some((activity) => activity.type === "response")) {
+    const stoppedIndex = Math.max(-1, ...parts.map((part) => part.contentIndex)) + 1;
+    activities.push(responseActivity(messageId, stoppedIndex, [], status, timestamp));
   }
   return activities;
 }
@@ -1305,8 +1402,9 @@ function continuesWithTools(stopReason: unknown, parts: readonly AdaptedAssistan
   return stopReason !== "error" && stopReason !== "aborted" && parts.some((part) => part.type === "tool");
 }
 
-function assistantMessageStatus(stopReason: unknown): MessageStatus {
-  if (stopReason === "aborted") return "aborted";
+function assistantMessageStatus(stopReason: unknown, errorMessage: unknown): MessageStatus {
+  // Pi can serialize a standard AbortError as an error when aborting in a tool.
+  if (stopReason === "aborted" || (stopReason === "error" && errorMessage === "This operation was aborted")) return "aborted";
   if (stopReason === "error") return "error";
   return "complete";
 }

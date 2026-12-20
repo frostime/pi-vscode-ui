@@ -18,6 +18,7 @@ import { openReferencedLocation } from "./openReferencedLocation.js";
 
 export interface DesktopHostOptions {
   native: DesktopNative;
+  isVisible: () => boolean;
   projects: DesktopProjects;
   /** Renderer-bridge quick pick/input (DesktopDialogs). */
   interactions: DesktopInteractions;
@@ -48,6 +49,11 @@ export function createDesktopHost(options: DesktopHostOptions): ClientHost {
     options.resume ? options.resume.choose(selection, work) : work();
   rejectUnsupportedProxyMode(readSettings());
 
+  function showMessage(level: "info" | "warning" | "error", message: string): void {
+    void options.native.message(level, message).catch(() => {
+      console.error("FrostPi Desktop could not show a message.");
+    });
+  }
 
   return {
     capabilities: DESKTOP_CLIENT_UI_CAPABILITIES,
@@ -55,6 +61,15 @@ export function createDesktopHost(options: DesktopHostOptions): ClientHost {
     clientVersion: () => options.clientVersion ?? "unknown",
     storage: options.storage ?? createInMemoryMemento(),
     proxyCredentials: { get: () => Promise.resolve(undefined) },
+    systemToast: async (title, message) => {
+      try {
+        await options.native.systemToast(title, message);
+        return true;
+      } catch {
+        // ClientHost uses false to select its existing in-app notification fallback.
+        return false;
+      }
+    },
     configuration: {
       getConfiguration: (section: string): HostConfiguration => ({
         get: (<T>(key: string, fallback: T): T => {
@@ -87,9 +102,10 @@ export function createDesktopHost(options: DesktopHostOptions): ClientHost {
     },
     window: {
       focused: () => options.native.focused(),
-      showInformation: (message) => void options.native.message("info", message),
-      showWarning: (message) => void options.native.message("warning", message),
-      showError: (message) => void options.native.message("error", message),
+      canShowNotificationFallback: options.isVisible,
+      showInformation: (message) => showMessage("info", message),
+      showWarning: (message) => showMessage("warning", message),
+      showError: (message) => showMessage("error", message),
       showWarningDialog: (message, actions) => resumeSelection("confirmation", () => options.native.confirm("warning", message, actions)),
       showActionsDialog: (message, actions) => resumeSelection("confirmation", () => options.native.confirm("info", message, actions)),
       withProgress: (_title, work) => work(),

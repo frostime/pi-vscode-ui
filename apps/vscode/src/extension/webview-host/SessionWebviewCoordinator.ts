@@ -11,6 +11,7 @@ import type { SessionRegistry } from "@frostime/pi-client/host/SessionRegistry";
 import { ComposerExternalEditor } from "../composer/ComposerExternalEditor.js";
 import { workspaceUriForPath } from "../configuration/workspaceScope.js";
 import { readChatTypography } from "@frostime/pi-client/host/readChatTypography";
+import { readContentMaxWidth } from "@frostime/pi-client/host/readContentMaxWidth";
 import type { DiagnosticLogger } from "../diagnostics/DiagnosticLogger.js";
 import { SessionPanelManager } from "./SessionPanelManager.js";
 
@@ -69,12 +70,19 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
       this.#panels.onDidChange(() => this.#panelsChanged()),
       this.#panels.onDidCloseTab((sessionId) => void this.#closeSessionWithTab(sessionId)),
       vscode.workspace.onDidChangeConfiguration((event) => {
-        if (!chatTypographyChanged(event)) return;
-        // A full refresh is unnecessary; each ready Webview can accept typography independently.
-        this.#forEachConnection((connection) => connection.post({
-          type: "setChatTypography",
-          typography: readChatTypography(vscode.workspace.getConfiguration("chat")),
-        }));
+        if (chatTypographyChanged(event)) {
+          // A full refresh is unnecessary; each ready Webview can accept typography independently.
+          this.#forEachConnection((connection) => connection.post({
+            type: "setChatTypography",
+            typography: readChatTypography(vscode.workspace.getConfiguration("chat")),
+          }));
+        }
+        if (event.affectsConfiguration("frostpi.conversation.maxWidth")) {
+          this.#forEachConnection((connection) => connection.post({
+            type: "setContentMaxWidth",
+            maxWidth: readContentMaxWidth(vscode.workspace.getConfiguration("frostpi")),
+          }));
+        }
       }),
       this.#externalEditor,
       this.#drafts,
@@ -211,6 +219,7 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
           },
         }),
         readChatTypography: () => readChatTypography(vscode.workspace.getConfiguration("chat")),
+        readContentMaxWidth: () => readContentMaxWidth(vscode.workspace.getConfiguration("frostpi")),
       },
     );
   }

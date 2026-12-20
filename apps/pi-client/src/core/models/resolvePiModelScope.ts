@@ -52,7 +52,9 @@ export function selectModelPatterns(
   return enabledModels(globalSettings);
 }
 
-/** Resolve the effective configured scope without making Pi RPC changes. */
+// [SPEC] Read-only Host projection of Pi's `--models`/`enabledModels` scope: never writes
+// `enabledModels`, never mutates Pi's model scope, and never adds an RPC command. Keep
+// `availableModels` unfiltered; return [] on missing/unreadable/invalid/empty match so UI fails open to All.
 export async function resolvePiModelScope(
   cwd: string,
   piArguments: readonly string[],

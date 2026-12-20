@@ -1,0 +1,114 @@
+/* VS Code webview icon subset from @vscode/codicons 0.0.44.
+ * Copyright (c) Microsoft Corporation. CSS from upstream is MIT licensed; the font remains CC BY 4.0.
+ * See THIRD_PARTY_NOTICES.md and https://github.com/microsoft/vscode-codicons.
+ * Shared UI emits only named app icons. Keep dynamic chevrons, status icons, tool icons and expand/collapse names in this list.
+ * Desktop separately loads the complete map for user-defined $(icon) labels.
+ */
+
+@font-face {
+	font-family: "codicon";
+	font-display: block;
+	src: url("@vscode/codicons/dist/codicon.ttf") format("truetype");
+}
+
+.codicon[class*='codicon-'] {
+	font: normal normal normal 16px/1 codicon;
+	display: inline-block;
+	text-decoration: none;
+	text-rendering: auto;
+	text-align: center;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	user-select: none;
+	-webkit-user-select: none;
+	-ms-user-select: none;
+}
+
+/*---------------------
+ *  Modifiers
+ *-------------------*/
+
+@keyframes codicon-spin {
+	100% {
+		transform:rotate(360deg);
+	}
+}
+
+.codicon-sync.codicon-modifier-spin,
+.codicon-loading.codicon-modifier-spin,
+.codicon-gear.codicon-modifier-spin {
+	/* Use steps to throttle FPS to reduce CPU usage */
+	animation: codicon-spin 1.5s steps(30) infinite;
+}
+
+.codicon-modifier-disabled {
+	opacity: 0.5;
+}
+
+.codicon-modifier-hidden {
+	opacity: 0;
+}
+
+/* custom speed & easing for loading icon */
+.codicon-loading {
+	animation-duration: 1s !important;
+	animation-timing-function: cubic-bezier(0.53, 0.21, 0.29, 0.67) !important;
+}
+
+/*---------------------
+ *  Icons
+ *-------------------*/
+
+.codicon-add:before { content: "\ea60" }
+.codicon-lightbulb:before { content: "\ea61" }
+.codicon-source-control:before { content: "\ea68" }
+.codicon-warning:before { content: "\ea6c" }
+.codicon-search:before { content: "\ea6d" }
+.codicon-edit:before { content: "\ea73" }
+.codicon-info:before { content: "\ea74" }
+.codicon-close:before { content: "\ea76" }
+.codicon-sync:before { content: "\ea77" }
+.codicon-file:before { content: "\ea7b" }
+.codicon-ellipsis:before { content: "\ea7c" }
+.codicon-trash:before { content: "\ea81" }
+.codicon-history:before { content: "\ea82" }
+.codicon-terminal:before { content: "\ea85" }
+.codicon-zap:before { content: "\ea86" }
+.codicon-error:before { content: "\ea87" }
+.codicon-go-to-file:before { content: "\ea94" }
+.codicon-arrow-down:before { content: "\ea9a" }
+.codicon-arrow-left:before { content: "\ea9b" }
+.codicon-arrow-up:before { content: "\eaa1" }
+.codicon-check:before { content: "\eab2" }
+.codicon-chevron-down:before { content: "\eab4" }
+.codicon-chevron-left:before { content: "\eab5" }
+.codicon-chevron-right:before { content: "\eab6" }
+.codicon-chevron-up:before { content: "\eab7" }
+.codicon-collapse-all:before { content: "\eac5" }
+.codicon-comment-discussion:before { content: "\eac7" }
+.codicon-debug-restart:before { content: "\ead2" }
+.codicon-debug-stop:before { content: "\ead7" }
+.codicon-extensions:before { content: "\eae6" }
+.codicon-eye-closed:before { content: "\eae7" }
+.codicon-file-media:before { content: "\eaea" }
+.codicon-fold:before { content: "\eaf5" }
+.codicon-folder-opened:before { content: "\eaf7" }
+.codicon-gear:before { content: "\eaf8" }
+.codicon-globe:before { content: "\eb01" }
+.codicon-link:before { content: "\eb15" }
+.codicon-list-ordered:before { content: "\eb16" }
+.codicon-loading:before { content: "\eb19" }
+.codicon-question:before { content: "\eb32" }
+.codicon-refresh:before { content: "\eb37" }
+.codicon-save:before { content: "\eb4b" }
+.codicon-screen-full:before { content: "\eb4c" }
+.codicon-screen-normal:before { content: "\eb4d" }
+.codicon-settings-gear:before { content: "\eb51" }
+.codicon-tools:before { content: "\eb6d" }
+.codicon-word-wrap:before { content: "\eb80" }
+.codicon-list-tree:before { content: "\eb86" }
+.codicon-expand-all:before { content: "\eb95" }
+.codicon-copy:before { content: "\ebcc" }
+.codicon-layout:before { content: "\ebeb" }
+.codicon-sparkle:before { content: "\ec10" }
+.codicon-git-branch:before { content: "\ec6f" }

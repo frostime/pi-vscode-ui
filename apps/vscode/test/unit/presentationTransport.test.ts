@@ -30,7 +30,7 @@ it("completes the renderer ready/snapshot handshake without a VS Code API on eit
   const logger = { info: vi.fn(), error: vi.fn() };
   const host = new WebviewConnection(
     registry as never, endpoint, {} as never, {} as never, logger, () => false, () => false,
-    { fileSearch: new WorkspaceFileSearch(), readChatTypography: () => typography },
+    { fileSearch: new WorkspaceFileSearch(), readChatTypography: () => typography, readContentMaxWidth: () => "100%" },
   );
   const disconnect = connectHostBridge({
     postMessage: (message) => receiveAction?.(message),
@@ -43,12 +43,13 @@ it("completes the renderer ready/snapshot handshake without a VS Code API on eit
     const received: HostToWebviewMessage[] = [];
     onHostMessage((message) => received.push(message));
     postToHost({ type: "ready" });
-    await vi.waitFor(() => expect(received).toHaveLength(2));
+    await vi.waitFor(() => expect(received).toHaveLength(3));
     expect(received[0]).toMatchObject({
       type: "snapshot", bridgeVersion: BRIDGE_VERSION, draft: null,
       presentation: { surface: { kind: "sidebar" }, workspacePath: "/test", displayedSession: null },
     });
     expect(received[1]).toEqual({ type: "setChatTypography", bridgeVersion: BRIDGE_VERSION, typography });
+    expect(received[2]).toEqual({ type: "setContentMaxWidth", bridgeVersion: BRIDGE_VERSION, maxWidth: "100%" });
     expect(logger.error).not.toHaveBeenCalled();
   } finally {
     host.dispose();

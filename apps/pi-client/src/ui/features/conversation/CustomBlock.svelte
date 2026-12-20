@@ -31,38 +31,3 @@
     </div>
   {/if}
 </section>
-
-<style>
-.custom-message-block {
-  margin: 5px 0 16px;
-  overflow: hidden;
-  border: 1px solid var(--frost-border-soft);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--frost-surface) 56%, transparent);
-}
-.custom-message-trigger {
-  width: 100%;
-  min-height: 34px;
-  display: grid;
-  grid-template-columns: 16px auto minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 8px;
-  background: transparent;
-  color: var(--frost-muted);
-  cursor: pointer;
-  text-align: left;
-}
-.custom-message-trigger:hover { color: var(--frost-text); background: var(--frost-hover); }
-.custom-message-trigger > :global(.codicon:first-child) { color: var(--frost-link); }
-.custom-message-type { color: var(--frost-text); font-size: var(--font-size-detail); font-weight: 600; }
-.custom-message-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--font-size-ui) - 2.5px); }
-.custom-message-content {
-  padding: 8px 10px 10px 31px;
-  border-top: 1px solid var(--frost-border-soft);
-  color: var(--frost-muted);
-  font-size: 11.5px;
-}
-.custom-message-content :global(.markdown-body > :first-child) { margin-top: 0; }
-.custom-message-content :global(.markdown-body > :last-child) { margin-bottom: 0; }
-</style>

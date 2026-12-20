@@ -14,13 +14,11 @@
     "test": "node scripts/quality.mjs test",
     "lint": "node scripts/quality.mjs lint",
     "check": "node scripts/check.mjs",
+    "gui:vscode": "node apps/vscode/test/gui/cli.mjs",
     "check:vscode": "node scripts/check.mjs --scope vscode",
     "package:vsix": "node scripts/package-vsix.mjs",
     "verify:vsix": "node scripts/verify-vsix.mjs",
-    "package:desktop": "pnpm --dir apps/desktop package:app",
-    "package:desktop:msi": "pnpm --dir apps/desktop package:msi",
-    "verify:desktop": "pnpm --dir apps/desktop verify:package",
-    "test:desktop:manual": "node apps/desktop/scripts/manual-smoke.mjs"
+    "package:desktop:msi": "pnpm --dir apps/desktop package:msi"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

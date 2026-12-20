@@ -96,6 +96,8 @@ export interface HostWorkspaceService {
 export interface HostWindowService {
   /** Live focus state (vscode.window.state.focused); gates background notifications. */
   focused(): boolean;
+  /** A modal fallback needs a visible parent. Non-modal hosts can omit this check. */
+  canShowNotificationFallback?(): boolean;
   showInformation(message: string): void;
   showWarning(message: string): void;
   showError(message: string): void;
@@ -154,7 +156,7 @@ export interface ClientHost {
   workspace: HostWorkspaceService;
   window: HostWindowService;
   editor: HostEditorService;
-  /** Native notification for unfocused input/completion/failure; false or absent → in-message fallback. */
+  /** True means native submission succeeded, not that the OS displayed a banner. */
   systemToast?(title: string, message: string): Promise<boolean>;
   /** Diagnostics export with host file access; absent = explicit failure of the action. */
   exportDiagnostics?(summary: string): Promise<void>;

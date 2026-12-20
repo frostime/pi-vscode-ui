@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FrostPi Preview Overlay · Interactive Prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --sidebar-bg: #080c12;
+      --editor-bg: #010409;
+      --surface: #12171f;
+      --surface-raised: #161b22;
+      --surface-hover: rgba(101, 108, 118, 0.25);
+      --border: #30363d;
+      --border-strong: #3d444d;
+      --text: #f0f6fc;
+      --muted: #9198a1;
+      --faint: #6e7681;
+      --link: #4493f8;
+      --accent: #1f6feb;
+      --green: #3fb950;
+      --amber: #d29922;
+      --backdrop: rgba(1, 4, 9, 0.72);
+      --shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(240, 246, 252, 0.08);
+      --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(240, 246, 252, 0.08);
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      --font-mono: Consolas, "Cascadia Code", "Courier New", monospace;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --sidebar-bg: #f6f8fa;
+      --editor-bg: #ffffff;
+      --surface: #f6f8fa;
+      --surface-raised: #ffffff;
+      --surface-hover: rgba(175, 184, 193, 0.25);
+      --border: #d0d7de;
+      --border-strong: #afb8c1;
+      --text: #1f2328;
+      --muted: #656d76;
+      --faint: #8c959f;
+      --link: #0969da;
+      --accent: #0969da;
+      --green: #1a7f37;
+      --amber: #9a6700;
+      --backdrop: rgba(31, 35, 40, 0.48);
+      --shadow-overlay: 0 24px 64px rgba(31, 35, 40, 0.28), 0 0 0 1px rgba(31, 35, 40, 0.12);
+      --shadow-menu: 0 10px 28px rgba(31, 35, 40, 0.16), 0 0 0 1px rgba(31, 35, 40, 0.1);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--editor-bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* ===== Prototype Review Bar (explicitly disposable control strip) ===== */
+    .proto-bar {
+      height: 44px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #1a1625;
+      border-bottom: 1px solid #3c2f59;
+      color: #e9e4f5;
+      font-size: 12px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    html[data-theme="light"] .proto-bar {
+      background: #f2eefb;
+      border-bottom-color: #d5c8f0;
+      color: #2c1e4a;
+    }
+    .proto-badge {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #6f42c1;
+      color: #fff;
+      font-weight: 600;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .proto-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px;
+      border-radius: 6px;
+      background: rgba(128, 128, 128, 0.14);
+    }
+    .proto-btn {
+      border: 0;
+      background: transparent;
+      color: inherit;
+      padding: 4px 9px;
+      border-radius: 4px;
+      font: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      opacity: 0.78;
+      transition: background 0.12s, opacity 0.12s;
+    }
+    .proto-btn:hover { opacity: 1; background: rgba(128, 128, 128, 0.18); }
+    .proto-btn.active {
+      opacity: 1;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 500;
+    }
+    .proto-spacer { flex: 1; }
+    .proto-hint {
+      opacity: 0.75;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .proto-hint kbd {
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid currentColor;
+      opacity: 0.85;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    /* ===== Schematic FrostPi Desktop Shell ===== */
+    .app-frame {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .desktop-shell {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Schematic left sidebar */
+    .sidebar {
+      width: 210px;
+      flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      user-select: none;
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 6px;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--link);
+      box-shadow: 0 0 10px rgba(68, 147, 248, 0.55);
+    }
+    .sidebar-section-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--faint);
+      padding: 0 6px 4px;
+    }
+    .sidebar-item {
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: default;
+    }
+    .sidebar-item.active {
+      background: var(--surface-hover);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .sidebar-note {
+      margin-top: auto;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px dashed var(--border);
+      font-size: 11px;
+      color: var(--faint);
+      line-height: 1.45;
+    }
+
+    /* Main workspace (chat + optional split pane) */
+    .workspace {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .chat-region {
+      flex: 1;
+      min-width: 300px;
+      display: flex;
+      flex-direction: column;
+      background: var(--editor-bg);
+      min-height: 0;
+    }
+    .chat-header {
+      height: 40px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      font-size: 12.5px;
+    }
+    .chat-header-title { font-weight: 600; }
+    .chat-header-meta { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+
+    .chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px 28px;
+    }
+    .chat-column {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .msg-user {
+      align-self: flex-end;
+      max-width: 82%;
+      padding: 9px 13px;
+      border-radius: 10px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .msg-assistant {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg-assistant p { margin: 0; color: var(--text); }
+    .msg-assistant ul { margin: 2px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+    /* Interactive file links inside transcript */
+    a.file-link {
+      color: var(--link);
+      text-decoration: none;
+      border-bottom: 1px dashed rgba(68, 147, 248, 0.45);
+      padding: 0 2px;
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    a.file-link:hover {
+      background: rgba(68, 147, 248, 0.14);
+      border-bottom-style: solid;
+    }
+    .link-tag {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 0 5px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-family: var(--font-ui);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      vertical-align: middle;
+    }
+
+    /* Inline markdown image trigger */
+    .inline-img-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .inline-img-btn {
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+      cursor: zoom-in;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .inline-img-btn:hover {
+      border-color: var(--link);
+      transform: translateY(-1px);
+    }
+    .inline-img-btn img {
+      display: block;
+      width: 340px;
+      max-width: 100%;
+      height: auto;
+    }
+    .inline-img-caption {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Future Lazy Canvas Placeholder Card (mirrors MarkdownImage remote placeholder) */
+    .lazy-canvas-card {
+      width: min(440px, 100%);
+      padding: 11px 13px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 11px;
+      transition: border-color 0.15s;
+    }
+    .lazy-canvas-card:hover { border-color: var(--link); }
+    .lazy-canvas-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 7px;
+      background: rgba(68, 147, 248, 0.14);
+      color: var(--link);
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .lazy-canvas-copy {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .lazy-canvas-copy strong {
+      font-size: 12.5px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lazy-canvas-copy small {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .card-action-btn {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-raised);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .card-action-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Schematic Composer */
+    .composer-shell {
+      padding: 10px 24px 16px;
+      flex-shrink: 0;
+    }
+    .composer-box {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--faint);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    /* ===== Right-click Transcript Link Menu ===== */
+    .context-menu {
+      position: fixed;
+      z-index: 300;
+      min-width: 196px;
+      padding: 5px;
+      border-radius: 8px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-menu);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .context-menu.open { display: flex; }
+    .context-menu-item {
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 6px 9px;
+      border-radius: 5px;
+      font: inherit;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .context-menu-item:hover { background: var(--surface-hover); }
+    .context-menu-item.primary { color: var(--link); font-weight: 500; }
+    .context-menu-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 3px 4px;
+    }
+
+    /* ===== Unified Preview Overlay Chrome ===== */
+    .preview-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      background: var(--backdrop);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      animation: fadeIn 0.14s ease-out;
+    }
+    .preview-backdrop.open { display: flex; }
+
+    /* Splitter for Variant B */
+    .split-resizer {
+      display: none;
+      width: 6px;
+      cursor: col-resize;
+      background: transparent;
+      position: relative;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .split-resizer::after {
+      content: "";
+      position: absolute;
+      inset: 0 2px;
+      background: var(--border);
+      transition: background 0.12s;
+    }
+    .split-resizer:hover::after,
+    .split-resizer.dragging::after {
+      background: var(--link);
+    }
+    .split-resizer.open { display: block; }
+
+    /* Shared Preview Panel Surface */
+    .preview-panel {
+      display: none;
+      flex-direction: column;
+      background: var(--surface-raised);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+    }
+    .preview-panel.open { display: flex; }
+
+    /* Variant A: Centered Floating Modal */
+    .preview-panel.mode-A {
+      width: min(1080px, 90%);
+      height: min(760px, 90%);
+      border-radius: 12px;
+      box-shadow: var(--shadow-overlay);
+      animation: modalPop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .preview-panel.mode-A.maximized {
+      width: 98%;
+      height: 96%;
+    }
+
+    /* Variant B: Right Docked Split Pane */
+    .preview-panel.mode-B {
+      width: 56%;
+      height: 100%;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      flex-shrink: 0;
+      animation: slideInRight 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .preview-panel.mode-B.maximized {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      z-index: 120;
+    }
+
+    /* Variant C: In-Window Movable / Resizable Floating Panel */
+    .preview-panel.mode-C {
+      position: absolute;
+      z-index: 110;
+      width: 680px;
+      height: 520px;
+      top: 44px;
+      right: 28px;
+      border-radius: 11px;
+      box-shadow: var(--shadow-overlay);
+      animation: modalPop 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .preview-panel.mode-C.maximized {
+      top: 12px !important;
+      left: 12px !important;
+      right: 12px !important;
+      bottom: 12px !important;
+      width: auto !important;
+      height: auto !important;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.965) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(22px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Preview Header */
+    .preview-header {
+      height: 42px;
+      padding: 0 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .preview-panel.mode-C .preview-header { cursor: move; }
+    .type-pill {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(68, 147, 248, 0.16);
+      color: var(--link);
+      flex-shrink: 0;
+    }
+    .type-pill.media {
+      background: rgba(63, 185, 80, 0.16);
+      color: var(--green);
+    }
+    .preview-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sandbox-pill {
+      padding: 1px 6px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10.5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .preview-controls {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background 0.1s, color 0.1s, border-color 0.1s;
+    }
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .icon-btn.bordered {
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .icon-btn.close-btn {
+      width: 28px;
+      padding: 0;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .zoom-readout {
+      min-width: 42px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ctrl-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--border);
+      margin: 0 3px;
+    }
+
+    /* Preview Body */
+    .preview-body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--editor-bg);
+    }
+
+    /* Media Pan/Zoom Stage */
+    .media-stage {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      user-select: none;
+      position: relative;
+    }
+    .media-stage.grabbing { cursor: grabbing; }
+    .media-stage.checker {
+      background-image:
+        linear-gradient(45deg, rgba(128,128,128,0.12) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(128,128,128,0.12) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.12) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.12) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    .media-canvas {
+      transform-origin: center center;
+      transition: transform 0.05s linear;
+      pointer-events: none;
+      max-width: 90%;
+      max-height: 90%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .media-canvas img {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 6px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+    }
+    .media-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 10px;
+      border-radius: 99px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Sandboxed HTML Iframe */
+    .html-iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: var(--editor-bg);
+    }
+    /* Transparent shield over iframe while dragging/resizing so mouse events don't get swallowed */
+    .drag-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      display: none;
+    }
+    .drag-shield.active { display: block; }
+
+    /* Floating corner resize handle (Variant C only) */
+    .float-resize-handle {
+      display: none;
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 18px;
+      height: 18px;
+      cursor: nwse-resize;
+      z-index: 60;
+    }
+    .float-resize-handle::after {
+      content: "";
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid var(--muted);
+      border-bottom: 2px solid var(--muted);
+      opacity: 0.7;
+    }
+    .preview-panel.mode-C:not(.maximized) .float-resize-handle { display: block; }
+
+    /* Toast feedback (simulates external browser / copy path) */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      z-index: 400;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--surface-raised);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-menu);
+      color: var(--text);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s, transform 0.16s;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-frame">
+    <!-- Prototype Review Controls -->
+    <div class="proto-bar">
+      <span class="proto-badge">UI PROTOTYPE</span>
+      <div class="proto-group" id="variantSwitcher" role="tablist" aria-label="Preview layout variants">
+        <button class="proto-btn active" data-variant="A">A · 居中模态窗</button>
+        <button class="proto-btn" data-variant="B">B · 右侧分屏面板</button>
+        <button class="proto-btn" data-variant="C">C · 窗内可拖拽浮窗</button>
+      </div>
+      <div class="proto-group" id="clickPolicySwitcher" aria-label="Left-click behavior">
+        <button class="proto-btn active" data-policy="in-app">左键: 内部预览</button>
+        <button class="proto-btn" data-policy="external">左键: 外部打开 (右键可预览)</button>
+      </div>
+      <button class="proto-btn" id="themeToggle">☾ 深色</button>
+      <div class="proto-spacer"></div>
+      <div class="proto-hint">
+        右键链接呼出菜单 · <kbd>Esc</kbd> 关闭预览 · 图片/SVG 支持滚轮缩放与拖拽
+      </div>
+    </div>
+
+    <!-- Simulated FrostPi Desktop Window -->
+    <div class="desktop-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><span class="brand-dot"></span> FrostPi Desktop</div>
+        <div>
+          <div class="sidebar-section-title">Projects</div>
+          <div class="sidebar-item active">📁 pi-vscode-ui</div>
+          <div class="sidebar-item">📁 design-notes</div>
+        </div>
+        <div>
+          <div class="sidebar-section-title">Sessions</div>
+          <div class="sidebar-item active">💬 预览容器交互评估</div>
+          <div class="sidebar-item">💬 性能基准分析</div>
+        </div>
+        <div class="sidebar-note">
+          示意侧边栏。<br />
+          点击右侧对话里的链接、图片或惰性卡片，对比 A / B / C 三种弹出形态的手感。
+        </div>
+      </aside>
+
+      <div class="workspace" id="workspace">
+        <!-- Main Conversation Area -->
+        <main class="chat-region">
+          <header class="chat-header">
+            <span class="chat-header-title">预览容器交互评估</span>
+            <span class="chat-header-meta">cwd: d:\Arsenal\PlayCode\pi-vscode-ui</span>
+          </header>
+
+          <div class="chat-scroll" id="chatScroll">
+            <div class="chat-column">
+              <div class="msg-user">
+                帮我把这次渲染管线的延迟分析和架构图整理出来，顺便给一个可交互的单页性能看板。
+              </div>
+
+              <div class="msg-assistant">
+                <p>已经生成了对应的报告与架构图，你可以直接点击下方链接（或<strong>右键</strong>选择打开方式）：</p>
+                <ul>
+                  <li>
+                    单页交互看板：
+                    <a href="#" class="file-link" data-preview-id="perf-html">reports/perf-dashboard.html</a>
+                    <span class="link-tag">HTML · 可交互</span>
+                  </li>
+                  <li>
+                    架构数据流图：
+                    <a href="#" class="file-link" data-preview-id="arch-svg">diagrams/preview-architecture.svg</a>
+                    <span class="link-tag">SVG · 支持缩放平移</span>
+                  </li>
+                </ul>
+
+                <p>另外这是本次测试截取的概览图（点击走同一个预览壳）：</p>
+                <div class="inline-img-wrap">
+                  <button type="button" class="inline-img-btn" data-preview-id="inline-img" title="点击放大查看">
+                    <img id="inlineMockImg" alt="Mock screenshot preview" />
+                  </button>
+                  <span class="inline-img-caption">benchmark-snapshot.png · 点击放大与平移</span>
+                </div>
+
+                <p>如果未来支持 Agent 产出的<strong>对话内惰性 Canvas</strong>，在对话流里默认只渲染成轻量占位卡片（不占 iframe 资源），点击后再弹出同一个预览窗口：</p>
+                <div class="lazy-canvas-card">
+                  <div class="lazy-canvas-icon">◈</div>
+                  <div class="lazy-canvas-copy">
+                    <strong>Interactive Latency Simulator</strong>
+                    <small>Single-page HTML Canvas · Read-only · Not mounted yet</small>
+                  </div>
+                  <button type="button" class="card-action-btn" data-preview-id="lazy-canvas">打开预览</button>
+                </div>
+
+                <p style="color: var(--muted); font-size: 12px; margin-top: 6px;">
+                  💡 对比体验提示：切换到 <strong>B · 右侧分屏面板</strong> 或 <strong>C · 窗内可拖拽浮窗</strong> 时，你可以在打开预览的同时继续滚动这段对话、点另一个链接切换内容；而在 <strong>A · 居中模态窗</strong> 下，聚焦度最高，点击遮罩或按 Esc 立刻回到对话。
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-shell">
+            <div class="composer-box">
+              <span>Message Pi… (示意输入框，非本原型评估重点)</span>
+              <span>↵ Send</span>
+            </div>
+          </div>
+        </main>
+
+        <!-- Variant B Split Resizer -->
+        <div class="split-resizer" id="splitResizer" title="拖拽调整宽度"></div>
+
+        <!-- Variant A Backdrop (only visible in Mode A) -->
+        <div class="preview-backdrop" id="previewBackdrop"></div>
+
+        <!-- Unified Preview Overlay Panel (reparented dynamically for A / B / C) -->
+        <section class="preview-panel" id="previewPanel" role="dialog" aria-label="Preview">
+          <header class="preview-header" id="previewHeader">
+            <span class="type-pill" id="previewTypePill">HTML</span>
+            <span class="preview-title" id="previewTitle">reports/perf-dashboard.html</span>
+            <span class="sandbox-pill" id="previewSandboxPill">Read-only Sandbox</span>
+            <div class="preview-controls">
+              <!-- Media-only controls -->
+              <span id="mediaControls" style="display: none; align-items: center; gap: 2px;">
+                <button class="icon-btn" id="zoomOutBtn" title="缩小">−</button>
+                <span class="zoom-readout" id="zoomReadout">100%</span>
+                <button class="icon-btn" id="zoomInBtn" title="放大">+</button>
+                <button class="icon-btn" id="zoomFitBtn" title="适应窗口">适应</button>
+                <button class="icon-btn" id="checkerToggleBtn" title="切换透明棋盘格背景">网格</button>
+                <span class="ctrl-sep"></span>
+              </span>
+              <!-- HTML-only controls -->
+              <span id="htmlControls" style="display: none; align-items: center; gap: 2px;">
+                <button class="icon-btn" id="reloadHtmlBtn" title="重新加载预览">↻ 刷新</button>
+                <span class="ctrl-sep"></span>
+              </span>
+              <!-- Universal escape hatch & window controls -->
+              <button class="icon-btn bordered" id="openExternalBtn" title="用系统外部浏览器或默认程序打开">↗ 外部打开</button>
+              <button class="icon-btn" id="maximizeBtn" title="最大化 / 还原">⤢</button>
+              <button class="icon-btn close-btn" id="closePreviewBtn" title="关闭 (Esc)">×</button>
+            </div>
+          </header>
+
+          <div class="preview-body" id="previewBody">
+            <div class="drag-shield" id="dragShield"></div>
+
+            <!-- Media Renderer -->
+            <div class="media-stage" id="mediaStage" style="display: none;">
+              <div class="media-canvas" id="mediaCanvas">
+                <img id="mediaImg" alt="Preview media" />
+              </div>
+              <div class="media-hint">滚轮缩放 · 拖拽平移 · 双击复位</div>
+            </div>
+
+            <!-- Sandboxed HTML Renderer -->
+            <iframe
+              id="htmlIframe"
+              class="html-iframe"
+              sandbox="allow-scripts"
+              style="display: none;"
+              title="Sandboxed HTML Preview"
+            ></iframe>
+          </div>
+
+          <div class="float-resize-handle" id="floatResizeHandle" title="拖拽调整大小"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-click Context Menu -->
+  <div class="context-menu" id="contextMenu" role="menu">
+    <button class="context-menu-item primary" id="ctxPreviewBtn" role="menuitem">◈ 在 FrostPi 内预览</button>
+    <button class="context-menu-item" id="ctxExternalBtn" role="menuitem">↗ 用外部程序打开</button>
+    <div class="context-menu-sep"></div>
+    <button class="context-menu-item" id="ctxCopyBtn" role="menuitem">⎘ 复制路径</button>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===== Mock Preview Payloads =====
+    const ARCH_SVG = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 460" width="880" height="460">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0d1117"/>
+            <stop offset="100%" stop-color="#141b26"/>
+          </linearGradient>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+          </marker>
+        </defs>
+        <rect width="880" height="460" rx="14" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+        <text x="36" y="46" fill="#f0f6fc" font-family="Segoe UI, sans-serif" font-size="18" font-weight="600">FrostPi Preview Architecture · 双端分层示意</text>
+        <text x="36" y="68" fill="#8b949e" font-family="Segoe UI, sans-serif" font-size="12">滚轮可放大查看节点细节，左键拖拽可任意平移</text>
+
+        <!-- Triggers -->
+        <rect x="36" y="102" width="210" height="296" rx="10" fill="#161b22" stroke="#30363d"/>
+        <text x="54" y="130" fill="#58a6ff" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600">触发入口 (Shared UI)</text>
+        <rect x="52" y="150" width="178" height="54" rx="7" fill="#0d1117" stroke="#30363d"/>
+        <text x="66" y="174" fill="#f0f6fc" font-size="12" font-family="Segoe UI, sans-serif">Markdown 内联图片</text>
+        <text x="66" y="192" fill="#8b949e" font-size="10.5" font-family="Segoe UI, sans-serif">点击直接放大</text>
+
+        <rect x="52" y="218" width="178" height="54" rx="7" fill="#0d1117" stroke="#30363d"/>
+        <text x="66" y="242" fill="#f0f6fc" font-size="12" font-family="Segoe UI, sans-serif">文件链接 (.html / .svg)</text>
+        <text x="66" y="260" fill="#8b949e" font-size="10.5" font-family="Segoe UI, sans-serif">右键预览 / 可选左键</text>
+
+        <rect x="52" y="286" width="178" height="54" rx="7" fill="#0d1117" stroke="#3fb950" stroke-dasharray="4 3"/>
+        <text x="66" y="310" fill="#f0f6fc" font-size="12" font-family="Segoe UI, sans-serif">未来: 惰性 Canvas 卡片</text>
+        <text x="66" y="328" fill="#3fb950" font-size="10.5" font-family="Segoe UI, sans-serif">默认不挂载, 点击触发</text>
+
+        <!-- Intent -->
+        <line x1="246" y1="250" x2="310" y2="250" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
+        <rect x="316" y="192" width="190" height="116" rx="10" fill="#1b2638" stroke="#1f6feb" stroke-width="1.5"/>
+        <text x="334" y="224" fill="#f0f6fc" font-size="13.5" font-weight="600" font-family="Segoe UI, sans-serif">Preview Intent</text>
+        <text x="334" y="246" fill="#a5d6ff" font-size="11" font-family="Consolas, monospace">openPreview(target)</text>
+        <text x="334" y="270" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">严格只读 · 不碰 Agent 状态</text>
+        <text x="334" y="288" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">保留外部打开逃生舱</text>
+
+        <!-- Desktop & VS Code branches -->
+        <path d="M 506 230 C 548 230, 548 168, 590 168" fill="none" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
+        <path d="M 506 270 C 548 270, 548 334, 590 334" fill="none" stroke="#58a6ff" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="596" y="102" width="248" height="132" rx="10" fill="#161b22" stroke="#3fb950"/>
+        <text x="614" y="130" fill="#3fb950" font-size="13" font-weight="600" font-family="Segoe UI, sans-serif">Desktop (Tauri)</text>
+        <text x="614" y="156" fill="#f0f6fc" font-size="12" font-family="Segoe UI, sans-serif">窗内统一 Preview Overlay</text>
+        <text x="614" y="178" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• 图片/SVG: Blob + 缩放平移</text>
+        <text x="614" y="198" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• HTML: 私有协议 + 沙盒 iframe</text>
+        <text x="614" y="218" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• 主文档 script-src 零放宽</text>
+
+        <rect x="596" y="266" width="248" height="132" rx="10" fill="#161b22" stroke="#d29922"/>
+        <text x="614" y="294" fill="#d29922" font-size="13" font-weight="600" font-family="Segoe UI, sans-serif">VS Code Extension</text>
+        <text x="614" y="320" fill="#f0f6fc" font-size="12" font-family="Segoe UI, sans-serif">顺应 IDE 原生习惯</text>
+        <text x="614" y="342" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• 图片/SVG: 共用 Overlay</text>
+        <text x="614" y="362" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• HTML: 复用 Preview / WebviewPanel</text>
+        <text x="614" y="382" fill="#8b949e" font-size="11" font-family="Segoe UI, sans-serif">• 不在窄侧边栏里硬塞大网页</text>
+      </svg>
+    `;
+
+    const INLINE_MOCK_SVG = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+        <rect width="640" height="320" rx="10" fill="#0d1117"/>
+        <rect x="24" y="24" width="592" height="272" rx="8" fill="#161b22" stroke="#30363d"/>
+        <text x="44" y="56" fill="#f0f6fc" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600">Render Latency Snapshot (ms)</text>
+        <g font-family="Consolas, monospace" font-size="11" fill="#8b949e">
+          <text x="44" y="106">Lightbox Image</text>
+          <rect x="170" y="94" width="62" height="18" rx="4" fill="#3fb950"/>
+          <text x="242" y="107" fill="#f0f6fc">14 ms</text>
+
+          <text x="44" y="148">Sanitized SVG</text>
+          <rect x="170" y="136" width="96" height="18" rx="4" fill="#58a6ff"/>
+          <text x="276" y="149" fill="#f0f6fc">22 ms</text>
+
+          <text x="44" y="190">Sandboxed HTML</text>
+          <rect x="170" y="178" width="188" height="18" rx="4" fill="#a371f7"/>
+          <text x="368" y="191" fill="#f0f6fc">48 ms (lazy on click)</text>
+
+          <text x="44" y="232">External Browser</text>
+          <rect x="170" y="220" width="380" height="18" rx="4" fill="#f85149" opacity="0.8"/>
+          <text x="558" y="233" fill="#f0f6fc">840 ms+</text>
+        </g>
+      </svg>
+    `;
+
+    const PERF_DASHBOARD_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px; background: #ffffff; color: #1f2328;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px;
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 18px; }
+  .tabs { display: flex; gap: 6px; }
+  .tab {
+    border: 1px solid #d0d7de; background: #f6f8fa; color: #656d76;
+    padding: 5px 12px; border-radius: 6px; cursor: pointer; font: inherit;
+  }
+  .tab.active { background: #0969da; border-color: #0969da; color: #fff; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .card {
+    padding: 14px; border-radius: 8px; background: #f6f8fa; border: 1px solid #d0d7de;
+  }
+  .card small { color: #656d76; display: block; margin-bottom: 4px; }
+  .card strong { font-size: 22px; color: #1f2328; }
+  .chart {
+    padding: 16px; border-radius: 8px; background: #f6f8fa; border: 1px solid #d0d7de;
+  }
+  .bar-row { display: grid; grid-template-columns: 120px 1fr 64px; align-items: center; gap: 12px; margin: 10px 0; cursor: pointer; }
+  .bar-track { height: 22px; background: #eaeef2; border-radius: 5px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 5px; transition: width 0.25s ease; }
+  .bar-row:hover .bar-fill { filter: brightness(0.92); }
+  .note { margin-top: 14px; padding: 10px 12px; border-radius: 6px; background: #ddf4ff; border: 1px solid #54aeff66; color: #0969da; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>📊 FrostPi Render Performance Report</h1>
+    <div class="tabs">
+      <button class="tab active" onclick="switchMode('desktop', this)">Desktop (WebView2)</button>
+      <button class="tab" onclick="switchMode('vscode', this)">VS Code (Webview)</button>
+    </div>
+  </div>
+  <div class="cards">
+    <div class="card"><small>首帧弹出延迟 (P50)</small><strong id="m1">38 ms</strong></div>
+    <div class="card"><small>常驻内存开销 (未打开时)</small><strong id="m2">0 MB</strong></div>
+    <div class="card"><small>交互点击测试</small><strong id="clicks">0 次</strong></div>
+  </div>
+  <div class="chart">
+    <div style="font-weight:600;margin-bottom:10px;">各阶段耗时分布（点击任意条可交互）</div>
+    <div id="bars"></div>
+    <div class="note" id="detail">这是运行在独立 sandbox="allow-scripts" iframe 里的真实可交互单页 HTML。点上面的 Tab 或条形图测试交互手感。</div>
+  </div>
+<script>
+  const DATA = {
+    desktop: { m1: '38 ms', m2: '0 MB', rows: [
+      ['Host 读本地文件', 12, '#3fb950'],
+      ['模态窗弹出动画', 16, '#58a6ff'],
+      ['iframe 初始化与解析', 28, '#a371f7'],
+      ['图表渲染完成', 19, '#d29922']
+    ]},
+    vscode: { m1: '52 ms', m2: '0 MB', rows: [
+      ['Extension 读文件', 14, '#3fb950'],
+      ['WebviewPanel 创建', 34, '#58a6ff'],
+      ['文档注入与解析', 22, '#a371f7'],
+      ['图表渲染完成', 20, '#d29922']
+    ]}
+  };
+  let clicks = 0;
+  function render(mode) {
+    const d = DATA[mode];
+    document.getElementById('m1').textContent = d.m1;
+    document.getElementById('m2').textContent = d.m2;
+    const container = document.getElementById('bars');
+    container.innerHTML = '';
+    d.rows.forEach(([label, val, color]) => {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = '<span>' + label + '</span><div class="bar-track"><div class="bar-fill" style="width:' + (val * 2.2) + '%;background:' + color + '"></div></div><span style="text-align:right;font-family:monospace">' + val + ' ms</span>';
+      row.onclick = () => {
+        clicks += 1;
+        document.getElementById('clicks').textContent = clicks + ' 次';
+        document.getElementById('detail').textContent = '已选中「' + label + '」：耗时 ' + val + ' ms（纯内部 JS 状态变化，不会向外部 Agent 发送任何消息）。';
+      };
+      container.appendChild(row);
+    });
+  }
+  function switchMode(mode, btn) {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    render(mode);
+  }
+  render('desktop');
+<\/script>
+</body>
+</html>`;
+
+    const LAZY_CANVAS_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  body { margin: 0; padding: 22px; background: #0b1017; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h2 { margin: 0 0 6px; font-size: 17px; }
+  p { margin: 0 0 16px; color: #8b949e; font-size: 12.5px; }
+  .controls { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; padding: 12px; border-radius: 8px; background: #161b22; border: 1px solid #30363d; font-size: 12px; }
+  input[type="range"] { accent-color: #58a6ff; }
+  canvas { width: 100%; height: 280px; display: block; border-radius: 8px; background: #111822; border: 1px solid #30363d; }
+</style>
+</head>
+<body>
+  <h2>◈ Lazy Canvas · Interactive Wave Simulator</h2>
+  <p>只有用户主动点击对话里的占位卡片后才加载执行，关闭弹窗即销毁。</p>
+  <div class="controls">
+    <label>频率 <input id="freq" type="range" min="1" max="12" value="4" /></label>
+    <label>振幅 <input id="amp" type="range" min="10" max="90" value="52" /></label>
+    <label>速度 <input id="spd" type="range" min="1" max="10" value="4" /></label>
+  </div>
+  <canvas id="c" width="760" height="280"></canvas>
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let phase = 0;
+  function draw() {
+    const freq = +document.getElementById('freq').value;
+    const amp = +document.getElementById('amp').value;
+    const spd = +document.getElementById('spd').value;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // grid
+    ctx.strokeStyle = 'rgba(139,148,158,0.12)';
+    ctx.lineWidth = 1;
+    for (let y = 40; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+    // waves
+    [['#58a6ff', 1], ['#3fb950', 0.65], ['#a371f7', 0.45]].forEach(([color, k], idx) => {
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = idx === 0 ? 2.5 : 1.5;
+      for (let x = 0; x <= canvas.width; x += 4) {
+        const y = canvas.height / 2 + Math.sin((x / canvas.width) * Math.PI * freq + phase * (1 + idx * 0.25)) * amp * k;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    });
+    phase += spd * 0.015;
+    requestAnimationFrame(draw);
+  }
+  draw();
+<\/script>
+</body>
+</html>`;
+
+    function svgToDataUrl(svg) {
+      return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.trim());
+    }
+
+    const ITEMS = {
+      "perf-html": {
+        id: "perf-html",
+        kind: "html",
+        pill: "HTML",
+        title: "reports/perf-dashboard.html",
+        path: "d:\\Arsenal\\PlayCode\\pi-vscode-ui\\reports\\perf-dashboard.html",
+        html: PERF_DASHBOARD_HTML,
+      },
+      "arch-svg": {
+        id: "arch-svg",
+        kind: "media",
+        pill: "SVG",
+        title: "diagrams/preview-architecture.svg",
+        path: "d:\\Arsenal\\PlayCode\\pi-vscode-ui\\diagrams\\preview-architecture.svg",
+        src: svgToDataUrl(ARCH_SVG),
+      },
+      "inline-img": {
+        id: "inline-img",
+        kind: "media",
+        pill: "IMAGE",
+        title: "benchmark-snapshot.png",
+        path: "d:\\Arsenal\\PlayCode\\pi-vscode-ui\\benchmark-snapshot.png",
+        src: svgToDataUrl(INLINE_MOCK_SVG),
+      },
+      "lazy-canvas": {
+        id: "lazy-canvas",
+        kind: "html",
+        pill: "CANVAS",
+        title: "Interactive Latency Simulator",
+        path: "(in-memory single-page HTML canvas)",
+        html: LAZY_CANVAS_HTML,
+      },
+    };
+
+    // Hydrate inline mock image
+    document.getElementById("inlineMockImg").src = ITEMS["inline-img"].src;
+
+    // ===== State =====
+    const params = new URLSearchParams(location.search);
+    let currentVariant = ["A", "B", "C"].includes(params.get("variant")) ? params.get("variant") : "A";
+    let clickPolicy = "in-app"; // 'in-app' | 'external'
+    let activeItem = null;
+    let maximized = false;
+
+    // Media pan/zoom state
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let mediaDragging = false;
+    let mediaDragStart = { x: 0, y: 0, panX: 0, panY: 0 };
+
+    // DOM refs
+    const workspace = document.getElementById("workspace");
+    const backdrop = document.getElementById("previewBackdrop");
+    const panel = document.getElementById("previewPanel");
+    const splitResizer = document.getElementById("splitResizer");
+    const previewHeader = document.getElementById("previewHeader");
+    const previewTypePill = document.getElementById("previewTypePill");
+    const previewTitle = document.getElementById("previewTitle");
+    const previewSandboxPill = document.getElementById("previewSandboxPill");
+    const mediaControls = document.getElementById("mediaControls");
+    const htmlControls = document.getElementById("htmlControls");
+    const mediaStage = document.getElementById("mediaStage");
+    const mediaCanvas = document.getElementById("mediaCanvas");
+    const mediaImg = document.getElementById("mediaImg");
+    const htmlIframe = document.getElementById("htmlIframe");
+    const zoomReadout = document.getElementById("zoomReadout");
+    const dragShield = document.getElementById("dragShield");
+    const contextMenu = document.getElementById("contextMenu");
+    const toastEl = document.getElementById("toast");
+
+    // ===== Toast =====
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    // ===== Mount Panel into the Right Container for Variant A / B / C =====
+    function applyVariantLayout() {
+      panel.classList.remove("mode-A", "mode-B", "mode-C", "maximized");
+      panel.classList.add("mode-" + currentVariant);
+      if (maximized) panel.classList.add("maximized");
+
+      // Reset inline positioning when switching variants
+      if (currentVariant !== "C") {
+        panel.style.left = "";
+        panel.style.top = "";
+        panel.style.right = "";
+        panel.style.height = "";
+      }
+      if (currentVariant !== "B") {
+        panel.style.width = "";
+      }
+
+      if (currentVariant === "A") {
+        backdrop.appendChild(panel);
+        backdrop.classList.toggle("open", Boolean(activeItem));
+        splitResizer.classList.remove("open");
+      } else if (currentVariant === "B") {
+        workspace.appendChild(panel);
+        backdrop.classList.remove("open");
+        splitResizer.classList.toggle("open", Boolean(activeItem) && !maximized);
+      } else {
+        workspace.appendChild(panel);
+        backdrop.classList.remove("open");
+        splitResizer.classList.remove("open");
+      }
+
+      panel.classList.toggle("open", Boolean(activeItem));
+      document.getElementById("maximizeBtn").textContent = maximized ? "⤡" : "⤢";
+    }
+
+    function openPreview(itemId) {
+      const item = ITEMS[itemId];
+      if (!item) return;
+      activeItem = item;
+      maximized = false;
+
+      previewTypePill.textContent = item.pill;
+      previewTypePill.classList.toggle("media", item.kind === "media");
+      previewTitle.textContent = item.title;
+
+      if (item.kind === "media") {
+        previewSandboxPill.textContent = "Zero-Script Media";
+        mediaControls.style.display = "inline-flex";
+        htmlControls.style.display = "none";
+        htmlIframe.style.display = "none";
+        htmlIframe.removeAttribute("srcdoc");
+        mediaStage.style.display = "flex";
+        mediaImg.src = item.src;
+        resetMediaTransform();
+      } else {
+        previewSandboxPill.textContent = "Read-only Sandbox";
+        mediaControls.style.display = "none";
+        htmlControls.style.display = "inline-flex";
+        mediaStage.style.display = "none";
+        htmlIframe.style.display = "block";
+        htmlIframe.srcdoc = item.html;
+      }
+
+      applyVariantLayout();
+    }
+
+    function closePreview() {
+      if (!activeItem) return;
+      activeItem = null;
+      maximized = false;
+      htmlIframe.removeAttribute("srcdoc");
+      applyVariantLayout();
+    }
+
+    // ===== Media Pan & Zoom =====
+    function updateMediaTransform() {
+      mediaCanvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+      zoomReadout.textContent = Math.round(zoom * 100) + "%";
+    }
+    function resetMediaTransform() {
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+      updateMediaTransform();
+    }
+
+    mediaStage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      zoom = Math.min(5, Math.max(0.25, zoom * factor));
+      updateMediaTransform();
+    }, { passive: false });
+
+    mediaStage.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      mediaDragging = true;
+      mediaStage.classList.add("grabbing");
+      mediaStage.setPointerCapture(e.pointerId);
+      mediaDragStart = { x: e.clientX, y: e.clientY, panX, panY };
+    });
+    mediaStage.addEventListener("pointermove", (e) => {
+      if (!mediaDragging) return;
+      panX = mediaDragStart.panX + (e.clientX - mediaDragStart.x);
+      panY = mediaDragStart.panY + (e.clientY - mediaDragStart.y);
+      updateMediaTransform();
+    });
+    mediaStage.addEventListener("pointerup", () => {
+      mediaDragging = false;
+      mediaStage.classList.remove("grabbing");
+    });
+    mediaStage.addEventListener("dblclick", resetMediaTransform);
+
+    document.getElementById("zoomInBtn").onclick = () => { zoom = Math.min(5, zoom * 1.2); updateMediaTransform(); };
+    document.getElementById("zoomOutBtn").onclick = () => { zoom = Math.max(0.25, zoom / 1.2); updateMediaTransform(); };
+    document.getElementById("zoomFitBtn").onclick = resetMediaTransform;
+    document.getElementById("checkerToggleBtn").onclick = () => mediaStage.classList.toggle("checker");
+    document.getElementById("reloadHtmlBtn").onclick = () => {
+      if (activeItem?.kind === "html") {
+        htmlIframe.srcdoc = activeItem.html;
+        showToast("已重新加载沙盒 HTML");
+      }
+    };
+
+    // ===== Preview Header Actions =====
+    document.getElementById("closePreviewBtn").onclick = closePreview;
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closePreview();
+    });
+    document.getElementById("maximizeBtn").onclick = () => {
+      maximized = !maximized;
+      applyVariantLayout();
+    };
+    document.getElementById("openExternalBtn").onclick = () => {
+      if (!activeItem) return;
+      showToast("↗ 模拟调用系统外部程序打开: " + activeItem.title);
+    };
+
+    // ===== Variant B: Split Pane Drag Resize =====
+    let splitDragging = false;
+    splitResizer.addEventListener("pointerdown", (e) => {
+      splitDragging = true;
+      splitResizer.classList.add("dragging");
+      dragShield.classList.add("active");
+      splitResizer.setPointerCapture(e.pointerId);
+    });
+    splitResizer.addEventListener("pointermove", (e) => {
+      if (!splitDragging) return;
+      const rect = workspace.getBoundingClientRect();
+      const rightWidth = Math.max(320, Math.min(rect.width - 280, rect.right - e.clientX));
+      panel.style.width = rightWidth + "px";
+    });
+    splitResizer.addEventListener("pointerup", () => {
+      splitDragging = false;
+      splitResizer.classList.remove("dragging");
+      dragShield.classList.remove("active");
+    });
+
+    // ===== Variant C: Floating Window Drag & Resize =====
+    let floatDragging = false;
+    let floatDragOffset = { x: 0, y: 0 };
+    previewHeader.addEventListener("pointerdown", (e) => {
+      if (currentVariant !== "C" || maximized) return;
+      if (e.target.closest("button")) return;
+      const wsRect = workspace.getBoundingClientRect();
+      const pRect = panel.getBoundingClientRect();
+      floatDragging = true;
+      dragShield.classList.add("active");
+      panel.style.right = "auto";
+      panel.style.left = (pRect.left - wsRect.left) + "px";
+      panel.style.top = (pRect.top - wsRect.top) + "px";
+      floatDragOffset = { x: e.clientX - pRect.left, y: e.clientY - pRect.top };
+      previewHeader.setPointerCapture(e.pointerId);
+    });
+    previewHeader.addEventListener("pointermove", (e) => {
+      if (!floatDragging) return;
+      const wsRect = workspace.getBoundingClientRect();
+      const pRect = panel.getBoundingClientRect();
+      const left = Math.max(8, Math.min(wsRect.width - pRect.width - 8, e.clientX - wsRect.left - floatDragOffset.x));
+      const top = Math.max(8, Math.min(wsRect.height - pRect.height - 8, e.clientY - wsRect.top - floatDragOffset.y));
+      panel.style.left = left + "px";
+      panel.style.top = top + "px";
+    });
+    previewHeader.addEventListener("pointerup", () => {
+      floatDragging = false;
+      dragShield.classList.remove("active");
+    });
+
+    const floatResizeHandle = document.getElementById("floatResizeHandle");
+    let floatResizing = false;
+    let resizeStart = { x: 0, y: 0, w: 0, h: 0 };
+    floatResizeHandle.addEventListener("pointerdown", (e) => {
+      if (currentVariant !== "C" || maximized) return;
+      e.stopPropagation();
+      const pRect = panel.getBoundingClientRect();
+      floatResizing = true;
+      dragShield.classList.add("active");
+      resizeStart = { x: e.clientX, y: e.clientY, w: pRect.width, h: pRect.height };
+      floatResizeHandle.setPointerCapture(e.pointerId);
+    });
+    floatResizeHandle.addEventListener("pointermove", (e) => {
+      if (!floatResizing) return;
+      const wsRect = workspace.getBoundingClientRect();
+      const w = Math.max(360, Math.min(wsRect.width - 24, resizeStart.w + (e.clientX - resizeStart.x)));
+      const h = Math.max(260, Math.min(wsRect.height - 24, resizeStart.h + (e.clientY - resizeStart.y)));
+      panel.style.width = w + "px";
+      panel.style.height = h + "px";
+    });
+    floatResizeHandle.addEventListener("pointerup", () => {
+      floatResizing = false;
+      dragShield.classList.remove("active");
+    });
+
+    // ===== Transcript Triggers & Right-click Menu =====
+    let ctxTargetId = null;
+    function closeContextMenu() {
+      contextMenu.classList.remove("open");
+      ctxTargetId = null;
+    }
+
+    document.querySelectorAll("[data-preview-id]").forEach((el) => {
+      const id = el.getAttribute("data-preview-id");
+      const isFileLink = el.classList.contains("file-link");
+
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        closeContextMenu();
+        if (isFileLink && clickPolicy === "external") {
+          showToast("↗ 当前策略为「左键外部打开」：已模拟外部打开 " + ITEMS[id].title + "（右键可内部预览）");
+          return;
+        }
+        openPreview(id);
+      });
+
+      if (isFileLink) {
+        el.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          ctxTargetId = id;
+          contextMenu.classList.add("open");
+          const menuW = contextMenu.offsetWidth || 200;
+          const menuH = contextMenu.offsetHeight || 110;
+          const left = Math.min(window.innerWidth - menuW - 8, e.clientX);
+          const top = Math.min(window.innerHeight - menuH - 8, e.clientY);
+          contextMenu.style.left = left + "px";
+          contextMenu.style.top = top + "px";
+        });
+      }
+    });
+
+    document.getElementById("ctxPreviewBtn").onclick = () => {
+      if (ctxTargetId) openPreview(ctxTargetId);
+      closeContextMenu();
+    };
+    document.getElementById("ctxExternalBtn").onclick = () => {
+      if (ctxTargetId) showToast("↗ 模拟调用系统外部程序打开: " + ITEMS[ctxTargetId].title);
+      closeContextMenu();
+    };
+    document.getElementById("ctxCopyBtn").onclick = () => {
+      if (ctxTargetId) showToast("⎘ 已复制路径: " + ITEMS[ctxTargetId].path);
+      closeContextMenu();
+    };
+
+    window.addEventListener("pointerdown", (e) => {
+      if (contextMenu.classList.contains("open") && !contextMenu.contains(e.target)) closeContextMenu();
+    });
+    document.getElementById("chatScroll").addEventListener("scroll", closeContextMenu);
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (contextMenu.classList.contains("open")) {
+        closeContextMenu();
+      } else if (activeItem) {
+        closePreview();
+      }
+    });
+
+    // ===== Prototype Bar Controls =====
+    function setVariant(v) {
+      currentVariant = v;
+      document.querySelectorAll("#variantSwitcher .proto-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.variant === v);
+      });
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set("variant", v);
+        history.replaceState(null, "", url);
+      } catch {
+        // file:// origins may disallow replaceState in some browsers
+      }
+      applyVariantLayout();
+    }
+
+    document.querySelectorAll("#variantSwitcher .proto-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setVariant(btn.dataset.variant));
+    });
+
+    document.querySelectorAll("#clickPolicySwitcher .proto-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        clickPolicy = btn.dataset.policy;
+        document.querySelectorAll("#clickPolicySwitcher .proto-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.policy === clickPolicy);
+        });
+      });
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const next = html.dataset.theme === "dark" ? "light" : "dark";
+      html.dataset.theme = next;
+      e.target.textContent = next === "dark" ? "☀ 浅色" : "☾ 深色";
+    });
+
+    // Initialize variant state
+    setVariant(currentVariant);
+  </script>
+</body>
+</html>

@@ -11,7 +11,7 @@
   import SettingsPanel from "./SettingsPanel.svelte";
   import ResumeOverlay from "./ResumeOverlay.svelte";
   import DesktopShell from "./DesktopShell.svelte";
-  import { desktopSettingDefinitions, readDesktopTheme, type DesktopSettingsAction, type DesktopSettingsTarget, type DesktopSettingsView } from "../shared/desktopSettings.js";
+  import { desktopSettingDefinitions, desktopThemes, readDesktopTheme, type DesktopSettingsAction, type DesktopSettingsTarget, type DesktopSettingsView } from "../shared/desktopSettings.js";
   import { applyDesktopTheme } from "./theme.js";
   import { applyDesktopUiTypography } from "./uiTypography.js";
   import { DESKTOP_CLIENT_UI_CAPABILITIES } from "../shared/desktopCapabilities.js";
@@ -134,7 +134,7 @@
   onaction={(id, action) => window.frostpiDesktop.projectAction(id, action)}
   onsettings={showSettings}
   {theme} themeBusy={settingsBusy}
-  ontheme={() => settingsAction({ type: "setTheme", theme: theme === "dark" ? "light" : "dark" })}
+  ontheme={() => settingsAction({ type: "setTheme", theme: desktopThemes[theme].toggleTo })}
   onsidebar={(layout) => window.frostpiDesktop.setSidebar(layout)}
   onsession={(id) => postToHost({ type: "activateSession", sessionId: id })}
   onresume={(id) => window.frostpiDesktop.showResume(id)}>
@@ -189,18 +189,21 @@
   .transport-limit { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: var(--frost-surface); text-align: center; }
   .transport-limit h2 { font-size: var(--font-size-ui); }
   .transport-limit p { max-width: 480px; color: var(--frost-muted); }
-  .transport-limit button { padding: 8px 12px; background: var(--frost-secondary-bg); cursor: pointer; }
+  .transport-limit button { padding: 8px 12px; border: 1px solid var(--frost-border); border-radius: 5px; background: var(--frost-secondary-bg); cursor: pointer; transition: background 120ms ease; }
+  .transport-limit button:hover { background: var(--frost-secondary-hover); }
 
-  dialog { margin: auto; width: min(650px, calc(100vw - 30px)); max-height: 85vh; padding: 16px; border: 1px solid var(--frost-border); border-radius: 8px; color: var(--frost-text); background: var(--frost-surface-raised); font-family: var(--font-ui); }
-  dialog::backdrop { background: #0008; }
+  dialog { margin: auto; width: min(650px, calc(100vw - 30px)); max-height: 85vh; padding: 16px; border: 1px solid var(--frost-border); border-radius: 10px; color: var(--frost-text); background: var(--frost-surface-raised); box-shadow: var(--frost-shadow); font-family: var(--font-ui); }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
   dialog h2 { margin: 0 0 12px; }
   dialog p { color: var(--frost-muted); margin-bottom: 8px; }
-  dialog input { width: 100%; padding: 8px; border: 1px solid var(--frost-input-border); background: var(--frost-input-bg); }
+  dialog input { width: 100%; padding: 8px 10px; border: 1px solid var(--frost-input-border); border-radius: 6px; background: var(--frost-input-bg); transition: border-color 120ms ease; }
+  dialog input:focus { outline: none; border-color: var(--frost-focus); }
   .choices { max-height: 55vh; overflow: auto; margin-top: 10px; }
   .choices h3 { font-size: var(--font-size-detail); padding: 8px 0; color: var(--frost-muted); }
-  .choices button { display: grid; gap: 4px; width: 100%; text-align: left; padding: 8px; background: transparent; cursor: pointer; }
+  .choices button { display: grid; gap: 4px; width: 100%; text-align: left; padding: 8px; border-radius: 5px; background: transparent; cursor: pointer; transition: background 120ms ease; }
   .choices button:hover { background: var(--frost-hover); }
   .choices span, .choices small { color: var(--frost-muted); overflow-wrap: anywhere; }
   footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-  footer button { padding: 7px 12px; background: var(--frost-secondary-bg); cursor: pointer; }
+  footer button { padding: 7px 12px; border: 1px solid var(--frost-border); border-radius: 5px; background: var(--frost-secondary-bg); cursor: pointer; transition: background 120ms ease; }
+  footer button:hover { background: var(--frost-secondary-hover); }
 </style>

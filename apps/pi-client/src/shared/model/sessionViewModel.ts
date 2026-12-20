@@ -48,6 +48,14 @@ export interface ComposerSeedView {
   images: ImageAttachmentView[];
 }
 
+export interface ResponseMetricsView {
+  startedAt: number;
+  outputTokens?: number;
+  estimated?: true;
+  /** Present when the response has finished. */
+  durationMs?: number;
+}
+
 export interface SessionViewModel {
   id: string;
   title: string;
@@ -70,8 +78,9 @@ export interface SessionViewModel {
   attachmentLimits: AttachmentLimitsView;
   /** When true, completed turns collapse tool/reasoning/interim replies into one summary above the final response. */
   collapseTurnTrace: boolean;
-  /** When true, a running turn folds each run of tool calls and reasoning into one expandable row (Focus View); replies stay visible. Finished turns follow `collapseTurnTrace`. */
+  /** When true, each run of consecutive tool calls and reasoning folds into one expandable row (Focus View): in a running turn, in one that has ended, and inside its opened summary. Replies stay visible. */
   collapseRunningTurnTrace: boolean;
+  composerSendOnEnter: boolean;
   /** Default streaming delivery selected for this session's Composer. */
   composerStreamingBehavior: StreamingBehavior;
   networkProxy: NetworkProxyView;
@@ -90,6 +99,7 @@ export interface SessionViewModel {
   isNavigatingTree: boolean;
   isSummarizingTree: boolean;
   stats?: RpcSessionStats;
+  responseMetrics?: ResponseMetricsView;
   /** Prompt-cache hit percentage for the latest assistant message on the active session path. */
   cacheHitPercent?: number;
   error?: string;

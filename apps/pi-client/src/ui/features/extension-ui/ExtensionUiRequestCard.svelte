@@ -2,6 +2,7 @@
   import type { PendingStandardExtensionUiView } from "$shared/model/extensionUiModel";
   import { postToHost } from "../../bridge/hostBridge";
   import IconButton from "../../primitives/IconButton.svelte";
+  import ExtensionUiPrompt from "./ExtensionUiPrompt.svelte";
 
   let { sessionId, request }: { sessionId: string; request: PendingStandardExtensionUiView } = $props();
   let value = $state("");
@@ -26,7 +27,9 @@
 <section class="extension-ui-card" aria-labelledby={`extension-ui-${request.id}`}>
   <header class="extension-ui-heading">
     <span class="codicon codicon-question" aria-hidden="true"></span>
-    <strong class="extension-ui-title" id={`extension-ui-${request.id}`}>{request.title}</strong>
+    {#key request.id}
+      <ExtensionUiPrompt id={`extension-ui-${request.id}`} text={request.title} />
+    {/key}
     {#if canCancel}
       <IconButton icon="close" label="Cancel" onclick={cancel} />
     {/if}
@@ -86,7 +89,6 @@
 }
 .extension-ui-heading { flex: 0 0 auto; display: flex; gap: 8px; align-items: flex-start; }
 .extension-ui-heading > :global(.codicon) { margin-top: 2px; color: var(--frost-link); }
-.extension-ui-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-detail); }
 .extension-ui-heading :global(.icon-button) { flex-shrink: 0; margin: -4px -4px 0 0; }
 .extension-ui-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .extension-ui-message { margin: 6px 0 0; color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 2.5px); white-space: pre-wrap; overflow-wrap: anywhere; }

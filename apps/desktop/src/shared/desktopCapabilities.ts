@@ -5,5 +5,6 @@ export const DESKTOP_CLIENT_UI_CAPABILITIES = {
   sessionEditorTabs: false, // Desktop has no editor-tab presentation.
   editorMentionSpecials: false, // There is no active IDE selection/current file.
   openReferencedLocation: true, // Code opens in VS Code; documents and directories use the system handler.
+  nativeLinkContextMenu: false, // WebView2 contributes no link menu; shared Markdown offers the copy menu.
   exportDiagnostics: false, // Desktop diagnostics export is not implemented in this preview.
 } satisfies ClientUiCapabilities;

@@ -47,13 +47,19 @@ export type RestoreQueuedPromptsResult = {
   | { ok: false; error: string }
 );
 
+export type ToolImageLoadResult =
+  | { ok: true; dataUrl: string }
+  | { ok: false; error: string };
+
 export type HostToWebviewPayload =
+  | { type: "toolImageResult"; requestId: string; sessionId: string; result: ToolImageLoadResult }
   | RestoreQueuedPromptsResult
   | { type: "usageProvidersResult"; requestId: string; providers: readonly ProviderUsageDescriptor[] }
   | { type: "providerUsageResult"; requestId: string; results: readonly ProviderUsageResult[] }
   | { type: "providerUsageError"; requestId: string; message: string }
   | { type: "snapshot"; presentation: WebviewPresentationView; draft: ComposerDraftView | null }
   | { type: "setChatTypography"; typography: ChatTypographyView }
+  | { type: "setContentMaxWidth"; maxWidth: string }
   | { type: "presentationDelta"; presentation: PresentationDeltaView }
   | { type: "draftReplacement"; sessionId: string; draft: ComposerDraftView }
   | { type: "replaceComposerText"; sessionId: string; text: string }

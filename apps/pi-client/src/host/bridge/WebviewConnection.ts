@@ -21,6 +21,7 @@ interface Identified {
 export interface ConnectionHostInputs {
   fileSearch: WorkspaceFileSearch;
   readChatTypography: () => ChatTypographyView;
+  readContentMaxWidth: () => string;
 }
 
 export class WebviewConnection {
@@ -33,6 +34,7 @@ export class WebviewConnection {
   readonly #hostOwnsDraft: (sessionId: string) => boolean;
   readonly #disposables: Array<{ dispose(): void }> = [];
   readonly #readChatTypography: () => ChatTypographyView;
+  readonly #readContentMaxWidth: () => string;
   readonly fileSearch: WorkspaceFileSearch;
 
   #usageRequest: { id: string; controller: AbortController } | undefined;
@@ -66,6 +68,7 @@ export class WebviewConnection {
     this.#hostOwnsDraft = hostOwnsDraft;
     this.fileSearch = hostInputs.fileSearch;
     this.#readChatTypography = hostInputs.readChatTypography;
+    this.#readContentMaxWidth = hostInputs.readContentMaxWidth;
     this.#disposables.push(
       endpoint.onDidReceiveMessage((raw: unknown) => void this.#receive(raw)),
       endpoint.onDidChangeVisibility((visible) => {
@@ -195,6 +198,7 @@ export class WebviewConnection {
           type: "setChatTypography",
           typography: this.#readChatTypography(),
         });
+        await this.#post({ type: "setContentMaxWidth", maxWidth: this.#readContentMaxWidth() });
         await this.#sendPendingComposerText();
         await this.#sendPendingFocus();
       });

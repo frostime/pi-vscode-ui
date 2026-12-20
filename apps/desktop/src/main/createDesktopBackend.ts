@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import type { DesktopNative, DesktopTransport } from "./desktopNative.js";
-import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography } from "@frostime/pi-client/host";
+import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
 import type { SessionRegistryOptions } from "@frostime/pi-client/host";
 import type { RuntimeLogger } from "@frostime/pi-client/core/diagnostics/RuntimeLogger";
 import { DesktopDialogs } from "./dialogs.js";
@@ -77,7 +77,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const publish = (channel: string, value: unknown): boolean => !disposed && transport.publish(channel, value);
   const applyAppearance = (): void => {
     const theme = readDesktopTheme(settingsStore.values);
-    native.appearance(theme, desktopThemes[theme].background, readDesktopZoom(settingsStore.values));
+    const entry = desktopThemes[theme];
+    native.appearance(entry.kind, entry.background, readDesktopZoom(settingsStore.values));
   };
   applyAppearance();
   const logger: RuntimeLogger = {
@@ -104,7 +105,9 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await navigation.selectProject(project.id);
     resume.hide();
   };
+  const isVisible = () => !disposed && transport.visible();
   const host = createDesktopHost({
+    isVisible,
     native, projects, interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
     clientVersion: options.clientVersion,
     openSettings: (target) => {
@@ -116,6 +119,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const registry = new SessionRegistry(host, {
     logger,
     restoreSelection: "saved-only",
+    newSessionModelInheritance: "enabled",
     onSessionOpened: (id, sourceId) => navigation.sessionOpened(id, sourceId),
     ...(options.discoverWorkingDirectories ? { discoverWorkingDirectories: options.discoverWorkingDirectories } : {}),
     sessionTreeArtifactPath: join(options.artifacts, "pi-extensions/session-tree.js"),
@@ -185,7 +189,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const visibility = host.createEventEmitter<boolean>();
   const connection = new WebviewConnection(registry, {
     surface: { kind: "sidebar" },
-    isVisible: () => !disposed && transport.visible(),
+    isVisible,
     postMessage: (message) => {
       return Promise.resolve(publish("frostpi:client:out", message));
     },
@@ -194,6 +198,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   }, dispatcher, drafts, logger, () => false, () => false, {
     fileSearch: new WorkspaceFileSearch(),
     readChatTypography: () => readChatTypography(host.configuration.getConfiguration("chat")),
+    readContentMaxWidth: () => readContentMaxWidth(host.configuration.getConfiguration("frostpi")),
   });
   let zoomWrites = Promise.resolve();
   const projectsView = (): DesktopProjectsView => ({
@@ -221,6 +226,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     applyAppearance();
     registry.refreshConfigurationState();
     connection.post({ type: "setChatTypography", typography: readChatTypography(host.configuration.getConfiguration("chat")) });
+    connection.post({ type: "setContentMaxWidth", maxWidth: readContentMaxWidth(host.configuration.getConfiguration("frostpi")) });
     publishProjects();
     publish("frostpi:settings:view", settings.view());
   });
@@ -263,18 +269,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   listen("frostpi:projects:add", () => addProject());
   listen("frostpi:projects:remove", async (id) => {
     if (typeof id !== "string" || id.length >= 4096) return;
-    const project = projects.list().find((candidate) => candidate.id === id);
-    if (!project) throw new Error("This Desktop Project is no longer available.");
-    const sessions = registry.snapshot().sessions.filter((session) => navigation.view.sessionProjects[session.id] === id);
-    try {
-      await navigation.removeProject(id, async () => await host.window.showWarningDialog(
-        `Remove Project "${project.name}" and close its open sessions? Unsent drafts and temporary conversations will be discarded. Running tasks will stop and pending input will be cancelled. The directory and saved Pi history will not be deleted.`,
-        ["Remove Project"],
-      ) === "Remove Project");
-      if (!projects.list().some((candidate) => candidate.id === id) && resume.view?.projectId === id) resume.hide();
-    } finally {
-      for (const session of sessions) if (!registry.hasSession(session.id)) drafts.release(session.id);
-    }
+    await navigation.removeProject(id);
+    if (!projects.list().some((candidate) => candidate.id === id) && resume.view?.projectId === id) resume.hide();
   });
   listen("frostpi:projects:select", async (id) => {
     if (typeof id === "string" && id.length < 4096) { await navigation.selectProject(id); resume.hide(); }

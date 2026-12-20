@@ -3,10 +3,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PiRpcConnection } from "../src/PiRpcConnection.js";
 import { ohMyPiRpcDialect } from "../src/dialects/ohMyPi/ohMyPiRpcDialect.js";
+import { STDERR_EXCERPT_MARKER } from "../src/process/processDiagnostics.js";
+import { PiRpcCommandError } from "../src/protocol/protocolErrors.js";
 
 let fixtureDir = "";
 let fixturePath = "";
@@ -23,6 +25,7 @@ const v1Only = process.argv.includes("--v1-only") || process.argv.includes("--no
 const negotiationFails = process.argv.includes("--fail-negotiation");
 const smallerFrames = process.argv.includes("--smaller-frames");
 const largerLimits = process.argv.includes("--larger-limits");
+const stderrNotice = process.argv.includes("--stderr-notice");
 let negotiated = false;
 if (isOmp && !process.argv.includes("--no-ready")) {
   send({
@@ -58,6 +61,7 @@ function sendChunked(value) {
   setTimeout(() => process.stdout.write(encoded.slice(7)), 1);
 }
 function handle(command) {
+  if (stderrNotice) process.stderr.write("provider rejected the request\\n");
   if (command.type === "negotiate_protocol") {
     if (v1Only || negotiationFails) {
       send({ type: "response", id: command.id, command: command.type, success: false, error: "Protocol negotiation unavailable" });
@@ -273,9 +277,41 @@ describe("PiRpcConnection", () => {
     const connection = createConnection();
     try {
       await connection.start();
-      await expect(connection.request({ type: "never" }, 20)).rejects.toThrow(/Timed out/);
+      const timeout = await connection.request({ type: "never" }, 20).then(() => undefined, (error: unknown) => error);
+      expect(timeout).toBeInstanceOf(PiRpcCommandError);
+      const timeoutError = timeout as PiRpcCommandError;
+      expect(timeoutError.command).toBe("never");
+      expect(timeoutError.reason).toBe("timeout");
+      expect(timeoutError.message).toMatch(/Timed out/);
       const state = await connection.request<{ sessionName: string }>({ type: "get_state" });
       expect(state.sessionName).toBe("a\u2028b");
+    } finally {
+      await connection.stop();
+    }
+  });
+
+  it("keeps the command error identity and stderr excerpt after a rejected response", async () => {
+    const connection = new PiRpcConnection({
+      cwd: fixtureDir,
+      command: process.execPath,
+      commandArgs: [fixturePath, "--stderr-notice"],
+      requestTimeoutMs: 250,
+      startupTimeoutMs: 2_000,
+      stopTimeoutMs: 100,
+    });
+
+    try {
+      await connection.start();
+      await vi.waitFor(() => expect(connection.getStderr()).toContain("provider rejected the request"));
+
+      const failure = await connection.request({ type: "chunked" }).then(() => undefined, (error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(PiRpcCommandError);
+      const commandError = failure as PiRpcCommandError;
+      expect(commandError.command).toBe("chunked");
+      expect(commandError.reason).toBe("rejected");
+      expect(commandError.message).toContain(STDERR_EXCERPT_MARKER);
+      expect(commandError.message).toContain("provider rejected the request");
     } finally {
       await connection.stop();
     }

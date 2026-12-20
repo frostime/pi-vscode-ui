@@ -196,7 +196,9 @@ export class PiRpcConnection {
     const response = await new Promise<RpcResponse>((resolve, reject) => {
       const timer = deadline === null ? null : setTimeout(() => {
         this.#pendingRequests.delete(id);
-        reject(this.#withStderr(new PiRpcCommandError(`Timed out waiting for ${command.type} response after ${deadline}ms`, command.type)));
+        reject(this.#withStderr(new PiRpcCommandError(
+          `Timed out waiting for ${command.type} response after ${deadline}ms`, command.type, "timeout",
+        )));
       }, deadline);
       this.#pendingRequests.set(id, { resolve, reject, timer });
       void this.sendNotification({ ...command, id }).catch((error) => {
@@ -342,7 +344,9 @@ export class PiRpcConnection {
   #withStderr(error: Error): Error {
     const stderr = this.#stderr.toString().trim();
     if (!stderr || error.message.includes(STDERR_EXCERPT_MARKER)) return error;
-    return Object.assign(new Error(`${error.message}. ${STDERR_EXCERPT_MARKER} ${stderr}`), { name: error.name, cause: error });
+    // Preserve the error subtype and command classification for callers.
+    error.message = `${error.message}. ${STDERR_EXCERPT_MARKER} ${stderr}`;
+    return error;
   }
 }
 

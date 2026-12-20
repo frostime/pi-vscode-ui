@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Runtime resource inventory and constants shared by Desktop build, packaging and verification. */
+/** Runtime resource inventory and constants shared by the Desktop build and MSI packaging. */
 export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 export const desktopRoot = resolve(repositoryRoot, "apps/desktop");
 export const buildOutput = resolve(desktopRoot, "dist");
@@ -12,16 +12,9 @@ export const targetPlatform = "win32";
 export const targetArch = "x64";
 
 export const piExtensionNames = ["session-tree", "question-tool"];
-export const buildInfoFile = "BUILD_INFO.json";
-export const archivePayloadFiles = [
-  "FrostPi.exe", "backend.cjs", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
-  "README.txt", "Cargo.lock", "NATIVE_NOTICES.md",
-  ...piExtensionNames.map((name) => `pi-extensions/${name}.js`),
-];
-export const archiveFiles = [...archivePayloadFiles, buildInfoFile];
 
 // Release executables resolve the backend and Pi extensions beside themselves.
-// Use the same resource copies for the development executable and ZIP staging.
+// The development executable and the MSI share these runtime copies.
 export function copyRuntimeFiles(destination, source = buildOutput) {
   mkdirSync(join(destination, "pi-extensions"), { recursive: true });
   cpSync(join(source, "backend.cjs"), join(destination, "backend.cjs"));
@@ -38,9 +31,9 @@ export function productVersion() {
 }
 
 /**
- * The runtime package.json travels beside backend.cjs and the Pi extensions in both
- * deliveries. Its `type: module` marks the extension files as ESM; do not drop it
- * from one packaging route.
+ * The runtime package.json travels beside backend.cjs and the Pi extensions. Its
+ * `type: module` marks the extension files as ESM, so the build output layout and
+ * the MSI install directory must both carry it.
  */
 export function runtimePackageMetadata() {
   return { name: "frostpi-desktop", private: true, type: "module", version: productVersion() };
@@ -50,12 +43,8 @@ export function writeRuntimePackageJson(destination) {
   writeFileSync(destination, `${JSON.stringify(runtimePackageMetadata())}\n`);
 }
 
-export function distributedArchive() {
-  return resolve(artifactsRoot, `${productName}-${productVersion()}-${targetPlatform}-${targetArch}.zip`);
-}
-
-// MSI delivery reuses the ZIP's product identity and runtime inventory. The updater
-// target is fixed because the Rust updater selects this exact platform key.
+// MSI delivery reuses the runtime inventory. The updater target is fixed because
+// the Rust updater selects this exact platform key.
 export const updateTarget = "windows-x86_64-msi";
 export const updateManifestName = "FrostPi-desktop-update.json";
 // Everything the MSI must install beside the bundled executable. package.json is

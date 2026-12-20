@@ -121,6 +121,40 @@ function mount(allSessions: SessionSummaryView[] = sessions, activeSessionId: st
 }
 
 describe("Desktop Sessions section", () => {
+  it.each(["ready", "running", "queued", "starting", "stopping", "stopped"] as const)(
+    "uses the shared status lamp for %s, independently of urgency ordering",
+    (status) => {
+      const view = mount([summary("a-idle", "Session", { status })]);
+      const row = view.sidebar().querySelector<HTMLElement>(".session-row")!;
+      expect(row.querySelector(`.status-dot.status-${status}`)).not.toBeNull();
+      expect(row.title).toBe(`Session — Alpha · ${status}`);
+    },
+  );
+
+  it("keeps input requests and failures distinct from ordinary status lamps", () => {
+    const view = mount([
+      summary("a-wait", "Waiting", { status: "running", requiresUserInput: true }),
+      summary("b-fail", "Failed", { status: "failed" }),
+    ]);
+    const [waiting, failed] = view.sidebar().querySelectorAll<HTMLElement>(".session-row");
+    expect(waiting!.querySelector(".session-mark.wait .codicon-warning")).not.toBeNull();
+    expect(waiting!.querySelector(".status-dot")).toBeNull();
+    expect(waiting!.title).toBe("Waiting — Alpha · needs input");
+    expect(failed!.querySelector(".session-mark.fail .codicon-error")).not.toBeNull();
+    expect(failed!.title).toBe("Failed — Beta · failed");
+  });
+
+  it("updates the lamp when a selected Session runs, settles and stops", async () => {
+    const view = mount([summary("a-idle", "Session")], "a-idle");
+    const row = () => view.sidebar().querySelector<HTMLElement>(".session-row")!;
+    expect(row().querySelector(".status-dot.status-ready")).not.toBeNull();
+    for (const status of ["running", "ready", "stopped"] as const) {
+      await view.rerender({ allSessions: [summary("a-idle", "Session", { status })] });
+      expect(row().querySelector(`.status-dot.status-${status}`)).not.toBeNull();
+      expect(row().classList.contains("active")).toBe(true);
+    }
+  });
+
   it("lists every loaded Session, ordered wait then fail then running then the calm tail", () => {
     const view = mount();
     // A Session must not vanish when its turn settles, so idle and stopped rows stay listed.

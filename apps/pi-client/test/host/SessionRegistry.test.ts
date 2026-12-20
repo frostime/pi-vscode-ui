@@ -30,6 +30,7 @@ vi.mock("../../src/host/pickers/SessionTreePicker.js", () => treePickerMocks);
 const testEnvironment = vi.hoisted(() => ({
   cwd: "",
   piExecutable: "",
+  piArguments: [] as string[],
   quickPickCwd: "",
   configurationScopes: [] as string[],
   experimentalNotificationsEnabled: true,
@@ -80,6 +81,7 @@ function createTestHost(): { host: ClientHost; logger: { error: Mock<RuntimeLogg
         return {
           get: <T>(key: string, fallback: T): T => {
             if (section === "frostpi" && key === "pi.executable") return testEnvironment.piExecutable as T;
+            if (section === "frostpi" && key === "pi.arguments") return testEnvironment.piArguments as T;
             if (section === "frostpi" && key === "notifications.experimental.enabled") {
               return testEnvironment.experimentalNotificationsEnabled as T;
             }
@@ -133,6 +135,7 @@ describe("FrostPi session collection", () => {
   afterEach(async () => {
     await Promise.all(registries.splice(0).map((registry) => registry.dispose()));
     testEnvironment.quickPickCwd = "";
+    testEnvironment.piArguments = [];
     testEnvironment.configurationScopes = [];
     testEnvironment.experimentalNotificationsEnabled = true;
     testEnvironment.windowFocused = true;
@@ -755,6 +758,98 @@ process.on("SIGTERM", () => process.exit(0));
     ]);
   });
 
+  it.each([
+    { launch: "regular", args: [], provider: "selected-provider" },
+    { launch: "temporary", args: [], provider: "selected-provider" },
+    { launch: "unavailable model", args: ["--reject-test-model"], provider: "e2e" },
+    { launch: "explicit model", args: ["--provider", "e2e", "--model", "model"], provider: "e2e" },
+  ])("chooses a model for a $launch new chat", async ({ launch, args, provider }) => {
+    testEnvironment.cwd = resolve("test/fixtures");
+    testEnvironment.piExecutable = fakePiFixture();
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, { logger });
+    registries.push(registry);
+    const previous = (await registry.createSession())!;
+    expect(registry.sessionView(previous)?.model).toMatchObject({ provider: "e2e", id: "model" });
+    await registry.setModel(previous, "selected-provider", "model");
+    testEnvironment.piArguments = args;
+
+    const next = (await registry.createSession(launch === "temporary"))!;
+    expect(registry.hasSession(previous)).toBe(false);
+    expect(registry.sessionView(next)).toMatchObject({ status: "ready", model: { provider, id: "model" } });
+  });
+
+  it.each([false, true])("inherits the source tab's model without changing the sidebar (temporary=%s)", async (ephemeral) => {
+    testEnvironment.cwd = resolve("test/fixtures");
+    testEnvironment.piExecutable = fakePiFixture();
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, { logger });
+    registries.push(registry);
+    const source = (await registry.createSession())!;
+    registry.retainProvisionalSession(source);
+    await registry.setModel(source, "source-provider", "model");
+    const sidebar = (await registry.createSession())!;
+    await registry.setModel(sidebar, "sidebar-provider", "model");
+
+    const created = (await registry.createSession(ephemeral, {
+      selection: "preserve-sidebar-selection", workingDirectoryOf: source,
+    }))!;
+    expect(registry.activeSessionId).toBe(sidebar);
+    expect(registry.sessionView(created)).toMatchObject({
+      status: "ready", cwd: registry.sessionView(source)?.cwd, model: { provider: "source-provider", id: "model" },
+    });
+    expect(registry.sessionView(sidebar)?.model?.provider).toBe("sidebar-provider");
+    expect(registry.hasSession(source)).toBe(true);
+  });
+
+  it.each([
+    { policy: "default", inheritance: undefined, inherits: false },
+    { policy: "enabled", inheritance: "enabled" as const, inherits: true },
+  ])("applies the $policy model inheritance policy across registered folders", async ({ inheritance, inherits }) => {
+    const projectA = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-a-"));
+    const projectB = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-b-"));
+    testEnvironment.piExecutable = fakePiFixture();
+    testEnvironment.projectFolders = [projectA, projectB];
+    testEnvironment.anchorProject = projectA;
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, {
+      logger,
+      ...(inheritance ? { newSessionModelInheritance: inheritance } : {}),
+    });
+    registries.push(registry);
+    const source = (await registry.createSession())!;
+    await registry.setModel(source, "multi-provider", "multi-model");
+    expect(registry.sessionView(source)?.model).toMatchObject({ provider: "multi-provider", id: "multi-model" });
+
+    const next = (await registry.createSession())!;
+
+    expect(registry.sessionView(next)?.model).toMatchObject(
+      inherits ? { provider: "multi-provider", id: "multi-model" } : { provider: "e2e", id: "model" },
+    );
+  });
+
+  it("keeps a tab-new in its source folder without inheriting its model across registered folders", async () => {
+    const projectA = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-tab-a-"));
+    const projectB = await mkdtemp(join(tmpdir(), "frostpi-registry-inherit-tab-b-"));
+    testEnvironment.piExecutable = fakePiFixture();
+    testEnvironment.projectFolders = [projectA, projectB];
+    testEnvironment.anchorProject = projectA;
+    const { host, logger } = createTestHost();
+    const registry = new SessionRegistry(host, { logger });
+    registries.push(registry);
+    const source = (await registry.createSession())!;
+    await registry.setModel(source, "multi-provider", "multi-model");
+
+    const created = (await registry.createSession(false, {
+      selection: "preserve-sidebar-selection", workingDirectoryOf: source,
+    }))!;
+
+    expect(registry.activeSessionId).toBe(source);
+    expect(registry.sessionView(created)).toMatchObject({
+      status: "ready", cwd: projectA, model: { provider: "e2e", id: "model" },
+    });
+  });
+
   it("replaces an unused new session but retains one after Pi accepts a prompt", async () => {
     testEnvironment.cwd = resolve("test/fixtures");
     testEnvironment.piExecutable = fakePiFixture();
@@ -789,6 +884,9 @@ process.on("SIGTERM", () => process.exit(0));
     }])).rejects.toThrow("/compact does not support image attachments");
 
     await registry.sendPrompt(second, "/compact Keep code changes", []);
+    // sendPrompt acknowledges compaction_start. The summary arrives with compaction_end.
+    await waitFor(() => registry.sessionView(second)?.isCompacting === false
+      && conversationCompactions(registry.snapshot().activeSession).length > 0);
     expect(conversationTurns(registry.snapshot().activeSession)).toHaveLength(turnsBeforeCompaction);
     expect(conversationCompactions(registry.snapshot().activeSession)).toEqual([
       expect.objectContaining({ summary: "Compacted context: Keep code changes", tokensBefore: 42_000 }),
@@ -912,6 +1010,16 @@ process.stdin.on("data", chunk => {
         process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
         continue;
       }
+      if (command.message === "provider-error") {
+        process.stdout.write(JSON.stringify(response) + "\n");
+        for (const willRetry of [true, false]) {
+          process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
+          process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", timestamp: Date.now(), stopReason: "error", errorMessage: "private provider details", content: [] } }) + "\n");
+          process.stdout.write(JSON.stringify({ type: "agent_end", willRetry }) + "\n");
+        }
+        process.stdout.write(JSON.stringify({ type: "agent_settled" }) + "\n");
+        continue;
+      }
       if (command.message === "complete") {
         process.stdout.write(JSON.stringify(response) + "\n");
         process.stdout.write(JSON.stringify({ type: "agent_start" }) + "\n");
@@ -974,10 +1082,18 @@ process.on("SIGTERM", () => process.exit(0));
     await waitFor(() => registry.snapshot().activeSession?.status === "ready");
     expect(hostMocks.systemToast).toHaveBeenCalledTimes(2);
 
+    hostMocks.systemToast.mockResolvedValueOnce(false);
+    await registry.sendPrompt(sessionId, "provider-error", []);
+    await waitFor(() => conversationTurns(registry.snapshot().activeSession).at(-1)?.status === "error");
+    await waitFor(() => registry.snapshot().activeSession?.status === "ready");
+    expect(hostMocks.systemToast).toHaveBeenCalledTimes(3);
+    expect(hostMocks.showError).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/turn failed/i));
+    expect(hostMocks.systemToast.mock.calls.at(-1)?.join(" ")).not.toContain("private provider details");
+
     await registry.sendPrompt(sessionId, "fail", []);
     await waitFor(() => registry.snapshot().activeSession?.status === "failed");
-    await waitFor(() => hostMocks.systemToast.mock.calls.length === 3);
-    expect(hostMocks.showError).not.toHaveBeenCalled();
+    await waitFor(() => hostMocks.systemToast.mock.calls.length === 4);
+    expect(hostMocks.showError).toHaveBeenCalledOnce();
   });
 
   it("routes set_editor_text by Session identity regardless of sidebar selection", async () => {

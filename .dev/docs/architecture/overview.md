@@ -2,10 +2,10 @@
 title: Architecture Overview
 description: How the two products share Pi application behavior, where state lives, and which boundaries adapters must preserve.
 scope:
-  - /apps/**
-  - /packages/pi-rpc/**
-  - /packages/provider-usage/**
-updated: 2026-11-12
+  - apps/**
+  - packages/pi-rpc/**
+  - packages/provider-usage/**
+updated: 2026-12-10
 ---
 
 # Architecture Overview
@@ -37,7 +37,7 @@ VS Code is the reference environment and vocabulary. Its adapter binds real serv
 
 A `SessionRuntime` owns one Pi child and its recorded cwd. `SessionRegistry` owns the live collection, selection, metadata lifecycle and startup/history queues. Starts and history loads have separate queues; agent execution is concurrent. Switching presentation does not stop another Pi, change its configuration scope or take ownership of its files. The lifecycle contract is `apps/pi-client/src/host/session-lifecycle.SPEC.md`.
 
-Within a Runtime, `SessionEntryState` retains entry/tree identity, `ConversationProjection` builds persisted/live conversation order, and `SessionViewState` holds scalar status. The Host sends projected models to the UI, not raw Pi events. These owners live under `apps/pi-client/src/core/`; the conversation projection SPEC governs their reconciliation.
+Within a Runtime, `SessionEntryState` retains entry/tree identity, `ConversationProjection` builds persisted/live conversation order, and `SessionViewState` holds scalar status. The Host sends projected models to the UI, not raw Pi events. These owners live under `apps/pi-client/src/core/`; `apps/pi-client/src/core/conversation/conversation-projection.SPEC.md` governs their reconciliation.
 
 One ClientApp/store/transport serves each browser document. VS Code's sidebar follows Registry selection; editor tabs are pinned projections. `SessionWebviewCoordinator` handles native panel placement and draft handoff, not Runtime lifetime. Scroll, disclosure and form state belong to the presentation. Revisioned Composer drafts are transient; their handoff and authorization rules are in `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md`.
 
@@ -57,7 +57,7 @@ FrostPi has no telemetry endpoint or hosted account service. Pi/model-provider t
 
 | Data | Owner and location | Lifetime and boundary |
 |---|---|---|
-| Session index and selection | Shared SessionPersistence through VS Code workspace state or Desktop `state.json` | Metadata only; Provisional/Ephemeral exclusions remain in the lifecycle contract |
+| Session index and selection | Shared SessionPersistence through a VS Code workspace-storage file on the Extension Host's machine (`WorkspaceFileMemento`, reading legacy workspace state once) or Desktop `state.json` | Metadata only; Provisional/Ephemeral exclusions remain in the lifecycle contract. The VS Code file only restores the list: a failed read or save is logged and never stops a Session |
 | Desktop Projects and navigation | Desktop `state.json` in the application profile | Includes ownership, last-viewed selection and sidebar layout, not conversation bodies or running-task snapshots |
 | User settings | VS Code configuration or Desktop `settings.json` | Original keys; Desktop import is a preview until Save and is not ongoing sync |
 | Downloaded Desktop update | Rust shell; `%LOCALAPPDATA%/FrostPi/updates/<profile-key>/` | One atomically persisted installer and release metadata, independent of settings and Pi history; install the local version after restart without requesting latest. Official updater behavior is retained without extra package audits. Private signing keys remain with the release operator/CI |
@@ -65,7 +65,7 @@ FrostPi has no telemetry endpoint or hosted account service. Pi/model-provider t
 | Composer text and images | Browser state and Host draft cache | In-memory interaction state, not a cross-restart draft store |
 | File-mention candidates | Host-side search/cache | Path metadata; mentions do not inject file contents. Explicit file/image operations have separate validated Host paths |
 | Credentials | Pi configuration/environment; VS Code proxy authentication separately uses SecretStorage | Provider Usage may read credentials in the Host to query official APIs, but does not refresh/write them or bridge them to UI. Desktop rejects credentials in persisted proxy URLs |
-| Provider Usage reports | Browser cache keyed by provider | Safe reports only; no disk persistence. Cache/source lifetime is defined by the Provider Usage and bridge SPECs |
+| Provider Usage reports | Browser cache keyed by provider | Safe reports only; no disk persistence. Query/bridge boundaries live in `packages/provider-usage/SPEC.md` and `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md` |
 | Logs and diagnostics | Host logging; diagnostic export where the product supports it | No conversation/image payloads; redact common credentials and URL authentication. An export carries the size of Pi's stderr, never its text, and a bounded error without its stderr excerpt; that text stays in the session's error display and the Host log. Paths, session titles and error messages still require review before sharing |
 
 These are storage boundaries, not another conversation database or credential manager. Product-local constraints stay beside their code; product SPECs hold cross-file invariants. Query/credential behavior belongs in `packages/provider-usage/SPEC.md`.

@@ -128,6 +128,22 @@ export class WebviewActionDispatcher {
       await this.#loadMarkdownImage(message, connection);
       return;
     }
+    if (message.type === "loadToolImage") {
+      try {
+        this.#authorizeSessionTarget(message, connection);
+      } catch {
+        connection.post({ type: "toolImageResult", requestId: message.requestId, sessionId: message.sessionId,
+          result: { ok: false, error: "This tool image does not belong to the Session displayed here. Reopen the tool card in its Session." } });
+        return;
+      }
+      const image = this.#registry.toolImage(message.sessionId, message.toolCallId, message.imageId);
+      const result = image
+        ? { ok: true as const, dataUrl: image.dataUrl }
+        : { ok: false as const, error: "This recorded tool image is no longer available. Reopen the tool card after its result updates." };
+      connection.post({ type: "toolImageResult", requestId: message.requestId, sessionId: message.sessionId, result });
+      return;
+    }
+
     this.#authorizeSessionTarget(message, connection);
 
     switch (message.type) {

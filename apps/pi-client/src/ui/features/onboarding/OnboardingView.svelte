@@ -3,6 +3,7 @@
   import { postToHost } from "../../bridge/hostBridge";
 
   let { session = null, noWorkspace = false }: { session?: SessionViewModel | null; noWorkspace?: boolean } = $props();
+  const temporarySessionTipId = $props.id();
 </script>
 
 <div class="onboarding-view">
@@ -33,15 +34,23 @@
   {:else}
     <h1>Start or resume a Pi session</h1>
     <p>Create a session to begin working with Pi in this workspace. A temporary session is never saved.</p>
-    <div class="onboarding-actions">
-      <button class="primary" type="button" onclick={() => postToHost({ type: "createSession" })}>
-        <span class="codicon codicon-add"></span> New session
-      </button>
-      <button type="button" onclick={() => postToHost({ type: "createSession", ephemeral: true })}>
-        <span class="codicon codicon-eye-closed"></span> Temporary session
-      </button>
-      <button type="button" onclick={() => postToHost({ type: "resumeSession" })}>
-        <span class="codicon codicon-history"></span> Resume session
+    <div class="session-launcher">
+      <div class="new-session-group" role="group" aria-label="New session options">
+        <button class="new-session" type="button" aria-label="New session" onclick={() => postToHost({ type: "createSession" })}>
+          <span class="codicon codicon-add" aria-hidden="true"></span>
+          <span>New<span class="session-label-suffix">&nbsp;session</span></span>
+        </button>
+        <button class="temporary-session" type="button" aria-label="Temporary session" aria-describedby={temporarySessionTipId} onclick={() => postToHost({ type: "createSession", ephemeral: true })}>
+          <span class="codicon codicon-eye-closed" aria-hidden="true"></span>
+          <span class="temporary-session-tip" role="tooltip" id={temporarySessionTipId}>
+            <strong>Temporary session</strong>
+            <span>Never saved to session history.</span>
+          </span>
+        </button>
+      </div>
+      <button class="resume-session" type="button" aria-label="Resume session" onclick={() => postToHost({ type: "resumeSession" })}>
+        <span class="codicon codicon-history" aria-hidden="true"></span>
+        <span>Resume<span class="session-label-suffix">&nbsp;session</span></span>
       </button>
     </div>
   {/if}
@@ -84,6 +93,7 @@
 .onboarding-actions :global(.primary:hover) { background: var(--frost-accent-hover); }
 .onboarding-view > :global(.primary:hover) { background: var(--frost-accent-hover); }
 .onboarding-view {
+  container-type: inline-size;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -109,4 +119,102 @@
 .onboarding-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-bottom: 14px; }
 .onboarding-actions :global(button) { display: inline-flex; align-items: center; gap: 6px; }
 .onboarding-note { opacity: .8; }
+
+.session-launcher {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 14px;
+  padding: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--frost-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--frost-bg-alt) 55%, var(--frost-surface));
+}
+.session-launcher button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--frost-text);
+  font-size: var(--font-size-compact);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.session-launcher button:focus-visible {
+  outline: 2px solid var(--frost-focus);
+  outline-offset: -2px;
+}
+.new-session-group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 8px;
+  background: var(--frost-accent);
+}
+.new-session-group button { color: var(--frost-accent-text); }
+.new-session { flex: 1; border-radius: 7px 0 0 7px; }
+.session-launcher .temporary-session {
+  position: relative;
+  flex: none;
+  width: 30px;
+  padding: 0;
+  border-radius: 0 7px 7px 0;
+}
+.temporary-session::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: currentColor;
+}
+.new-session-group button:hover { background: var(--frost-accent-hover); }
+.session-launcher .resume-session {
+  min-height: 34px;
+  border-radius: 8px;
+  background: var(--frost-secondary-bg);
+}
+.session-launcher .resume-session:hover { background: var(--frost-secondary-hover); }
+.temporary-session-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  padding: 7px 9px;
+  border: 1px solid var(--vscode-contrastBorder, var(--frost-border));
+  border-radius: 7px;
+  background: var(--frost-surface-raised);
+  color: var(--frost-text);
+  font-size: var(--font-size-detail);
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: var(--frost-shadow);
+  visibility: hidden;
+  pointer-events: none;
+}
+.temporary-session-tip > span { color: var(--frost-muted); }
+.temporary-session:hover .temporary-session-tip,
+.temporary-session:focus-visible .temporary-session-tip { visibility: visible; }
+
+/* Query the panel's available space, not the enclosing editor window. */
+@container (max-width: 350px) {
+  .session-launcher { width: 100%; }
+  .new-session-group { flex: 1.12; }
+  .resume-session { flex: .88; }
+  .session-label-suffix { display: none; }
+  .session-launcher .new-session,
+  .session-launcher .resume-session { padding-inline: 8px; }
+}
 </style>
