@@ -1,90 +1,148 @@
 import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PassThrough } from "node:stream";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { compareCandidates, rankIndexedEntries, WorkspaceFileIndex } from "../../src/host/file-search/WorkspaceFileIndex.js";
-import { WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
-import { MAX_FD_RESULTS, type WorkspaceFileSearchOptions } from "../../src/host/file-search/fdArgs.js";
-import type { FdExecutable } from "../../src/host/file-search/fdExecutable.js";
+import {
+  buildWorkspaceFileIndex,
+  compareCandidates,
+  rankIndexedEntries,
+  type IndexedEntry,
+  type IndexedQuery,
+} from "../../src/host/file-search/WorkspaceFileIndex.js";
+import { MAX_FD_RESULTS } from "../../src/host/file-search/fdArgs.js";
 import { rankFileCandidate } from "../../src/host/file-search/fdResults.js";
+import { FakeFdProcess } from "../fixtures/fakeFd.js";
 
-const searchOptions: WorkspaceFileSearchOptions = { excludeRules: [], respectIgnoreFiles: true, followSymlinks: false };
-const modernFd: FdExecutable = { command: "fd", version: "10.4.2", supportsDirectoryMarkers: true };
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-/** A large tree: many weak matches for "ntime" before the file the user means. */
-const largeListing = [
-  ...Array.from({ length: MAX_FD_RESULTS * 4 }, (_, index) => `vendor/n${index}/t/i/m/e.ts`),
-  "src/core/SessionRuntime.ts",
-];
+function build(options: { maxEntries?: number; timeoutMs?: number; signal?: AbortSignal } = {}) {
+  const fd = new FakeFdProcess([]);
+  const result = buildWorkspaceFileIndex({
+    list: () => fd as unknown as ChildProcess,
+    maxEntries: options.maxEntries ?? 1_000,
+    timeoutMs: options.timeoutMs ?? 60_000,
+    signal: options.signal ?? new AbortController().signal,
+  });
+  return { fd, result };
+}
 
-describe("workspace file index", () => {
-  it("lists the workspace once and finds a name containing the query anywhere", async () => {
-    const processes: FakeFdProcess[] = [];
-    const index = new WorkspaceFileIndex({ list: () => track(processes), isExcluded: () => false });
+function listing(paths: readonly string[]): IndexedEntry[] {
+  return paths.map((path) => ({ path, lowerPath: path.toLowerCase(), isDirectory: false }));
+}
 
-    expect(index.entries()).toBeUndefined();
-    expect(index.entries()).toBeUndefined();
-    expect(processes).toHaveLength(1);
-    processes[0]!.finish(0, largeListing);
+function rank(entries: readonly IndexedEntry[], query: Partial<IndexedQuery>) {
+  return rankIndexedEntries(entries, { query: "", prefix: "", limit: 5, boosts: new Set(), isExcluded: () => false, ...query });
+}
 
-    const entries = index.entries()!;
-    expect(entries).toHaveLength(largeListing.length);
-    expect((await rankIndexedEntries(entries, "ntime.ts", "", 3, new Set()))?.[0]).toMatchObject({ path: "src/core/SessionRuntime.ts" });
-    expect((await rankIndexedEntries(entries, "Runtime", "src/core/", 3, new Set()))?.map((item) => item.path)).toEqual(["src/core/SessionRuntime.ts"]);
-    expect(processes).toHaveLength(1);
+describe("workspace file listing", () => {
+  it("reads the paths fd prints, however the output is cut into chunks", async () => {
+    // Multi-byte names: a chunk can end inside a character as well as inside a path.
+    const output = Buffer.from("src/日本語/ファイル.ts\0docs/Émoji-😀.md\0src/\0./a.ts\0");
+    const expected = [
+      { path: "src/日本語/ファイル.ts", lowerPath: "src/日本語/ファイル.ts", isDirectory: false },
+      { path: "docs/Émoji-😀.md", lowerPath: "docs/émoji-😀.md", isDirectory: false },
+      { path: "src", lowerPath: "src", isDirectory: true },
+      { path: "a.ts", lowerPath: "a.ts", isDirectory: false },
+    ];
+
+    for (let cut = 0; cut <= output.length; cut++) {
+      const { fd, result } = build();
+      fd.print(output.subarray(0, cut));
+      fd.print(output.subarray(cut));
+      fd.exit(0);
+      await expect(result, `cut at byte ${cut}`).resolves.toEqual({ status: "ready", entries: expected });
+    }
+
+    const { fd, result } = build();
+    for (const byte of output) fd.print(Buffer.from([byte]));
+    fd.exit(0);
+    await expect(result).resolves.toEqual({ status: "ready", entries: expected });
   });
 
-  it("keeps answering from a stale listing while it lists again", () => {
-    let now = 0;
-    const processes: FakeFdProcess[] = [];
-    const index = new WorkspaceFileIndex({ list: () => track(processes), isExcluded: () => false, now: () => now, ttlMs: 100 });
-    index.entries();
-    processes[0]!.finish(0, ["old.ts"]);
+  it("stops fd at the first path beyond what may be kept", async () => {
+    const { fd, result } = build({ maxEntries: 2 });
+    fd.print(Buffer.from("a.ts\0b.ts\0"));
+    expect(fd.kill).not.toHaveBeenCalled();
+    fd.print(Buffer.from("c.ts\0d.ts\0"));
 
-    now = 150;
-    expect(index.entries()?.map((entry) => entry.path)).toEqual(["old.ts"]);
-    expect(processes).toHaveLength(2);
-    processes[1]!.finish(0, ["old.ts", "new.ts"]);
-    expect(index.entries()?.map((entry) => entry.path)).toEqual(["old.ts", "new.ts"]);
+    expect(fd.kill).toHaveBeenCalledTimes(1);
+    expect(fd.kill).toHaveBeenCalledWith("SIGKILL");
+    await expect(result).resolves.toEqual({ status: "unavailable", reason: "too-large" });
   });
 
-  it("gives up on a workspace too large to index, and tries again later", () => {
-    let now = 0;
-    const processes: FakeFdProcess[] = [];
-    const index = new WorkspaceFileIndex({ list: () => track(processes), isExcluded: () => false, now: () => now, maxEntries: 2, retryMs: 1_000 });
-    index.entries();
-    processes[0]!.stdout.emit("data", Buffer.from("a.ts\0b.ts\0c.ts\0"));
-
-    expect(processes[0]!.kill).toHaveBeenCalledWith("SIGKILL");
-    expect(index.entries()).toBeUndefined();
-    expect(processes).toHaveLength(1);
-    now = 1_000;
-    index.entries();
-    expect(processes).toHaveLength(2);
+  it("keeps a listing that holds exactly as many paths as allowed", async () => {
+    const { fd, result } = build({ maxEntries: 2 });
+    fd.finish(0, ["a.ts", "b.ts"]);
+    await expect(result).resolves.toMatchObject({ status: "ready", entries: [{ path: "a.ts" }, { path: "b.ts" }] });
   });
 
-  it("leaves out paths search never offers", () => {
-    const processes: FakeFdProcess[] = [];
-    const index = new WorkspaceFileIndex({ list: () => track(processes), isExcluded: (path) => path.startsWith("node_modules/") });
-    index.entries();
-    processes[0]!.finish(0, ["node_modules/x/index.js", "src/", "src/a.ts"]);
-    expect(index.entries()).toMatchObject([{ path: "src", isDirectory: true }, { path: "src/a.ts", isDirectory: false }]);
+  it("stops a listing that takes too long", async () => {
+    vi.useFakeTimers();
+    const { fd, result } = build({ timeoutMs: 50 });
+    fd.print(Buffer.from("a.ts\0"));
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(fd.kill).toHaveBeenCalledWith("SIGKILL");
+    await expect(result).resolves.toEqual({ status: "unavailable", reason: "timeout" });
+  });
+
+  it("reports fd failing or not starting, never a partial listing", async () => {
+    const failed = build();
+    failed.fd.finish(2, ["a.ts"]);
+    await expect(failed.result).resolves.toEqual({ status: "unavailable", reason: "fd-error" });
+
+    const notStarted = build();
+    notStarted.fd.emit("error", new Error("spawn fd ENOENT"));
+    await expect(notStarted.result).resolves.toEqual({ status: "unavailable", reason: "fd-error" });
+  });
+
+  it("rejects an aborted listing only once fd has exited", async () => {
+    const controller = new AbortController();
+    const { fd, result } = build({ signal: controller.signal });
+    fd.kill.mockImplementation(() => true);
+    const settled = vi.fn();
+    result.then(settled, settled);
+    fd.print(Buffer.from("a.ts\0"));
+
+    controller.abort();
+    expect(fd.kill).toHaveBeenCalledWith("SIGKILL");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(settled).not.toHaveBeenCalled();
+
+    fd.exit(null);
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("does not start fd for a listing aborted beforehand", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const list = vi.fn();
+    await expect(buildWorkspaceFileIndex({ list, maxEntries: 1, timeoutMs: 1, signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe("ranking a workspace file listing", () => {
+  it("finds a name containing the query anywhere, past the weak matches that fill fd's cap", async () => {
+    const entries = listing([
+      ...Array.from({ length: MAX_FD_RESULTS * 4 }, (_, index) => `vendor/n${index}/t/i/m/e.ts`),
+      "src/core/SessionRuntime.ts",
+    ]);
+    expect((await rank(entries, { query: "ntime.ts", limit: 3 }))?.[0]).toMatchObject({ path: "src/core/SessionRuntime.ts" });
+    expect((await rank(entries, { query: "Runtime", prefix: "src/core/", limit: 3 }))?.map((item) => item.path)).toEqual(["src/core/SessionRuntime.ts"]);
   });
 
   it("stops ranking a large listing when a newer query arrives", async () => {
-    const entries = Array.from({ length: 50_000 }, (_, index) => ({ path: `f${index}.ts`, lowerPath: `f${index}.ts`, isDirectory: false }));
-    await expect(rankIndexedEntries(entries, "f", "", 5, new Set(), () => true)).resolves.toBeUndefined();
-    await expect(rankIndexedEntries(entries, "f", "", 5, new Set(), () => false)).resolves.toHaveLength(5);
+    const entries = listing(Array.from({ length: 50_000 }, (_, index) => `f${index}.ts`));
+    await expect(rank(entries, { query: "f", cancelled: () => true })).resolves.toBeUndefined();
+    await expect(rank(entries, { query: "f", cancelled: () => false })).resolves.toHaveLength(5);
   });
 
   it("orders an empty query by path length, boosted paths first", async () => {
-    const entries = ["a/b/c/long.ts", "short.ts", "mid/file.ts", "z/zz/zzz/boosted.ts"].map((path) => ({ path, lowerPath: path, isDirectory: false }));
-    const ranked = await rankIndexedEntries(entries, "", "", 2, new Set(["z/zz/zzz/boosted.ts"]));
+    const entries = listing(["a/b/c/long.ts", "short.ts", "mid/file.ts", "z/zz/zzz/boosted.ts"]);
+    const ranked = await rank(entries, { limit: 2, boosts: new Set(["z/zz/zzz/boosted.ts"]) });
     expect(ranked?.map((item) => item.path)).toEqual(["z/zz/zzz/boosted.ts", "short.ts"]);
   });
 
@@ -111,125 +169,42 @@ describe("workspace file index", () => {
 
     // The list fills in listing order, so both orders are tried: a path met after the list is
     // full is the one that can be skipped.
-    for (const listing of [entries, [...entries].reverse()]) {
+    for (const order of [entries, [...entries].reverse()]) {
       for (const limit of [1, 2, 3, 5, 8, entries.length]) {
-        const ranked = await rankIndexedEntries(listing, "", "", limit, boosts);
+        const ranked = await rank(order, { limit, boosts });
         expect(ranked?.map((item) => item.path)).toEqual(everyPathRanked.slice(0, limit));
       }
     }
   });
 
   it("limits a query to its directory whatever case the query names it in", async () => {
-    const entries = ["src/components/Card.ts", "srcs/components/Other.ts", "docs/src/components.md"]
-      .map((path) => ({ path, lowerPath: path.toLowerCase(), isDirectory: false }));
-    const ranked = await rankIndexedEntries(entries, "SRC/comp", "SRC/", 5, new Set());
+    const entries = listing(["src/components/Card.ts", "srcs/components/Other.ts", "docs/src/components.md"]);
+    const ranked = await rank(entries, { query: "SRC/comp", prefix: "SRC/" });
     expect(ranked?.map((item) => item.path)).toEqual(["src/components/Card.ts"]);
   });
-});
 
-describe("indexed workspace path search", () => {
-  it("answers from fd per query until the index is ready, then from the index alone", async () => {
-    const processes: FakeFdProcess[] = [];
-    const argumentLists: string[][] = [];
-    const search = new WorkspaceFileSearch({
-      discoverFd: () => Promise.resolve(modernFd),
-      spawnFd: (_command, args) => {
-        argumentLists.push([...args]);
-        return track(processes);
-      },
-    });
+  it("fills the limit when more of the best matches are excluded than the limit holds", async () => {
+    // The excluded paths are the better matches: shorter, with the query at the name's start.
+    const excluded = Array.from({ length: 40 }, (_, index) => `gen/report${index}.ts`);
+    const kept = Array.from({ length: 12 }, (_, index) => `src/features/reports/daily/report${index}.ts`);
+    const unrelated = Array.from({ length: 5_000 }, (_, index) => `lib/module${index}.ts`);
+    const isExcluded = vi.fn((path: string) => path.startsWith("gen/"));
+    const reference = [...excluded, ...kept, ...unrelated]
+      .filter((path) => !path.startsWith("gen/"))
+      .flatMap((path) => rankFileCandidate(path, "report") ?? [])
+      .sort(compareCandidates)
+      .map((candidate) => candidate.path);
 
-    const first = search.search(process.cwd(), "Runtime", 5, new Set(), searchOptions);
-    await vi.waitFor(() => expect(processes).toHaveLength(2));
-    // The listing has no pattern and no cap; the query's own run has both.
-    const listing = argumentLists.findIndex((args) => !args.includes("--max-results"));
-    const query = 1 - listing;
-    expect(argumentLists[query]).toContain("--max-results");
-    processes[query]!.finish(0, ["src/core/SessionRuntime.ts"]);
-    await expect(first).resolves.toMatchObject([{ path: "src/core/SessionRuntime.ts" }]);
-
-    processes[listing]!.finish(0, largeListing);
-    const second = await search.search(process.cwd(), "ntime.ts", 5, new Set(), searchOptions);
-    expect(second[0]).toMatchObject({ path: "src/core/SessionRuntime.ts" });
-    expect(processes).toHaveLength(2);
-    search.dispose();
-  });
-
-  it("finds a directory's files when the query names the directory in another case", async () => {
-    // A case-insensitive file system accepts "SRC/" for "src/", and fd lists the name on disk.
-    // The directory here is "SRC" so the query resolves on any file system.
-    const cwd = await mkdtemp(join(tmpdir(), "frostpi-file-index-"));
-    const processes: FakeFdProcess[] = [];
-    const argumentLists: string[][] = [];
-    const search = new WorkspaceFileSearch({
-      discoverFd: () => Promise.resolve(modernFd),
-      spawnFd: (_command, args) => {
-        argumentLists.push([...args]);
-        return track(processes);
-      },
-    });
-    try {
-      await mkdir(join(cwd, "SRC"));
-      const first = search.search(cwd, "SRC/co", 5, new Set(), searchOptions);
-      await vi.waitFor(() => expect(processes).toHaveLength(2));
-      const listing = argumentLists.findIndex((args) => !args.includes("--max-results"));
-      processes[1 - listing]!.finish(0, []);
-      await first;
-
-      processes[listing]!.finish(0, ["src/", "src/components/", "src/components/Card.ts", "docs/src/components.md"]);
-      const fromListing = await search.search(cwd, "SRC/co", 5, new Set(), searchOptions);
-      expect(fromListing.map((candidate) => candidate.path)).toEqual(["src/components", "src/components/Card.ts"]);
-      expect(processes).toHaveLength(2);
-    } finally {
-      search.dispose();
-      await rm(cwd, { recursive: true, force: true });
+    // The result must not depend on where the excluded paths sit in the listing.
+    for (const paths of [[...excluded, ...unrelated, ...kept], [...kept, ...unrelated, ...excluded]]) {
+      for (const limit of [1, 5, 12, 20]) {
+        isExcluded.mockClear();
+        const ranked = await rank(listing(paths), { query: "report", limit, isExcluded });
+        expect(ranked?.map((item) => item.path)).toEqual(reference.slice(0, limit));
+        // The check may read the file system, so paths that cannot be offered are not asked about.
+        expect(isExcluded.mock.calls.every(([path]) => path.includes("report"))).toBe(true);
+        expect(isExcluded.mock.calls.length).toBeLessThanOrEqual(excluded.length + kept.length);
+      }
     }
   });
-
-  it("keeps the listings of the four workspaces searched last and stops the oldest one's", async () => {
-    const processes: FakeFdProcess[] = [];
-    const argumentLists: string[][] = [];
-    const search = new WorkspaceFileSearch({
-      discoverFd: () => Promise.resolve(modernFd),
-      spawnFd: (_command, args) => {
-        argumentLists.push([...args]);
-        return track(processes);
-      },
-    });
-    const workspaces = ["/w1", "/w2", "/w3", "/w4", "/w5"];
-    for (const [index, cwd] of workspaces.entries()) {
-      const pending = search.search(cwd, "", 5, new Set(), searchOptions);
-      // Each workspace starts its listing and the query's own run; only the latter ends.
-      await vi.waitFor(() => expect(processes).toHaveLength((index + 1) * 2));
-      const queryRun = [index * 2, index * 2 + 1].find((at) => argumentLists[at]!.includes("--max-results"))!;
-      processes[queryRun]!.finish(0, []);
-      await pending;
-    }
-
-    const listingOf = (cwd: string): FakeFdProcess => processes[argumentLists.findIndex((args) => !args.includes("--max-results") && args.includes(cwd))]!;
-    expect(listingOf("/w1").kill).toHaveBeenCalledWith("SIGKILL");
-    for (const cwd of workspaces.slice(1)) expect(listingOf(cwd).kill).not.toHaveBeenCalled();
-    search.dispose();
-  });
 });
-
-function track(processes: FakeFdProcess[]): ChildProcess {
-  const process = new FakeFdProcess();
-  processes.push(process);
-  return process as unknown as ChildProcess;
-}
-
-class FakeFdProcess extends EventEmitter {
-  readonly stdout = new PassThrough();
-  readonly stderr = new PassThrough();
-  readonly kill = vi.fn(() => {
-    queueMicrotask(() => this.emit("close", null));
-    return true;
-  });
-
-  /** Emits stdout synchronously, as the listing's `data` handler expects to see it before close. */
-  finish(code: number, paths: readonly string[]): void {
-    this.stdout.emit("data", Buffer.from(paths.map((path) => `${path}\0`).join("")));
-    this.emit("close", code);
-  }
-}

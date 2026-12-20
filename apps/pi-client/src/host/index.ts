@@ -46,6 +46,7 @@ export {
 export { buildSessionQuickPickItems, pickPiSession } from "./catalog/SessionCatalogPicker.js";
 export { pickBranchEnd, pickBranchSummary, confirmDraftReplacement } from "./pickers/SessionTreePicker.js";
 export { WorkspaceFileSearch } from "./file-search/WorkspaceFileSearch.js";
+export { WORKSPACE_FILE_INDEX_LIMITS, WorkspaceFileIndexCache } from "./file-search/WorkspaceFileIndexCache.js";
 export {
   parseFdOutput,
   rankFileCandidate,

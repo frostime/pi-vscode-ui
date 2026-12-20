@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { isWorkspacePathExcluded, WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
 import { MAX_FD_RESULTS, type WorkspaceFileSearchOptions } from "../../src/host/file-search/fdArgs.js";
 import { parseFdVersion, type FdExecutable } from "../../src/host/file-search/fdExecutable.js";
+import { WORKSPACE_FILE_INDEX_LIMITS, WorkspaceFileIndexCache } from "../../src/host/file-search/WorkspaceFileIndexCache.js";
+import { fakeFdSpawner } from "../fixtures/fakeFd.js";
 
 const temporaryDirectories: string[] = [];
 const searchOptions: WorkspaceFileSearchOptions = {
@@ -39,7 +41,6 @@ describe("workspace path search", () => {
         return process as unknown as ChildProcess;
       },
       onLegacyFd,
-      indexFiles: false,
     });
 
     const first = search.search(process.cwd(), "", 20, new Set(), searchOptions);
@@ -161,6 +162,221 @@ describe("workspace path search", () => {
   });
 });
 
+describe("workspace path search with the Host's listings", () => {
+  const cached: WorkspaceFileSearchOptions = { ...searchOptions, useIndexCache: true };
+  /** A tree whose weak matches for "ntime" fill fd's result cap before the file the user means. */
+  const largeListing = [
+    ...Array.from({ length: MAX_FD_RESULTS * 4 }, (_, index) => `vendor/n${index}/t/i/m/e.ts`),
+    "src/core/SessionRuntime.ts",
+  ];
+
+  function host() {
+    const fd = fakeFdSpawner();
+    const clock = { now: 0 };
+    const cache = new WorkspaceFileIndexCache({ logger: { error: vi.fn() }, spawnFd: fd.spawnFd, now: () => clock.now });
+    const connection = (): WorkspaceFileSearch => new WorkspaceFileSearch({
+      discoverFd: () => Promise.resolve(modernFd),
+      spawnFd: fd.spawnFd,
+      indexCache: cache,
+    });
+    /** Runs one query to its end on a workspace not listed yet, and finishes the listing it started. */
+    const list = async (search: WorkspaceFileSearch, cwd: string, paths: readonly string[]): Promise<void> => {
+      const started = fd.processes.length;
+      const pending = search.search(cwd, "", 1, new Set(), cached);
+      await vi.waitFor(() => expect(fd.processes).toHaveLength(started + 2));
+      const runs = fd.processes.slice(started);
+      runs.find((run) => !run.isListing)!.finish(0);
+      await pending;
+      runs.find((run) => run.isListing)!.finish(0, paths);
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    return { fd, clock, cache, connection, list };
+  }
+
+  it("runs fd for every query and lists nothing unless the query asks for the listing", async () => {
+    const { fd, connection } = host();
+    const search = connection();
+
+    for (const options of [searchOptions, { ...searchOptions, useIndexCache: false }]) {
+      const started = fd.processes.length;
+      const result = search.search("/w", "ntime.ts", 5, new Set(), options);
+      await vi.waitFor(() => expect(fd.processes).toHaveLength(started + 1));
+      // The capped fuzzy run is completed by the run for names containing the query.
+      fd.processes[started]!.finish(0, Array.from({ length: MAX_FD_RESULTS }, (_, index) => `vendor/n${index}/t/i/m/e.ts`));
+      await vi.waitFor(() => expect(fd.processes).toHaveLength(started + 2));
+      fd.processes[started + 1]!.finish(0, ["src/core/SessionRuntime.ts"]);
+      expect((await result)[0]).toMatchObject({ path: "src/core/SessionRuntime.ts" });
+    }
+
+    expect(fd.processes).toHaveLength(4);
+    expect(fd.listings()).toEqual([]);
+  });
+
+  it("answers from fd until the workspace is listed, then from the listing alone", async () => {
+    const { fd, connection } = host();
+    const search = connection();
+
+    const first = search.search("/w", "Runtime", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(2));
+    expect(fd.listings()).toHaveLength(1);
+    fd.queries()[0]!.finish(0, ["src/core/SessionRuntime.ts"]);
+    await expect(first).resolves.toMatchObject([{ path: "src/core/SessionRuntime.ts" }]);
+
+    fd.listings()[0]!.finish(0, largeListing);
+    const second = await search.search("/w", "ntime.ts", 5, new Set(), cached);
+    expect(second[0]).toMatchObject({ path: "src/core/SessionRuntime.ts" });
+    expect(fd.processes).toHaveLength(2);
+  });
+
+  it("follows each query's own choice on one Connection, and keeps the listing while a query goes without it", async () => {
+    const { fd, connection, list } = host();
+    const search = connection();
+    await list(search, "/w", ["src/listed.ts"]);
+    expect(fd.processes).toHaveLength(2);
+
+    await expect(search.search("/w", "listed", 5, new Set(), cached)).resolves.toMatchObject([{ path: "src/listed.ts" }]);
+    expect(fd.processes).toHaveLength(2);
+
+    const withoutListing = search.search("/w", "listed", 5, new Set(), searchOptions);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(3));
+    expect(fd.processes[2]!.isListing).toBe(false);
+    fd.processes[2]!.finish(0, ["src/from-fd.ts"]);
+    await expect(withoutListing).resolves.toMatchObject([]);
+
+    await expect(search.search("/w", "listed", 5, new Set(), cached)).resolves.toMatchObject([{ path: "src/listed.ts" }]);
+    expect(fd.processes).toHaveLength(3);
+  });
+
+  it("finds a directory's files when the query names the directory in another case", async () => {
+    // A case-insensitive file system accepts "SRC/" for "src/", and fd lists the name on disk.
+    // The directory here is "SRC" so the query resolves on any file system.
+    const cwd = mkdtempSync(join(tmpdir(), "frostpi-file-index-"));
+    temporaryDirectories.push(cwd);
+    mkdirSync(join(cwd, "SRC"));
+    const { connection, list, fd } = host();
+    const search = connection();
+    await list(search, cwd, ["src/", "src/components/", "src/components/Card.ts", "docs/src/components.md"]);
+
+    const fromListing = await search.search(cwd, "SRC/co", 5, new Set(), cached);
+    expect(fromListing.map((candidate) => candidate.path)).toEqual(["src/components", "src/components/Card.ts"]);
+    expect(fd.processes).toHaveLength(2);
+  });
+
+  it("applies a conditional files.exclude rule to the listing and still fills the limit", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "frostpi-file-index-"));
+    temporaryDirectories.push(cwd);
+    // Compiled files sit beside their sources and match the query better than the files kept.
+    const compiled = Array.from({ length: 8 }, (_, index) => `view${index}.js`);
+    for (const path of compiled) writeFileSync(join(cwd, path.replace(".js", ".ts")), "");
+    const kept = ["src/pages/view-list.js", "src/pages/view-detail.js", "src/pages/view-edit.js"];
+    const { connection, list } = host();
+    const search = connection();
+    await list(search, cwd, [...compiled, ...kept]);
+
+    const options = { ...cached, excludeRules: [{ pattern: "**/*.js", when: "$(basename).ts" }] };
+    const result = await search.search(cwd, "view", 3, new Set(), options);
+    expect(result.map((candidate) => candidate.path).sort()).toEqual([...kept].sort());
+  });
+
+  it("asks fd when the listing has no match, and has the workspace listed again only when fd finds one", async () => {
+    const { fd, clock, connection, list } = host();
+    const search = connection();
+    await list(search, "/w", ["src/old.ts"]);
+    clock.now = WORKSPACE_FILE_INDEX_LIMITS.minRefreshIntervalMs;
+
+    // A mistyped name: fd finds nothing either, and that is no reason to list again.
+    const mistyped = search.search("/w", "odl", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(3));
+    fd.processes[2]!.finish(0);
+    await expect(mistyped).resolves.toEqual([]);
+    expect(fd.listings()).toHaveLength(1);
+
+    // A file created since the listing: fd finds it, so the listing is behind.
+    const created = search.search("/w", "fresh", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(4));
+    expect(fd.processes[3]!.isListing).toBe(false);
+    fd.processes[3]!.finish(0, ["src/fresh.ts"]);
+    await expect(created).resolves.toMatchObject([{ path: "src/fresh.ts" }]);
+    expect(fd.listings()).toHaveLength(2);
+
+    // While that listing runs, the next such query is answered by fd without starting another.
+    const again = search.search("/w", "fresh", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(6));
+    fd.processes[5]!.finish(0, ["src/fresh.ts"]);
+    await expect(again).resolves.toMatchObject([{ path: "src/fresh.ts" }]);
+    expect(fd.listings()).toHaveLength(2);
+  });
+
+  it("leaves the decision to list again to the listings' owner", async () => {
+    const getOrRefresh = vi.fn(() => [{ path: "src/old.ts", lowerPath: "src/old.ts", isDirectory: false }]);
+    const requestRefresh = vi.fn();
+    const fd = fakeFdSpawner();
+    const search = new WorkspaceFileSearch({ discoverFd: () => Promise.resolve(modernFd), spawnFd: fd.spawnFd, indexCache: { getOrRefresh, requestRefresh } });
+
+    for (const [found, requests] of [[[], 0], [["src/fresh.ts"], 1], [["src/fresh.ts"], 2]] as const) {
+      const result = search.search("/w", "fresh", 5, new Set(), cached);
+      const run = fd.processes.length;
+      await vi.waitFor(() => expect(fd.processes).toHaveLength(run + 1));
+      fd.processes[run]!.finish(0, found);
+      await result;
+      expect(requestRefresh).toHaveBeenCalledTimes(requests);
+    }
+    expect(requestRefresh).toHaveBeenLastCalledWith({ fd: modernFd, cwd: "/w", options: cached });
+
+    // Nothing typed: an empty listing is an empty workspace, and fd is not asked.
+    getOrRefresh.mockReturnValue([]);
+    await expect(search.search("/w", "", 5, new Set(), cached)).resolves.toEqual([]);
+    expect(fd.processes).toHaveLength(3);
+  });
+
+  it("shares one listing between Connections, and cancels only the Connection that typed again or closed", async () => {
+    const { fd, connection } = host();
+    const sidebar = connection();
+    const tab = connection();
+
+    const fromSidebar = sidebar.search("/w", "one", 5, new Set(), cached);
+    const fromTab = tab.search("/w", "two", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.queries()).toHaveLength(2));
+    expect(fd.listings()).toHaveLength(1);
+    const [sidebarRun, tabRun] = fd.queries();
+
+    // The sidebar types again, then closes: the tab's run and the shared listing go on.
+    const retyped = sidebar.search("/w", "three", 5, new Set(), cached);
+    await vi.waitFor(() => expect(fd.queries()).toHaveLength(3));
+    sidebar.dispose();
+    expect(sidebarRun!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(fd.queries()[2]!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(tabRun!.kill).not.toHaveBeenCalled();
+    expect(fd.listings()[0]!.kill).not.toHaveBeenCalled();
+    await expect(fromSidebar).resolves.toEqual([]);
+    await expect(retyped).resolves.toEqual([]);
+
+    tabRun!.finish(0, ["src/two.ts"]);
+    await expect(fromTab).resolves.toMatchObject([{ path: "src/two.ts" }]);
+    fd.listings()[0]!.finish(0, ["src/two.ts", "src/three.ts"]);
+    await expect(tab.search("/w", "three", 5, new Set(), cached)).resolves.toMatchObject([{ path: "src/three.ts" }]);
+    expect(fd.processes).toHaveLength(4);
+  });
+
+  it("ranks each Connection's query with its own boosts and leaves the shared listing as it was", async () => {
+    const { cache, connection, list } = host();
+    const sidebar = connection();
+    const tab = connection();
+    await list(sidebar, "/w", ["a/card.ts", "b/card.ts", "c/card.ts"]);
+    const listing = cache.getOrRefresh({ fd: modernFd, cwd: "/w", options: cached });
+    const before = structuredClone(listing);
+
+    const [boosted, plain] = await Promise.all([
+      sidebar.search("/w", "card", 3, new Set(["c/card.ts"]), cached),
+      tab.search("/w", "card", 3, new Set(), cached),
+    ]);
+    expect(boosted.map((candidate) => candidate.path)).toEqual(["c/card.ts", "a/card.ts", "b/card.ts"]);
+    expect(plain.map((candidate) => candidate.path)).toEqual(["a/card.ts", "b/card.ts", "c/card.ts"]);
+    expect(cache.getOrRefresh({ fd: modernFd, cwd: "/w", options: cached })).toBe(listing);
+    expect(listing).toEqual(before);
+  });
+});
+
 function searchWithProcesses(processes: FakeFdProcess[], timeoutMs?: number, argumentLists: string[][] = []): WorkspaceFileSearch {
   return new WorkspaceFileSearch({
     discoverFd: () => Promise.resolve(modernFd),
@@ -171,7 +387,6 @@ function searchWithProcesses(processes: FakeFdProcess[], timeoutMs?: number, arg
       return process as unknown as ChildProcess;
     },
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
-    indexFiles: false,
   });
 }
 

@@ -8,15 +8,19 @@ export interface FdEntry {
 }
 
 export function parseFdOutput(output: string): FdEntry[] {
-  return output
-    .split("\0")
-    .filter(Boolean)
-    .map((rawPath) => {
-      const isDirectory = /[\\/]$/.test(rawPath);
-      const path = rawPath.replace(/[\\/]$/, "").replaceAll("\\", "/").replace(/^\.\//, "");
-      return { path, isDirectory };
-    })
-    .filter((entry) => entry.path && !entry.path.startsWith("../"));
+  const entries: FdEntry[] = [];
+  for (const rawPath of output.split("\0")) {
+    const entry = parseFdEntry(rawPath);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+}
+
+/** One path as fd prints it, in the form search offers; undefined for a path search never offers. */
+export function parseFdEntry(rawPath: string): FdEntry | undefined {
+  const isDirectory = /[\\/]$/.test(rawPath);
+  const path = rawPath.replace(/[\\/]$/, "").replaceAll("\\", "/").replace(/^\.\//, "");
+  return path && !path.startsWith("../") ? { path, isDirectory } : undefined;
 }
 
 export function rankFileCandidate(

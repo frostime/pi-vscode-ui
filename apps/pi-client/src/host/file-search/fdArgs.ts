@@ -9,6 +9,12 @@ export interface WorkspaceFileSearchOptions {
   excludeRules: readonly WorkspaceFileExcludeRule[];
   respectIgnoreFiles: boolean;
   followSymlinks: boolean;
+  /**
+   * Answer this query from the Host's cached workspace listing when one is ready. It chooses
+   * where candidates come from, not which paths are searchable, so it is no part of a
+   * listing's identity (`buildFdIndexArguments`). Absent, the query runs fd itself.
+   */
+  useIndexCache?: boolean;
 }
 
 export interface ScopedQuery {
