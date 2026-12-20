@@ -6,6 +6,7 @@ import { ComposerDraftCache } from "@frostime/pi-client/host/bridge/ComposerDraf
 import { WebviewActionDispatcher, type WebviewActionDispatcherDependencies } from "@frostime/pi-client/host/bridge/WebviewActionDispatcher";
 import { WebviewConnection } from "@frostime/pi-client/host/bridge/WebviewConnection";
 import type { WebviewEndpoint } from "@frostime/pi-client/host/bridge/webviewTypes";
+import { WorkspaceFileIndexCache } from "@frostime/pi-client/host/file-search/WorkspaceFileIndexCache";
 import { WorkspaceFileSearch } from "@frostime/pi-client/host/file-search/WorkspaceFileSearch";
 import type { SessionRegistry } from "@frostime/pi-client/host/SessionRegistry";
 import { ComposerExternalEditor } from "../composer/ComposerExternalEditor.js";
@@ -27,6 +28,8 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
   readonly #registry: SessionRegistry;
   readonly #logger: DiagnosticLogger;
   readonly #drafts: ComposerDraftCache;
+  /** One for the window: the sidebar and every Session Tab read the same workspace listings. */
+  readonly #fileIndexCache: WorkspaceFileIndexCache;
   readonly #externalEditor: ComposerExternalEditor;
   readonly #dispatcher: WebviewActionDispatcher;
   readonly #panels: SessionPanelManager;
@@ -42,6 +45,7 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
     this.#logger = logger;
     this.#knownSessionIds = new Set(registry.snapshot().sessions.map((session) => session.id));
     this.#drafts = new ComposerDraftCache(host);
+    this.#fileIndexCache = new WorkspaceFileIndexCache({ logger });
     this.#externalEditor = new ComposerExternalEditor(
       ({ sessionId, text }) => this.#applyExternalEditorText(sessionId, text),
     );
@@ -199,6 +203,8 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
     this.#sidebar?.dispose();
     this.#sidebar = null;
     for (const disposable of this.#disposables) disposable.dispose();
+    // After every Connection: a query still running must end before the listings it reads.
+    this.#fileIndexCache.dispose();
   }
 
   #createConnection(endpoint: WebviewEndpoint): WebviewConnection {
@@ -212,6 +218,7 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
       (sessionId) => this.#hostOwnsDraft(sessionId),
       {
         fileSearch: new WorkspaceFileSearch({
+          indexCache: this.#fileIndexCache,
           onLegacyFd: (fd) => {
             void vscode.window.showWarningMessage(
               `FrostPi found fd ${fd.version}. File completion remains available, but directory suggestions require fd 10.0.0 or newer.`,

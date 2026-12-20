@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import type { DesktopNative, DesktopTransport } from "./desktopNative.js";
-import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
+import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileIndexCache, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
 import type { SessionRegistryOptions } from "@frostime/pi-client/host";
 import type { RuntimeLogger } from "@frostime/pi-client/core/diagnostics/RuntimeLogger";
 import { DesktopDialogs } from "./dialogs.js";
@@ -187,6 +187,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   }, resume, navigation, { runSessionOpening });
   const incoming = host.createEventEmitter<unknown>();
   const visibility = host.createEventEmitter<boolean>();
+  // Desktop's one Connection shows the Sessions of every Project; listings are kept per directory.
+  const fileIndexCache = new WorkspaceFileIndexCache({ logger });
   const connection = new WebviewConnection(registry, {
     surface: { kind: "sidebar" },
     isVisible,
@@ -196,7 +198,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     onDidReceiveMessage: incoming.event,
     onDidChangeVisibility: visibility.event,
   }, dispatcher, drafts, logger, () => false, () => false, {
-    fileSearch: new WorkspaceFileSearch(),
+    fileSearch: new WorkspaceFileSearch({ indexCache: fileIndexCache }),
     readChatTypography: () => readChatTypography(host.configuration.getConfiguration("chat")),
     readContentMaxWidth: () => readContentMaxWidth(host.configuration.getConfiguration("frostpi")),
   });
@@ -321,6 +323,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await zoomWrites;
     for (const subscription of subscriptions) subscription.dispose();
     connection.dispose(); drafts.dispose(); incoming.dispose(); visibility.dispose();
+    // After the Connection: a query still running must end before the listings it reads.
+    fileIndexCache.dispose();
     await registry.dispose();
     // Registry queues its Memento updates before the file store sees them.
     let metadataNotCaptured = false;

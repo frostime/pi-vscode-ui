@@ -10,6 +10,15 @@ import type { DesktopUpdateNativeView } from "../src/shared/desktopUpdates.js";
 import { DesktopSettingsStore } from "../src/main/settings/DesktopSettingsStore.js";
 import type { DesktopUpdateView } from "../src/shared/desktopUpdates.js";
 import type { DesktopProjectsView } from "../src/shared/desktopBridge.js";
+import type { fakeFdSpawner } from "../../pi-client/test/fixtures/fakeFd.js";
+
+/** The fd runs the backend starts; no test here runs a real fd. */
+const fd = vi.hoisted(() => ({ spawner: undefined as ReturnType<typeof fakeFdSpawner> | undefined }));
+vi.mock("@frostime/pi-client/host/file-search/fdExecutable", async (importOriginal) => {
+  const { fakeFdSpawner: createSpawner, modernFd } = await import("../../pi-client/test/fixtures/fakeFd.js");
+  fd.spawner = createSpawner();
+  return { ...await importOriginal<Record<string, unknown>>(), discoverFdExecutable: () => Promise.resolve(modernFd), spawnFd: fd.spawner.spawnFd };
+});
 
 const disposals: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const dispose of disposals.splice(0).reverse()) await dispose(); });
@@ -219,6 +228,53 @@ describe("Desktop backend assembly", () => {
         && value.message === "Unknown Project action: unknown";
     })).toBe(true));
     expect(native.launch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Desktop workspace file listings", () => {
+  it("lists a Project once for all its Sessions, each Project separately, and stops listing when disposed", async () => {
+    const runs = fd.spawner!;
+    const { backend, send, events, directory, project } = await fixture();
+    await backend.settingsStore.update("frostpi.composer.fileMentions.indexCache", true);
+    const search = async (requestId: string, query: string): Promise<void> => {
+      await send("frostpi:client:in", { type: "searchWorkspaceFiles", bridgeVersion: BRIDGE_VERSION, requestId, sessionId: backend.registry.activeSessionId, query, limit: 5 });
+    };
+    const suggested = (requestId: string): string[] | undefined => events
+      .flatMap((event) => {
+        const reply = event.value as { type?: string; requestId?: string; items?: Array<{ path: string }> } | null;
+        return event.channel === "frostpi:client:out" && reply?.type === "workspaceFileSuggestions" && reply.requestId === requestId ? [reply.items!.map((item) => item.path)] : [];
+      })
+      .at(0);
+
+    const first = await backend.registry.createSession();
+    await search("first", "app");
+    await vi.waitFor(() => expect(runs.processes).toHaveLength(2));
+    expect(runs.listings().map((listing) => listing.cwd)).toEqual([project]);
+    runs.queries()[0]!.finish(0, ["src/app.ts"]);
+    runs.listings()[0]!.finish(0, ["src/app.ts", "src/listed.ts"]);
+    await vi.waitFor(() => expect(suggested("first")).toEqual(["src/app.ts"]));
+
+    // Another Session of the same Project is answered from the listing the first one started.
+    const second = await backend.registry.createSession();
+    expect(second).not.toBe(first);
+    expect(backend.registry.sessionView(second!)?.cwd).toBe(project);
+    await search("second", "listed");
+    await vi.waitFor(() => expect(suggested("second")).toEqual(["src/listed.ts"]));
+    expect(runs.processes).toHaveLength(2);
+
+    // A Session of another Project gets that Project's own listing.
+    const other = await backend.projects.addProject(await mkdtemp(join(directory, "other-")));
+    await send("frostpi:projects:select", other.id);
+    await vi.waitFor(() => expect(backend.projects.selected?.id).toBe(other.id));
+    const third = await backend.registry.createSession();
+    expect(backend.registry.sessionView(third!)?.cwd).toBe(other.cwd);
+    await search("third", "app");
+    await vi.waitFor(() => expect(runs.processes).toHaveLength(4));
+    expect(runs.listings().map((listing) => listing.cwd)).toEqual([project, other.cwd]);
+
+    await backend.dispose();
+    expect(runs.listings()[1]!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(runs.queries()[1]!.kill).toHaveBeenCalledWith("SIGKILL");
   });
 });
 
