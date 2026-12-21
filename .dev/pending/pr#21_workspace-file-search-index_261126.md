@@ -1,8 +1,11 @@
 ---
 created: 2026-11-26
-updated: 2026-11-27
+updated: 2026-12-21
+status: resolved
 source: https://github.com/frostime/pi-vscode-ui/pull/21
 ---
+
+> **状态更新（2026-12-21）**：本记录为 11-26 对 `c38eae1` 的第一轮粗审历史快照，已全部完结并取代。A1–A3 已于 `b87b0aa` 修复，B1–B3 策略已由 [pr-21-feedback.DRAFT.md](../changes/pr-21-workspace-file-search/pr-21-feedback.DRAFT.md) 敲定并在 `dc48032` 落地，已完成 Windows 复测与收尾并合入 `quasi-main`（详见 [PR #21 变更记录](../changes/pr-21-workspace-file-search/README.md)）。保留此文件以保持 PR 评论链接有效。
 
 # PR #21：文件提及搜索索引
 
