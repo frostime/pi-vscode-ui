@@ -28,7 +28,7 @@ export class DesktopProjectNavigation {
   readonly #inputs: NavigationInputs;
   readonly #owners = new Map<string, string>();
   readonly #last = new Map<string, string>();
-  readonly #scope = new AsyncLocalStorage<string>();
+  readonly #scope = new AsyncLocalStorage<{ projectId: string; startRevision: number }>();
   readonly #opening = new Map<string, number>();
   readonly #removing = new Set<string>();
   readonly #persistence: SessionPersistence;
@@ -143,13 +143,40 @@ export class DesktopProjectNavigation {
     await this.selectProject(owner, sessionId);
   }
 
-  async run(work: () => Promise<string | undefined>): Promise<string | undefined> {
-    const projectId = this.#inputs.projects.selected?.id;
-    if (!projectId) return work();
+  /** Project explicitly targeted by an in-flight New/Resume scope, if any. */
+  get scopedProjectId(): string | undefined {
+    return this.#scope.getStore()?.projectId;
+  }
+
+  async createSessionInProject(projectId: string, work: () => Promise<string | undefined>): Promise<string | undefined> {
+    if (this.#disposed) return undefined;
+    const { projects, registry } = this.#inputs;
+    if (!projects.list().some((project) => project.id === projectId)) throw new Error("This Desktop Project is no longer available.");
     if (this.#removing.has(projectId)) throw new Error("This Project is being removed.");
+    if (projects.selected?.id !== projectId) {
+      const revision = ++this.#selectionRevision;
+      this.#rememberActive();
+      // Skip activating the target Project's previous Session so direct creation
+      // never flashes an old conversation before the new Session opens.
+      await registry.clearActiveSession();
+      if (this.#disposed || revision !== this.#selectionRevision) return undefined;
+      projects.selectProject(projectId);
+      this.#inputs.publish();
+    }
+    return this.run(work, projectId);
+  }
+
+  async run(work: () => Promise<string | undefined>, targetProjectId?: string): Promise<string | undefined> {
+    const projectId = targetProjectId ?? this.#inputs.projects.selected?.id;
+    if (!projectId) return work();
+    if (targetProjectId && !this.#inputs.projects.list().some((project) => project.id === projectId)) {
+      throw new Error("This Desktop Project is no longer available.");
+    }
+    if (this.#removing.has(projectId)) throw new Error("This Project is being removed.");
+    const startRevision = this.#selectionRevision;
     this.#rememberActive();
     this.#opening.set(projectId, (this.#opening.get(projectId) ?? 0) + 1);
-    return this.#scope.run(projectId, async () => {
+    return this.#scope.run({ projectId, startRevision }, async () => {
       try {
         const id = await work();
         if (!this.#disposed && id) this.#claim(id, projectId);
@@ -166,13 +193,22 @@ export class DesktopProjectNavigation {
   /** Registry names the opened identity while its New/Resume action scope is still known. */
   sessionOpened(sessionId: string, sourceSessionId?: string): void {
     if (this.#disposed) return;
+    const scoped = this.#scope.getStore();
     const owner = sourceSessionId ? this.#owners.get(sourceSessionId)
-      : this.#scope.getStore() ?? this.#inputs.projects.selected?.id;
+      : scoped?.projectId ?? this.#inputs.projects.selected?.id;
     if (!owner) return;
     if (sourceSessionId) {
       this.#owners.set(sessionId, owner);
       if (this.#inputs.registry.activeSessionId === sessionId) this.#last.set(owner, sessionId);
-    } else this.#claim(sessionId, owner);
+    } else {
+      // Cross-project Resume runs without switching Projects until a Session actually opens;
+      // move foreground only if the user did not navigate elsewhere while waiting.
+      if (scoped && owner !== this.#inputs.projects.selected?.id && this.#selectionRevision === scoped.startRevision
+        && this.#inputs.projects.list().some((candidate) => candidate.id === owner)) {
+        this.#inputs.projects.selectProject(owner);
+      }
+      this.#claim(sessionId, owner);
+    }
     this.refresh();
   }
 

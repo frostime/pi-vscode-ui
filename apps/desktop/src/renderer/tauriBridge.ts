@@ -39,6 +39,8 @@ export async function connectTauriDesktop(): Promise<void> {
     selectProject: (id) => send("frostpi:projects:select", id),
     moveProject: (id, index) => send("frostpi:projects:move", id, index),
     projectAction: (id, action) => send("frostpi:projects:action", id, action),
+    createProjectSession: (id, ephemeral) => send("frostpi:projects:createSession", id, ephemeral === true),
+    resumeProjectSession: (id) => send("frostpi:projects:resumeSession", id),
     setSidebar: (layout) => send("frostpi:sidebar:set", layout),
     onProjects: (listener) => subscribe("frostpi:projects:view", listener),
     onDialog: (listener) => subscribe("frostpi:dialog:view", listener),

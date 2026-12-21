@@ -11,6 +11,7 @@ import type {
 import type { DesktopInteractions } from "./dialogs.js";
 import type { DesktopResume } from "./DesktopResume.js";
 import type { DesktopProjects } from "./desktopProjects.js";
+import type { DesktopProject } from "../shared/desktopBridge.js";
 import type { DesktopSettingsStore } from "./settings/DesktopSettingsStore.js";
 import { relatedVscodeSettingDefinitions, type DesktopSettingsTarget } from "../shared/desktopSettings.js";
 import { DESKTOP_CLIENT_UI_CAPABILITIES } from "../shared/desktopCapabilities.js";
@@ -20,6 +21,8 @@ export interface DesktopHostOptions {
   native: DesktopNative;
   isVisible: () => boolean;
   projects: DesktopProjects;
+  /** Optional scoped Project resolver for cross-project New/Resume without mutating selection. */
+  activeWorkspaceProject?: () => DesktopProject | null | undefined;
   /** Renderer-bridge quick pick/input (DesktopDialogs). */
   interactions: DesktopInteractions;
   /** Tracks only interactions inside the Desktop Resume action's async scope. */
@@ -94,9 +97,9 @@ export function createDesktopHost(options: DesktopHostOptions): ClientHost {
     workspace: {
       // Every registered Project root stays a stable workspaceFolder across anchor changes.
       getWorkspaceFolders: () => options.projects.list().map((project) => desktopFolder(project.cwd, project.name)),
-      // Explicit selected Project; nothing falls back implicitly.
+      // Explicit selected Project (or scoped New/Resume Project); nothing falls back implicitly.
       activeWorkspaceFolder: () => {
-        const selected = options.projects.selected;
+        const selected = options.activeWorkspaceProject?.() ?? options.projects.selected;
         return selected ? desktopFolder(selected.cwd, selected.name) : undefined;
       },
     },

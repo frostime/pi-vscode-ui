@@ -106,9 +106,10 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     resume.hide();
   };
   const isVisible = () => !disposed && transport.visible();
+  let activeWorkspaceProject = (): DesktopProjects["selected"] => projects.selected;
   const host = createDesktopHost({
     isVisible,
-    native, projects, interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
+    native, projects, activeWorkspaceProject: () => activeWorkspaceProject(), interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
     clientVersion: options.clientVersion,
     openSettings: (target) => {
       if (disposed) return Promise.reject(new DesktopSettingsError("The Desktop settings window is closed."));
@@ -133,6 +134,10 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
       connection.post({ type: "toast", level: "error", message: "Could not save or restore Desktop navigation. Check the Project directory and state.json." });
     },
   });
+  activeWorkspaceProject = () => {
+    const scopedId = navigation.scopedProjectId;
+    return scopedId ? projects.list().find((candidate) => candidate.id === scopedId) ?? null : projects.selected;
+  };
   const drafts = new ComposerDraftCache(host);
   const unsupportedEditor = (): never => { throw new Error("Editor tabs are not supported in Desktop."); };
   // Session admission and update projection. This closure is the only owner of
@@ -286,6 +291,18 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     const project = projects.list().find((candidate) => candidate.id === id);
     if (!project) throw new Error("This Desktop Project is no longer available.");
     await projectActions.run(action, project.cwd, project.id);
+  });
+  listen("frostpi:projects:createSession", async (id, ephemeral) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    await runSessionOpening(() => navigation.createSessionInProject(id, () => registry.createSession(ephemeral === true)));
+    resume.hide();
+  });
+  listen("frostpi:projects:resumeSession", async (id) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    const project = projects.list().find((candidate) => candidate.id === id);
+    if (!project) throw new Error("This Desktop Project is no longer available.");
+    await runSessionOpening(() =>
+      resume.run(() => navigation.run(() => registry.resumeSession(), project.id), project).catch(() => undefined));
   });
   listen("frostpi:sidebar:set", (layout) => navigation.setSidebar(layout));
   listen("frostpi:dialog:response", (id, value) => interactions.respond(id, value));

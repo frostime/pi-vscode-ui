@@ -6,7 +6,8 @@ export const DESKTOP_TRANSPORT_BLOCKED_CHANNEL = "frostpi:transport:blocked";
 /** Finite renderer-to-host routes. Native requests use a separate parent/child-only protocol. */
 export const desktopRequestChannels = [
   "frostpi:client:in", "frostpi:projects:request", "frostpi:projects:add", "frostpi:projects:remove",
-  "frostpi:projects:select", "frostpi:projects:move", "frostpi:projects:action", "frostpi:sidebar:set",
+  "frostpi:projects:select", "frostpi:projects:move", "frostpi:projects:action",
+  "frostpi:projects:createSession", "frostpi:projects:resumeSession", "frostpi:sidebar:set",
   "frostpi:dialog:response", "frostpi:resume:request", "frostpi:resume:show", "frostpi:resume:dismiss",
   "frostpi:settings:action", "frostpi:updates:action", "frostpi:zoom",
 ] as const;
