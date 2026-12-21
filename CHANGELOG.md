@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Direct per-Project `+` new-session button on Desktop Project rows, inline Stop/Restart and Close controls on Desktop sidebar Session rows, and a centered New/Resume Project picker (`Ctrl+N`, sidebar Sessions header, or top bar when collapsed).
+- Direct per-Project `+` new-session button on Desktop Project rows, inline Stop/Restart and Close controls on Desktop sidebar Session rows, and a centered New/Resume Project picker (from the sidebar Sessions header or the top bar when collapsed).
 
 ### Changed
 

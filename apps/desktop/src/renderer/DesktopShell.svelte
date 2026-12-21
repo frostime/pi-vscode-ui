@@ -676,7 +676,7 @@
               <button type="button" class="icon-button" title="Resume session…" aria-label="Resume session" onclick={() => launch("resume")}>
                 <span class="codicon codicon-history" aria-hidden="true"></span>
               </button>
-              <button type="button" class="icon-button" title="New session… (Ctrl+N)" aria-label="New session" onclick={() => launch("new")}>
+              <button type="button" class="icon-button" title="New session…" aria-label="New session" onclick={() => launch("new")}>
                 <span class="codicon codicon-add" aria-hidden="true"></span>
               </button>
             </div>
@@ -794,7 +794,7 @@
 
       <div class="bar-trailing">
         {#if !sidebarAvailable && view.projects.length > 0}
-          <button type="button" class="bar-button bar-quick-action" title="New session… (Ctrl+N)" aria-label="New session" onclick={() => launch("new")}>
+          <button type="button" class="bar-button bar-quick-action" title="New session…" aria-label="New session" onclick={() => launch("new")}>
             <span class="codicon codicon-add" aria-hidden="true"></span>
             {#if !narrow}<span>New</span>{/if}
           </button>

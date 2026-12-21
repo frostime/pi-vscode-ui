@@ -63,14 +63,6 @@
     const unsubscribeSettings = window.frostpiDesktop.onSettings(applySettings);
     const unsubscribeOpenSettings = window.frostpiDesktop.onOpenSettings(showSettings);
     const unsubscribeUpdates = window.frostpiDesktop.onUpdates((value) => updatesView = value);
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
-      if (event.key.toLowerCase() !== "n") return;
-      if (settingsOpen || transportBlocked || request !== null || resume?.visible || projects.projects.length === 0) return;
-      event.preventDefault();
-      openLauncher("new");
-    };
-    window.addEventListener("keydown", handleShortcut);
     if (initialSettings) {
       applySettings(initialSettings);
       settingsOpen = initialSettings.firstRun || Boolean(initialSettings.error);
@@ -80,7 +72,6 @@
     // Explicit local status read; checking and downloading stay user actions.
     void updateAction({ type: "read" });
     return () => {
-      window.removeEventListener("keydown", handleShortcut);
       unsubscribeTransport(); unsubscribeProjects(); unsubscribeDialog(); unsubscribeResume(); unsubscribeSettings(); unsubscribeOpenSettings(); unsubscribeUpdates();
     };
   });
