@@ -132,7 +132,7 @@ export async function rankIndexedEntries(
   entries: readonly IndexedEntry[],
   { query, prefix, limit, boosts, isExcluded, cancelled = () => false }: IndexedQuery,
 ): Promise<WorkspaceFileCandidateView[] | undefined> {
-  const needle = query.trim().toLowerCase();
+  const needle = query.trim().replaceAll("\\", "/").toLowerCase();
   const lowerPrefix = prefix.toLowerCase();
   const top: WorkspaceFileCandidateView[] = [];
   for (let index = 0; index < entries.length; index++) {

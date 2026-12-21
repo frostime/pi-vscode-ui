@@ -21,7 +21,10 @@ vi.mock("@frostime/pi-client/host/file-search/fdExecutable", async (importOrigin
 });
 
 const disposals: Array<() => Promise<void>> = [];
-afterEach(async () => { for (const dispose of disposals.splice(0).reverse()) await dispose(); });
+afterEach(async () => {
+  for (const dispose of disposals.splice(0).reverse()) await dispose();
+  if (fd.spawner) fd.spawner.processes.length = 0;
+});
 async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun = false) {
   const directory = await mkdtemp(join(tmpdir(), "frostpi-backend-test-"));
   disposals.push(() => rm(directory, { recursive: true, force: true }));

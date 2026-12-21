@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BRIDGE_VERSION } from "@frostime/pi-client/shared/bridge/bridgeVersion";
 import type { fakeFdSpawner } from "../../../pi-client/test/fixtures/fakeFd.js";
@@ -61,6 +61,10 @@ vi.mock("vscode", () => ({
 const { SessionWebviewCoordinator, referenceDestinationItems } = await import("../../src/extension/webview-host/SessionWebviewCoordinator.js");
 
 describe("Session Webview coordination", () => {
+  beforeEach(() => {
+    if (fd.spawner) fd.spawner.processes.length = 0;
+  });
+
   it.each([false, true])("restores a visible Session Tab with startOnOpen=%s in its workspace", (startOnOpen) => {
     const session = { id: "saved", title: "Saved", cwd: "/worktrees/feature" };
     const registry = {

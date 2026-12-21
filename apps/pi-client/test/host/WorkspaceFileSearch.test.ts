@@ -262,6 +262,26 @@ describe("workspace path search with the Host's listings", () => {
     expect(fd.processes).toHaveLength(2);
   });
 
+  it("matches Windows-style backslash queries in both the listing and live fd", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "frostpi-file-backslash-"));
+    temporaryDirectories.push(cwd);
+    mkdirSync(join(cwd, "src"));
+    const { connection, list, fd } = host();
+    const search = connection();
+    await list(search, cwd, ["src/", "src/components/", "src/components/Card.ts"]);
+
+    // Answered directly from the listing without falling back to fd or requesting a refresh.
+    const fromListing = await search.search(cwd, "src\\co", 5, new Set(), cached);
+    expect(fromListing.map((candidate) => candidate.path)).toEqual(["src/components", "src/components/Card.ts"]);
+    expect(fd.processes).toHaveLength(2);
+
+    // Live fd ranks the same backslash query identically when the cache is off.
+    const live = search.search(cwd, "src\\co", 5, new Set(), searchOptions);
+    await vi.waitFor(() => expect(fd.processes).toHaveLength(3));
+    fd.processes[2]!.finish(0, ["components/", "components/Card.ts"]);
+    await expect(live).resolves.toMatchObject([{ path: "src/components" }, { path: "src/components/Card.ts" }]);
+  });
+
   it("applies a conditional files.exclude rule to the listing and still fills the limit", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "frostpi-file-index-"));
     temporaryDirectories.push(cwd);

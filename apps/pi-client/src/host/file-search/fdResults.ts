@@ -32,7 +32,7 @@ export function rankFileCandidate(
   const normalizedPath = path.replaceAll("\\", "/");
   const name = basename(normalizedPath);
   const directory = dirname(normalizedPath) === "." ? "" : dirname(normalizedPath).replaceAll("\\", "/");
-  const needle = query.trim().toLowerCase();
+  const needle = query.trim().replaceAll("\\", "/").toLowerCase();
   const haystack = normalizedPath.toLowerCase();
   const fileName = name.toLowerCase();
   let score = 0;
