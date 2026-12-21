@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Direct per-Project `+` new-session button on Desktop Project rows, inline Stop/Restart and Close controls on Desktop sidebar Session rows, and a centered New/Resume Project picker (from the sidebar Sessions header or the top bar when collapsed).
+
+### Changed
+
+- Desktop sidebar Sessions list now leaves one empty row of breathing room at the bottom and caps automatic sizing at half the available sidebar height before manual resizing (previously capped at a fixed 240px with tight bottom padding).
+
 ## [0.18.2] - 2026-12-20
 
 ### Added

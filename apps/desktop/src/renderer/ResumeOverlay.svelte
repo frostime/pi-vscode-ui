@@ -4,12 +4,13 @@
   import { quickPickMatches } from "./quickPick.js";
   import VscodeLabel from "./VscodeLabel.svelte";
 
-  let { view, picker, onrespond, onretry, ondismiss }: {
+  let { view, picker, onrespond, onretry, ondismiss, onback }: {
     view: DesktopResumeView;
     picker: Extract<DesktopDialog, { kind: "pick" }> | null;
     onrespond(id: string, value: string | null): void;
     onretry(): void;
     ondismiss(): void;
+    onback?: (() => void) | undefined;
   } = $props();
   let input = $state("");
   let search = $state<HTMLInputElement>();
@@ -109,7 +110,11 @@
     <div class="resume-body">
       {#if view.phase === "failed"}
         <p class="resume-error">{view.error ?? "The saved session could not be opened."}</p>
-        <footer><button type="button" onclick={ondismiss}>Close</button><button type="button" class="primary" onclick={onretry}>Try again</button></footer>
+        <footer>
+          {#if onback}<button type="button" class="back-button" onclick={onback}><span class="codicon codicon-arrow-left" aria-hidden="true"></span> Projects</button>{/if}
+          <button type="button" onclick={ondismiss}>Close</button>
+          <button type="button" class="primary" onclick={onretry}>Try again</button>
+        </footer>
       {:else if picker}
         <div class="resume-search"><span class="codicon codicon-search" aria-hidden="true"></span><input bind:this={search} bind:value={input} aria-label="Search saved sessions" placeholder={picker.placeholder} /></div>
         <div class="resume-choices">
@@ -124,7 +129,14 @@
           {/each}
           {#if !items.some((item) => !item.separator)}<p class="empty">No sessions match this search.</p>{/if}
         </div>
-        <footer class="picker-footer"><span>↑ ↓ move · Enter resume · Esc cancel</span><button type="button" onclick={() => onrespond(picker.id, null)}>Cancel</button></footer>
+        <footer class="picker-footer">
+          {#if onback}
+            <button type="button" class="back-button" onclick={onback}><span class="codicon codicon-arrow-left" aria-hidden="true"></span> Projects</button>
+          {:else}
+            <span>↑ ↓ move · Enter resume · Esc cancel</span>
+          {/if}
+          <button type="button" onclick={() => onrespond(picker.id, null)}>Cancel</button>
+        </footer>
       {:else if view.phase === "choosing"}
         <p class="resume-detail">{view.selection === "file" ? "Choose a session file in the system dialog." : view.selection === "confirmation" ? "Complete the confirmation in the system dialog." : "Waiting for the session list…"}</p>
       {:else}
@@ -170,6 +182,8 @@
   footer button { flex: none; padding: 5px 10px; border: 1px solid var(--frost-border); border-radius: 5px; background: var(--frost-secondary-bg); font-size: calc(var(--font-size-ui) - 1.5px); }
   footer button:hover { background: var(--frost-secondary-hover); }
   footer .primary { color: var(--frost-accent-text); background: var(--frost-accent); }
+  footer .back-button { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; }
+  footer .back-button .codicon { font-size: 13px; }
   .picker-footer { justify-content: space-between; }
   .picker-footer > span { color: var(--frost-muted); font-size: calc(var(--font-size-ui) - 3px); }
   @keyframes resume-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }

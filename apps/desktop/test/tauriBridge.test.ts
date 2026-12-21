@@ -78,4 +78,14 @@ describe("Tauri Desktop update bridge", () => {
     await expect(window.frostpiDesktop.updates({ type: "install" })).resolves.toEqual(view);
     expect(native.invoke).toHaveBeenLastCalledWith("desktop_request", { request: { channel: "frostpi:updates:action", args: [{ type: "install" }] } });
   });
+
+  it("routes direct per-project New and Resume actions over the Desktop project channels", async () => {
+    await connectTauriDesktop(); native.invoke.mockClear();
+    window.frostpiDesktop.createProjectSession("project-2", true);
+    window.frostpiDesktop.resumeProjectSession("project-2");
+    expect(native.invoke.mock.calls.map((call) => (call[1] as { request: unknown }).request)).toEqual([
+      { channel: "frostpi:projects:createSession", args: ["project-2", true] },
+      { channel: "frostpi:projects:resumeSession", args: ["project-2"] },
+    ]);
+  });
 });

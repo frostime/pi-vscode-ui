@@ -331,4 +331,38 @@ describe("Desktop update actions and Session admission", () => {
     ]) await expect(action(forged)).rejects.toThrow(/Invalid Desktop update action/);
     expect(native.updates).not.toHaveBeenCalled();
   });
+
+  it("creates and resumes Sessions for a non-active Project over Desktop channels without disturbing foreground on cancel", async () => {
+    const { backend, directory, events, send } = await fixture();
+    const otherDirectory = await mkdtemp(join(directory, "other-project-"));
+    const other = await backend.projects.addProject(otherDirectory);
+    const firstProject = backend.projects.selected!;
+
+    const initialId = await backend.registry.createSession();
+    await vi.waitFor(() => expect(backend.registry.sessionView(initialId!)?.status).toBe("ready"), { timeout: 5000 });
+
+    // Cross-project Resume scans the target Project and leaves the active Project/Session untouched when cancelled.
+    const dialogId = (): string | undefined => (events.filter((event) => event.channel === "frostpi:dialog:view").at(-1)?.value as { id?: string } | null)?.id;
+    const resuming = send("frostpi:projects:resumeSession", other.id);
+    await vi.waitFor(() => expect(dialogId()).toBeDefined(), { timeout: 5000 });
+    expect(events.filter((event) => event.channel === "frostpi:resume:view").at(-1)?.value)
+      .toMatchObject({ projectId: other.id, project: other.name, cwd: other.cwd });
+    expect(backend.projects.selected?.id).toBe(firstProject.id);
+    expect(backend.registry.activeSessionId).toBe(initialId);
+
+    await send("frostpi:dialog:response", dialogId(), null);
+    await resuming;
+    expect(backend.projects.selected?.id).toBe(firstProject.id);
+    expect(backend.registry.activeSessionId).toBe(initialId);
+
+    // Direct per-Project creation switches to the target Project and creates a temporary Session there.
+    await send("frostpi:projects:createSession", other.id, true);
+    await vi.waitFor(() => expect(backend.projects.selected?.id).toBe(other.id), { timeout: 5000 });
+    await vi.waitFor(() => expect(backend.registry.activeSessionId).toBeTruthy(), { timeout: 5000 });
+    const createdId = backend.registry.activeSessionId!;
+    expect(createdId).not.toBe(initialId);
+    expect(backend.navigation.view.sessionProjects[createdId]).toBe(other.id);
+    expect(backend.registry.sessionView(createdId)?.isEphemeral).toBe(true);
+    expect(backend.registry.sessionView(createdId)?.cwd).toBe(other.cwd);
+  });
 });
