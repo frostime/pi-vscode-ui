@@ -471,6 +471,12 @@
           "default": false,
           "scope": "resource",
           "description": "Follow symbolic links during @ path completion. Off by default: a link to a large directory outside the workspace, or a link loop, can make the search slow or fill it with duplicates."
+        },
+        "frostpi.composer.fileMentions.indexCache": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Keep a list of the workspace's file paths in memory to speed up @ path completion in large workspaces. A file you just created or moved can take a moment to appear."
         }
       }
     }

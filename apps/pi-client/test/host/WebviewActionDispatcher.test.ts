@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
 import { BRIDGE_VERSION } from "../../src/shared/bridge/bridgeVersion.js";
 
 const { WebviewActionDispatcher } = await import("../../src/host/bridge/WebviewActionDispatcher.js");
@@ -410,5 +411,62 @@ describe("unsupported host editor actions", () => {
     });
     await dispatcherWithClipboard.dispatch({ type: "copyText", bridgeVersion: "3.0", text: "hi" } as never, connection);
     expect(posted).toContainEqual(expect.objectContaining({ type: "toast", level: "info" }));
+  });
+});
+
+describe("workspace file search dispatch", () => {
+  it("reads the listing setting of the displayed Session's working directory with every search", async () => {
+    const indexCacheByDirectory: Record<string, boolean> = { "/large": true, "/small": false };
+    const host = {
+      editor: {},
+      configuration: {
+        getConfiguration: (section: string, scope?: string) => ({
+          get: <T>(key: string, fallback: T): T => (
+            section === "frostpi" && key === "composer.fileMentions.indexCache" && scope !== undefined && scope in indexCacheByDirectory
+              ? indexCacheByDirectory[scope] as T
+              : fallback
+          ),
+        }),
+      },
+    };
+    let cwd = "/large";
+    const search = vi.fn<WorkspaceFileSearch["search"]>(() => Promise.resolve([]));
+    const dispatcher = new WebviewActionDispatcher({
+      host: host as never,
+      registry: { hasSession: () => true, sessionView: () => ({ cwd, conversationItems: [] }) } as never,
+      getProxyCredentials: () => Promise.resolve(undefined),
+      logger: { error: vi.fn(), info: vi.fn() },
+      drafts: {} as never,
+      openPanel: vi.fn(),
+      revealPanel: vi.fn(),
+      openComposerEditor: vi.fn(),
+    });
+    // One Connection, as the sidebar is: its Sessions and their settings change under it.
+    const connection = {
+      surface: { kind: "sidebar" as const },
+      sessionId: "session",
+      fileSearch: { search } as never,
+      post: vi.fn(),
+    };
+    const searchOnce = () => dispatcher.dispatch(
+      { type: "searchWorkspaceFiles", bridgeVersion: BRIDGE_VERSION, requestId: "request", sessionId: "session", query: "a", limit: 5 } as never,
+      connection as never,
+    );
+
+    await searchOnce();
+    cwd = "/small";
+    await searchOnce();
+    cwd = "/unconfigured";
+    await searchOnce();
+    indexCacheByDirectory["/small"] = true;
+    cwd = "/small";
+    await searchOnce();
+
+    expect(search.mock.calls.map(([directory, , , , options]) => [directory, options.useIndexCache])).toEqual([
+      ["/large", true],
+      ["/small", false],
+      ["/unconfigured", false],
+      ["/small", true],
+    ]);
   });
 });
