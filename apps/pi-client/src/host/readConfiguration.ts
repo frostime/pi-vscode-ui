@@ -34,6 +34,7 @@ export function readConfiguration(host: ClientHost, scope?: string): FrostPiConf
     fileMentionRespectSearchExclude: config.get<boolean>("composer.fileMentions.respectSearchExclude", defaults["composer.fileMentions.respectSearchExclude"]),
     fileMentionRespectIgnoreFiles: config.get<boolean>("composer.fileMentions.respectIgnoreFiles", defaults["composer.fileMentions.respectIgnoreFiles"]),
     fileMentionFollowSymlinks: config.get<boolean>("composer.fileMentions.followSymlinks", defaults["composer.fileMentions.followSymlinks"]),
+    fileMentionIndexCache: config.get<boolean>("composer.fileMentions.indexCache", defaults["composer.fileMentions.indexCache"]),
   };
 }
 

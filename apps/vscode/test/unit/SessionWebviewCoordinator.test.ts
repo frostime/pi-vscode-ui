@@ -1,5 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { BRIDGE_VERSION } from "@frostime/pi-client/shared/bridge/bridgeVersion";
+import type { fakeFdSpawner } from "../../../pi-client/test/fixtures/fakeFd.js";
+
+/** The fd runs the Host starts; no test here runs a real fd. */
+const fd = vi.hoisted(() => ({ spawner: undefined as ReturnType<typeof fakeFdSpawner> | undefined }));
+
+vi.mock("@frostime/pi-client/host/file-search/fdExecutable", async (importOriginal) => {
+  const { fakeFdSpawner: createSpawner, modernFd } = await import("../../../pi-client/test/fixtures/fakeFd.js");
+  fd.spawner = createSpawner();
+  return {
+    ...await importOriginal<Record<string, unknown>>(),
+    discoverFdExecutable: () => Promise.resolve(modernFd),
+    spawnFd: fd.spawner.spawnFd,
+  };
+});
+
 const vscodeMock = vi.hoisted(() => {
   class EventEmitter<T> {
     readonly listeners = new Set<(value: T) => void>();
@@ -331,6 +347,90 @@ describe("Session Webview coordination", () => {
     coordinator.dispose();
   });
 
+  it("lists a working directory once for the sidebar and every Session Tab, and stops listing when disposed", async () => {
+    const runs = fd.spawner!;
+    const registryEvents = {
+      change: new vscodeMock.EventEmitter<void>(),
+      toast: new vscodeMock.EventEmitter<{ level: "info"; message: string }>(),
+      composer: new vscodeMock.EventEmitter<{ sessionId: string; text: string }>(),
+    };
+    const sessions = new Map(["sidebar", "one", "two"].map((id) => [id, { id, title: id, cwd: "/main", conversationItems: [] }]));
+    sessions.set("elsewhere", { id: "elsewhere", title: "elsewhere", cwd: "/elsewhere", conversationItems: [] });
+    const registry = {
+      activeSessionId: "sidebar",
+      snapshot: () => ({ workspaceName: "workspace", workspacePath: "/main", sessions: [...sessions.values()], activeSessionId: "sidebar", activeSession: sessions.get("sidebar"), piAvailable: true }),
+      sessionView: (sessionId: string) => sessions.get(sessionId) ?? null,
+      hasSession: (sessionId: string) => sessions.has(sessionId),
+      retainProvisionalSession: vi.fn(),
+      onDidChange: registryEvents.change.event,
+      onDidToast: registryEvents.toast.event,
+      onDidSetComposerText: registryEvents.composer.event,
+    };
+    const host = {
+      createEventEmitter: <T>() => new vscodeMock.EventEmitter<T>(),
+      editor: {},
+      configuration: {
+        getConfiguration: () => ({ get: (key: string, fallback: unknown) => key === "composer.fileMentions.indexCache" ? true : fallback }),
+      },
+    };
+    const coordinator = new SessionWebviewCoordinator(registry as never, { error: vi.fn(), info: vi.fn() } as never, {} as never, () => Promise.resolve(undefined), host as never);
+
+    const sidebarMessages: unknown[] = [];
+    let sidebarReceive: (message: unknown) => void = () => undefined;
+    coordinator.attachSidebar({
+      ...sidebarEndpoint(sidebarMessages),
+      onDidReceiveMessage: (listener: (message: unknown) => void) => {
+        sidebarReceive = listener;
+        return { dispose: vi.fn() };
+      },
+    } as never);
+    const openTab = (sessionId: string) => {
+      coordinator.openPanel(sessionId);
+      const panel = vscodeMock.panels.at(-1)!;
+      const receive = panel.webview.onDidReceiveMessage.mock.calls[0]![0];
+      return { panel, messages: panel.messages, receive };
+    };
+    const one = openTab("one");
+    const two = openTab("two");
+    const elsewhere = openTab("elsewhere");
+    const search = (receive: (message: unknown) => void, sessionId: string, requestId: string, query: string): void => {
+      receive({ type: "searchWorkspaceFiles", bridgeVersion: BRIDGE_VERSION, requestId, sessionId, query, limit: 5 });
+    };
+    const suggested = (messages: unknown[], requestId: string): string[] | undefined => messages
+      .flatMap((message) => {
+        const reply = message as { type?: string; requestId?: string; items?: Array<{ path: string }> };
+        return reply.type === "workspaceFileSuggestions" && reply.requestId === requestId ? [reply.items!.map((item) => item.path)] : [];
+      })
+      .at(0);
+
+    search(sidebarReceive, "sidebar", "sidebar-1", "app");
+    search(one.receive, "one", "one-1", "app");
+    search(two.receive, "two", "two-1", "app");
+    await vi.waitFor(() => expect(runs.queries()).toHaveLength(3));
+    expect(runs.listings().map((listing) => listing.cwd)).toEqual(["/main"]);
+    for (const query of runs.queries()) query.finish(0, ["src/app.ts"]);
+    await vi.waitFor(() => expect(suggested(two.messages, "two-1")).toEqual(["src/app.ts"]));
+    runs.listings()[0]!.finish(0, ["src/app.ts", "src/listed.ts"]);
+
+    // Closing one tab leaves the listing to the surfaces that remain.
+    one.panel.dispose();
+    search(sidebarReceive, "sidebar", "sidebar-2", "listed");
+    search(two.receive, "two", "two-2", "listed");
+    await vi.waitFor(() => expect(suggested(sidebarMessages, "sidebar-2")).toEqual(["src/listed.ts"]));
+    await vi.waitFor(() => expect(suggested(two.messages, "two-2")).toEqual(["src/listed.ts"]));
+    expect(runs.processes).toHaveLength(4);
+    expect(runs.listings()[0]!.kill).not.toHaveBeenCalled();
+
+    // A tab on another directory has its own listing; none is left running after disposal.
+    search(elsewhere.receive, "elsewhere", "elsewhere-1", "app");
+    await vi.waitFor(() => expect(runs.processes).toHaveLength(6));
+    const [, listingElsewhere] = runs.listings();
+    expect(listingElsewhere!.cwd).toBe("/elsewhere");
+    coordinator.dispose();
+    expect(listingElsewhere!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(runs.queries().at(-1)!.kill).toHaveBeenCalledWith("SIGKILL");
+  });
+
   it("distinguishes same-titled Sessions by surface and working directory", () => {
     const items = referenceDestinationItems([
       {
@@ -394,7 +494,7 @@ function webview(messages: unknown[]) {
     cspSource: "test",
     options: {},
     asWebviewUri: (uri: unknown) => ({ toString: () => String(uri) }),
-    onDidReceiveMessage: vi.fn(() => ({ dispose: vi.fn() })),
+    onDidReceiveMessage: vi.fn<(listener: (message: unknown) => void) => { dispose(): void }>(() => ({ dispose: vi.fn() })),
     postMessage: vi.fn((message: unknown) => {
       messages.push(message);
       return Promise.resolve(true);

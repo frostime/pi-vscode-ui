@@ -8,15 +8,19 @@ export interface FdEntry {
 }
 
 export function parseFdOutput(output: string): FdEntry[] {
-  return output
-    .split("\0")
-    .filter(Boolean)
-    .map((rawPath) => {
-      const isDirectory = /[\\/]$/.test(rawPath);
-      const path = rawPath.replace(/[\\/]$/, "").replaceAll("\\", "/").replace(/^\.\//, "");
-      return { path, isDirectory };
-    })
-    .filter((entry) => entry.path && !entry.path.startsWith("../"));
+  const entries: FdEntry[] = [];
+  for (const rawPath of output.split("\0")) {
+    const entry = parseFdEntry(rawPath);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+}
+
+/** One path as fd prints it, in the form search offers; undefined for a path search never offers. */
+export function parseFdEntry(rawPath: string): FdEntry | undefined {
+  const isDirectory = /[\\/]$/.test(rawPath);
+  const path = rawPath.replace(/[\\/]$/, "").replaceAll("\\", "/").replace(/^\.\//, "");
+  return path && !path.startsWith("../") ? { path, isDirectory } : undefined;
 }
 
 export function rankFileCandidate(
@@ -46,8 +50,16 @@ export function rankFileCandidate(
   }
 
   if (boosts.has(normalizedPath)) score += 180;
-  score -= Math.min(normalizedPath.length / 8, 60);
+  score -= pathLengthPenalty(normalizedPath);
   return { path: normalizedPath, name, directory, score, isDirectory };
+}
+
+/**
+ * What a candidate's score loses for the length of its path, so that of two equal matches
+ * the shorter path ranks first.
+ */
+export function pathLengthPenalty(path: string): number {
+  return Math.min(path.length / 8, 60);
 }
 
 function pathSegmentStartsWith(path: string, query: string): boolean {

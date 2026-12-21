@@ -520,6 +520,9 @@ export class WebviewActionDispatcher {
           excludeRules: workspaceFileExcludeRules(this.#host, session.cwd, configuration.fileMentionRespectSearchExclude),
           respectIgnoreFiles: configuration.fileMentionRespectIgnoreFiles,
           followSymlinks: configuration.fileMentionFollowSymlinks,
+          // Read with every query: one Connection shows Sessions of several working
+          // directories, and the setting can change while it is open.
+          useIndexCache: configuration.fileMentionIndexCache,
         },
       );
       const specials = [...(this.#host.editor.listEditorMentionSpecials?.(message.query) ?? [])];

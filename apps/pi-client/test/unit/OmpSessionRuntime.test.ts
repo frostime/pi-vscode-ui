@@ -238,7 +238,7 @@ process.on("SIGTERM", () => process.exit(0));
       piExecutable: fake, runtimeCompatibility: "oh-my-pi", piArguments: [], sendOnEnter: true, streamingBehavior: "followUp",
       maxImageBytes: 10 * 1024 * 1024, questionToolEnabled: false, collapseTurnTrace: true, collapseRunningTurnTrace: true,
       startSessionOnOpen: true, diagnosticsLevel: "info", experimentalNotificationsEnabled: false,
-      fileMentionRespectSearchExclude: true, fileMentionRespectIgnoreFiles: true, fileMentionFollowSymlinks: true,
+      fileMentionRespectSearchExclude: true, fileMentionRespectIgnoreFiles: true, fileMentionFollowSymlinks: true, fileMentionIndexCache: false,
       proxy: { mode: "inherit" },
     };
     const runtime = new SessionRuntime("omp", dir, "OMP", () => configuration,
