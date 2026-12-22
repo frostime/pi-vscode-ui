@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Direct per-Project `+` new-session button on Desktop Project rows, inline Stop/Restart and Close controls on Desktop sidebar Session rows, and a centered New/Resume Project picker (from the sidebar Sessions header or the top bar when collapsed).
-- Opt-in `frostpi.composer.fileMentions.indexCache` setting: keeps a Host-shared list of the workspace's file paths in memory across the sidebar and Session Tabs to speed up `@` path completion in large workspaces (off by default; newly created or moved files may take a moment to appear). ([#21](https://github.com/frostime/pi-vscode-ui/pull/21))
+- Opt-in `frostpi.composer.fileMentions.indexCache` setting: keeps a Host-shared list of the workspace's file paths in memory across the sidebar and Session Tabs to speed up `@` path completion in large workspaces (off by default; newly created or moved files may take a moment to appear). ([#21](https://github.com/frostime/pi-vscode-ui/pull/21)).
+- Inspect session context such as system prompt, skills, available tools in context popover panel.
 
 ### Changed
 
