@@ -11,7 +11,7 @@ export const productName = "FrostPi";
 export const targetPlatform = "win32";
 export const targetArch = "x64";
 
-export const piExtensionNames = ["session-tree", "question-tool"];
+export const piExtensionNames = ["session-tree", "question-tool", "inspect-session"];
 
 // Release executables resolve the backend and Pi extensions beside themselves.
 // The development executable and the MSI share these runtime copies.

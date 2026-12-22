@@ -126,6 +126,18 @@ describe("Webview bridge validation", () => {
     }).success).toBe(true);
     expect(webviewToHostSchema.safeParse({
       bridgeVersion: BRIDGE_VERSION,
+      type: "inspectSessionContext",
+      requestId: "context-1",
+      sessionId: "session-1",
+    }).success).toBe(true);
+    expect(webviewToHostSchema.safeParse({
+      bridgeVersion: BRIDGE_VERSION,
+      type: "inspectSessionContext",
+      requestId: "",
+      sessionId: "session-1",
+    }).success).toBe(false);
+    expect(webviewToHostSchema.safeParse({
+      bridgeVersion: BRIDGE_VERSION,
       type: "branchHere",
       sessionId: "session-1",
       entryId: "x".repeat(129),

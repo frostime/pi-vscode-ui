@@ -6,6 +6,8 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   import { bridgeProviderUsageSource } from "./features/provider-usage/bridgeProviderUsageSource";
   import { clientCapabilities } from "./state/clientCapabilities.svelte";
   import { pruneAnnotationReviews } from "./features/annotation-review/annotationReviewStore.svelte";
+  import SessionContextModal from "./features/context-inspector/SessionContextModal.svelte";
+  import { closeContextInspector, contextInspectorSessionId } from "./features/context-inspector/sessionContextClient";
   import OnboardingView from "./features/onboarding/OnboardingView.svelte";
   import PanelShell from "./shell/PanelShell.svelte";
   import SidebarShell from "./shell/SidebarShell.svelte";
@@ -44,6 +46,10 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
           ...(presentation.displayedSession ? [presentation.displayedSession.id] : []),
         ];
     pruneAnnotationReviews(sessionIds);
+    const activeContextId = $contextInspectorSessionId;
+    if (activeContextId && presentation.displayedSession?.id !== activeContextId) {
+      closeContextInspector();
+    }
   });
 </script>
 
@@ -67,6 +73,12 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
       localCommands={localComposerCommands}
       {providerUsageSource}
     />
+  {/if}
+
+  {#if $presentationStore.displayedSession && $contextInspectorSessionId === $presentationStore.displayedSession.id}
+    {#key $presentationStore.displayedSession.id}
+      <SessionContextModal session={$presentationStore.displayedSession} onclose={closeContextInspector} />
+    {/key}
   {/if}
 
   <div class="toast-stack" aria-live="polite">

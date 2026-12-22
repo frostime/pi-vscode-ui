@@ -125,6 +125,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     ...(options.discoverWorkingDirectories ? { discoverWorkingDirectories: options.discoverWorkingDirectories } : {}),
     sessionTreeArtifactPath: join(options.artifacts, "pi-extensions/session-tree.js"),
     questionToolArtifactPath: join(options.artifacts, "pi-extensions/question-tool.js"),
+    inspectSessionArtifactPath: join(options.artifacts, "pi-extensions/inspect-session.js"),
   });
   const navigation = new DesktopProjectNavigation({
     projects, registry, storage: stateStore,
