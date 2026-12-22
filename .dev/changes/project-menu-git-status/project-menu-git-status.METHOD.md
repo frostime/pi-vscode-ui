@@ -8,6 +8,7 @@
 - 详细状态评审原型：[prototypes/project-menu-git-status-prototype.html](prototypes/project-menu-git-status-prototype.html)。
   - 单文件、假数据、无外部依赖；仅用于确认信息层次与交互，不可直接提升为生产代码。
   - 默认显示紧凑菜单；点击顶部状态块打开详情；点击详情里不同 worktree 行可查看 dirty、clean、rebase 冲突三种状态；`Esc`/点击外部/关闭按钮关闭。
+  - Worktrees 列表把主 worktree（main checkout）固定置顶，并以分隔线与 linked worktrees 区分；菜单摘要的 worktree 状态点也按主 worktree 在前的顺序展示。
   - 原型只验证暗色 GitHub 主题下的桌面宽度效果；实际实现需使用 Desktop 既有主题 token，并补查亮色主题与窄宽度。
 - 被放弃的探索方向：常驻菜单列表（A/B/C，信息过密或抢占动作区）、居中灯箱/模糊遮罩弹层（E，对日常速查过重）。
 
@@ -132,4 +133,5 @@ interface DesktopProjectGitDetailView {
 - **detached HEAD、无 upstream、bare/prunable worktree、冻结/被删除目录** 的状态呈现与错误降级尚未逐一验证。
 - **Windows 环境中的 `git` 定位**：PATH/别名/Store 安装差异需要沿用现有可执行文件探测方式，失败时明确显示不可用。
 - **原型只在暗色 GitHub 主题和桌面宽度验证**；实际实现需核对 Desktop 亮色主题与窄窗口（媒体查询/窄布局）下的视觉与可读性。
-- **Worktree 详情行仅预览** 与 **只改右上角菜单** 是当前默认边界；若用户要求改变，需先更新 `TARGET-SPEC.md` 第 5 节再实施。
+- **Worktree 详情行仅预览** 与 **只改右上角菜单** 已由用户确认，作为本轮实现边界；若后续要求改变，先更新 `TARGET-SPEC.md` 再扩展契约。
+- **Worktree 展示顺序**：主 worktree（main checkout）固定置顶并与 linked worktrees 分隔；摘要状态点也保持主 worktree 在前的顺序。

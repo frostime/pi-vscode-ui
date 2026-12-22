@@ -284,6 +284,7 @@
   .files-empty .icon { width: 13px; height: 13px; color: var(--green); }
   .d-wt { padding: 6px 7px; }
   .d-wt .wt-branch { font-size: 12px; }
+  .d-wt-divider { height: 1px; margin: 4px 2px 3px; background: var(--border-soft); }
   .d-wt-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
   .d-wt .wt-sub { margin-top: 1px; gap: 3px; }
   .d-wt .wt-side .diff-stats { font-size: 11px; }
@@ -398,6 +399,13 @@ status.worktrees.<span class="fn">map</span>(readWorktreeSummary)</div>
 <script>
   const worktrees = [
     {
+      id: 'main', folder: 'pi-vscode-ui', branch: 'main', linked: false,
+      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui', upstream: 'origin/main',
+      sync: { ahead: 0, behind: 0 }, diff: { added: 0, deleted: 0 },
+      staged: 0, unstaged: 0, untracked: 0, conflicts: 0, operation: null,
+      files: { staged: [], unstaged: [], untracked: [], conflicts: [] },
+    },
+    {
       id: 'menu-status', folder: 'menu-status', branch: 'feat/project-menu-status', linked: true,
       path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui-wt\\menu-status', upstream: 'origin/feat/project-menu-status',
       sync: { ahead: 2, behind: 1 }, diff: { added: 86, deleted: 14 },
@@ -417,13 +425,6 @@ status.worktrees.<span class="fn">map</span>(readWorktreeSummary)</div>
         ],
         conflicts: [],
       },
-    },
-    {
-      id: 'main', folder: 'pi-vscode-ui', branch: 'main', linked: false,
-      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui', upstream: 'origin/main',
-      sync: { ahead: 0, behind: 0 }, diff: { added: 0, deleted: 0 },
-      staged: 0, unstaged: 0, untracked: 0, conflicts: 0, operation: null,
-      files: { staged: [], unstaged: [], untracked: [], conflicts: [] },
     },
     {
       id: 'fix-123', folder: 'fix-123', branch: 'fix/123-race', linked: true,
@@ -586,6 +587,12 @@ status.worktrees.<span class="fn">map</span>(readWorktreeSummary)</div>
       </div>`).join('')}</div>`;
   }
 
+  function detailWorktreeRows() {
+    const mainCheckout = worktrees.filter((w) => !w.linked);
+    const linked = worktrees.filter((w) => w.linked);
+    return `${mainCheckout.map(detailWorktreeRow).join('')}${mainCheckout.length && linked.length ? '<div class="d-wt-divider" role="presentation"></div>' : ''}${linked.map(detailWorktreeRow).join('')}`;
+  }
+
   function detailWorktreeRow(w) {
     const selected = w.id === state.selected;
     const kind = kindOf(w);
@@ -637,7 +644,7 @@ status.worktrees.<span class="fn">map</span>(readWorktreeSummary)</div>
           </section>
           <section class="detail-worktrees">
             ${sectionHead('Worktrees', `<span class="count">${worktrees.length}</span>`)}
-            <div class="wt-list">${worktrees.map(detailWorktreeRow).join('')}</div>
+            <div class="wt-list">${detailWorktreeRows()}</div>
           </section>
         </div>
       </div>

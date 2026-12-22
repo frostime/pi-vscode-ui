@@ -22,7 +22,7 @@ Desktop 的项目右上角菜单目前只提供动作入口（`Open In`、`Actio
   - `+N −M` 行级差异统计；clean 时显示 `Clean`。
   - 上游同步状态（`↑N ↓M`，无上游或 0 时省略）。
   - 工作区文件状态计数：`staged` / `unstaged` / `untracked`（为 0 的项不显示）；有冲突或进行中的 rebase/merge 等操作时给出明显警示。
-  - worktree 概览：worktree 数量、每个 worktree 的粗略状态点（clean / dirty / conflict），以及 `N dirty · M conflicts` 摘要。
+  - worktree 概览：worktree 数量、每个 worktree 的粗略状态点（clean / dirty / conflict），以及 `N dirty · M conflicts` 摘要；顺序上主 worktree（main checkout）排在首位。
 - 状态块紧凑、可扫读，不列出具体变更文件名；它只负责“一眼确认 + 打开详情”。
 - 原有动作项（`Open In`、`Actions`、`Remove Project`）的顺序、可用性检测、作用域（global / project）与点击行为保持不变。状态数据尚未返回或查询失败时，也不能阻塞动作或导致动作项位置跳变。
 - 第一版只作用于 **Desktop 右上角项目菜单**；侧栏项目行的 `⋯` 菜单暂不复用这套状态块（见第 5 节待确认边界）。
@@ -34,7 +34,7 @@ Desktop 的项目右上角菜单目前只提供动作入口（`Open In`、`Actio
 - 详情内容：
   1. **当前选中 worktree 摘要**：分支、main/linked worktree 标记、worktree 文件夹名与路径、上游分支、ahead/behind、`+N −M` 行数统计、变更分段条、staged/unstaged/untracked/conflict 数量及进行中操作警示。
   2. **Changes**：按 `Staged` / `Unstaged` / `Untracked` / `Conflicts` 分组的变更文件列表（变更代码 + 相对路径）；clean 时显示无本地变更。大变更集必须可滚动且可截断，同时保留总数，不能把弹层撑出视口或拖垮交互。
-  3. **Worktrees**：列出同一仓库发现的全部 worktree；每行显示分支、文件夹/主工作树身份、粗状态（clean / dirty / conflict）、`+/-` 或冲突数、ahead/behind；选中行有明显标记。
+  3. **Worktrees**：主 worktree（main checkout）固定置顶，并以分隔线与 linked worktrees 明确区分；linked worktrees 排在其后，不把主 worktree 混在其它 worktree 中。每行显示分支、文件夹/主工作树身份、粗状态（clean / dirty / conflict）、`+/-` 或冲突数、ahead/behind；选中行有明显标记。
 - 点击详情中的 worktree 行会**切换当前预览的 worktree**，并更新上方摘要与 Changes 列表；这仅用于查看，不改变 Project、当前 Session 或动作目标（见第 5 节）。
 - 弹层只做只读展示，不新增暂存、提交、切换分支、打开单个变更文件等动作；`+/-` 的数值语义应明确（行级差异，不计入 untracked 文件内容）。
 
@@ -77,9 +77,9 @@ Desktop 的项目右上角菜单目前只提供动作入口（`Open In`、`Actio
 
 - 对实际 Desktop 中状态块的密度、详情弹层的锚定位置与视觉细节做最终主观验收；如果实现与原型出现实质交互差异，由用户确认是否接受。
 
-## 5. 待确认的默认边界
+## 5. 已确认的边界
 
-下面两项是当前记录的默认理解，文档与原型已按默认值编写；如果用户希望不同，再调整目标和原型：
+下面两项已于 2026-12-23 由用户确认：
 
-1. **详情里的 worktree 行只做预览**（默认）：点击只切换详情面板显示哪个 worktree，不改变 `Open In` / `Actions` 后续执行的目标目录；若要让动作切到该 worktree，需要另行确认并扩展主进程校验与动作执行契约。
-2. **只优化右上角项目菜单**（默认）：侧栏项目行的 `⋯` 菜单保持现状；如果希望行菜单也展示状态，再单独纳入范围。
+1. **详情里的 worktree 行只做预览**：点击只切换详情面板显示哪个 worktree，不改变 `Open In` / `Actions` 后续执行的目标目录；若要让动作切到该 worktree，需要另行确认并扩展主进程校验与动作执行契约。
+2. **只优化右上角项目菜单**：侧栏项目行的 `⋯` 菜单保持现状；如果希望行菜单也展示状态，再单独纳入范围。

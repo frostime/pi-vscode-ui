@@ -1,7 +1,7 @@
 # Project Menu Git Status（Desktop 项目菜单 Git 状态与 Worktree 详情）
 
 - Skill：`change-based-development`
-- 状态：`ongoing`（已选定“紧凑菜单 + 锚定式详情弹层”的 D 方向；目标与数据流已形成初稿，尚未进入产品代码实现；`TARGET-SPEC.md` 第 5 节保留两处待确认的默认边界）
+- 状态：`ongoing`（D 方向与两处范围边界已确认；目标与数据流已形成初稿，尚未进入产品代码实现）
 - 创建 / 更新：2026-12-23
 - 分支：`feat/project-menu-git-status`（基于 `quasi-main@b9b3013`）
 
