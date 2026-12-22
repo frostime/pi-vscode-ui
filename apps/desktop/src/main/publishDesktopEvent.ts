@@ -20,6 +20,11 @@ export function createDesktopPublisher(wire: Pick<DesktopWire, "send">) {
           bridgeVersion: BRIDGE_VERSION, type: "toolImageResult", requestId: message.requestId, sessionId: message.sessionId,
           result: { ok: false, error: `This tool image exceeds Desktop’s ${DESKTOP_MESSAGE_LIMIT_BYTES / (1024 * 1024)} MiB message limit. Collapse the card or select a smaller image.` },
         } });
+      } else if (message?.type === "sessionContextResult") {
+        wire.send({ kind: "event", channel, value: {
+          bridgeVersion: BRIDGE_VERSION, type: "sessionContextResult", requestId: message.requestId, sessionId: message.sessionId,
+          result: { ok: false, error: `This session context snapshot exceeds Desktop’s ${DESKTOP_MESSAGE_LIMIT_BYTES / (1024 * 1024)} MiB message limit.` },
+        } });
       } else if (message?.type === "restoreQueuedPromptsResult") {
         const recovery = value as RestoreQueuedPromptsResult;
         const textOnly = recovery.ok && recovery.draftTarget === "webview-merge" ? {

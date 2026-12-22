@@ -162,6 +162,8 @@ Use `/` completion for Pi extension commands, prompt templates, skills, and Fros
 
 Use `@Selection`, `@CurrentFile`, or `@path/to/file` for workspace references.
 
+Use **Inspect context** in the footer context popover (or **Inspect session context** from the session menu) to open a read-only view of the running Pi session's system prompt, registered tools, and loaded skills.
+
 ### Conversation commands
 
 FrostPi answers a few slash commands itself; they take precedence over a Pi extension command or prompt template with the same name.
