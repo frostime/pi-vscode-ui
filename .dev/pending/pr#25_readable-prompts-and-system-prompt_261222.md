@@ -21,24 +21,24 @@ source: https://github.com/frostime/pi-vscode-ui/pull/25
 ```markdown
 Hi @kyuz0,
 
-Thank you for putting this PR together, along with the tests and documentation updates. After careful review, we have decided to **close this PR without merging**.
+Thanks for putting this PR together. We decided to close it without merging.
 
-### Core reasons
+### Why we can't merge this
 
-FrostPi aims to stay a **general-purpose Pi RPC client** with a clean core runtime and UI pipeline that follows Pi's generic RPC contracts. The main parts of this PR conflict with that boundary in two ways:
+FrostPi should stay a general Pi RPC client. We don't want custom logic for specific third-party extensions in the core code.
 
-- **Relying on fragile, undocumented third-party string formatting (`matchQuestionSelect.ts`, `SessionRuntime.ts`)**  
-  Because Pi's `extension_ui_request` RPC events do not carry extension identity or structured choice fields, this PR reconstructs structured cards by matching running `ask_user_question` tool arguments against `@juicesharp/rpiv-ask-user-question`'s internal RPC-fallback string concatenation. Depending on an upstream extension's undocumented text formatting is inherently brittle—any formatting tweak upstream breaks it silently—and accepting it sets a precedent of maintaining per-extension text-sniffing patches inside FrostPi.
+- **Question formatting (`matchQuestionSelect.ts`, `SessionRuntime.ts`)**
+  Pi's RPC UI events don't say which extension sent them, and they only contain plain text. So this PR has to match the exact fallback text format of `@juicesharp/rpiv-ask-user-question`. If that extension changes its wording later, the feature breaks silently. We don't want to maintain text parsers for individual extensions in FrostPi.
 
-- **Compromising core lifecycle cleanliness for a private fork convention (`ExtensionUiCoordinator.ts`, `SessionRuntime.ts`)**  
-  Special-casing `rpiv-deferred-question-dialog` / `Answer when ready [uuid]` so `abort()` skips cancelling those pending dialogs goes beyond presentation: it alters core cancellation semantics and weakens the documented lifecycle contract in `apps/pi-client/src/core/extension-ui/extension-ui.SPEC.md` (where abort/stop/close explicitly sends `{ cancelled: true }`) to support an unpublished fork convention. We cannot introduce non-native lifecycle exceptions like this into FrostPi's core.
+- **Deferred questions (`ExtensionUiCoordinator.ts`, `SessionRuntime.ts`)**
+  This PR checks for `rpiv-deferred-question-dialog` and skips cancelling those dialogs on `abort()`. That changes how FrostPi cancels pending dialogs. Our rule in `extension-ui.SPEC.md` is simple: `abort`, `stop`, and `close` always send `{ cancelled: true }`. We can't break that rule for a private fork feature.
 
-*(If Pi's RPC protocol adds native structured selection prompts or non-blocking dialog semantics in the future, we'd be glad to support them generically.)*
+If Pi adds structured choices or non-blocking dialogs to RPC later, we'd be happy to support them.
 
-### On the remaining two pieces
+### Other two parts
 
-- **Long prompt readability**: This was independently addressed on `main` in `6126c38` (`ExtensionUiPrompt.svelte`), so this part now overlaps and conflicts with current `main`.
-- **Viewing the system prompt**: We liked the idea of letting users inspect Pi's active system prompt, though a blocking `ctx.ui.select(..., ["Close"])` dialog is not the right carrier for read-only inspection. Rather than asking you to split and rework it here, we implemented a dedicated, non-blocking read-only **session context inspector** independently in `d99fa38` (merged into `quasi-main` in `3506f27`) via a standalone `inspect-session` Pi extension—covering the effective system prompt captured at `agent_start` (with base-prompt fallback before the first run), registered tools, and loaded skills—accessible from the context popover's **Inspect context** link and the session menu, with credit to you for raising the idea.
+- **Long prompt readability**: Already fixed on `main` in `6126c38` (`ExtensionUiPrompt.svelte`).
+- **Viewing the system prompt**: We liked this idea, so we built a session context inspector in `d99fa38` (merged into `quasi-main` in `3506f27`). It shows the session's system prompt, registered tools, and skills.
 
-Sorry we couldn't merge this PR, and thank you again for the time and care you've put into FrostPi!
+Thanks again for the time you put into FrostPi!
 ```
