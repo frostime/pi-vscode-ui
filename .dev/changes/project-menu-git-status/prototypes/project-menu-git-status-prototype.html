@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FrostPi · Project menu Git status prototype (D)</title>
+<!--
+  Throwaway review prototype for .dev/changes/project-menu-git-status.
+  Chosen direction D: compact status inside the Project menu + an anchored,
+  non-modal Git detail popover. Fake data only; do not promote to production.
+-->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #010409;
+    --sidebar: #080c12;
+    --menu: #161b22;
+    --border: #30363d;
+    --border-soft: #21262d;
+    --text: #f0f6fc;
+    --muted: #9198a1;
+    --faint: #6e7681;
+    --accent: #4493f8;
+    --accent-soft: rgba(68, 147, 248, .12);
+    --green: #3fb950;
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, .12);
+    --amber: #d29922;
+    --blue: #58a6ff;
+    --hover: rgba(240, 246, 252, .055);
+    --shadow: 0 12px 32px rgba(0, 0, 0, .52), 0 0 0 1px rgba(240, 246, 252, .05);
+    --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: var(--font-ui); font-size: 13px; -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  .icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- schematic app backdrop ---------- */
+  .app { height: 100%; display: grid; grid-template-columns: 244px minmax(0, 1fr); overflow: hidden; background: var(--bg); }
+  .sidebar {
+    min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--sidebar); border-right: 1px solid #18202a; font-size: 12px;
+  }
+  .side-sec { display: flex; flex-direction: column; gap: 1px; padding: 6px 6px 4px; }
+  .sessions-sec { flex: 1; min-height: 0; overflow: hidden; margin-top: 4px; padding-top: 4px; border-top: 1px solid #151b24; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 4px 2px 6px; }
+  .side-title { color: var(--faint); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .side-tools { display: flex; gap: 1px; }
+  .mini-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; color: var(--faint); }
+  .mini-icon .icon { width: 13px; height: 13px; }
+  .project-row, .session-row {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px;
+    border-radius: 6px; background: transparent; color: inherit; text-align: left;
+  }
+  .project-row.active, .session-row.active { background: rgba(101, 108, 118, .18); }
+  .project-row > .icon { flex: none; width: 14px; height: 14px; color: var(--muted); }
+  .project-copy, .session-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .project-name, .session-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12.5px; font-weight: 600; }
+  .project-meta, .session-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 10.5px; }
+  .project-actions-mini { display: flex; align-items: center; gap: 1px; flex: none; opacity: .55; }
+  .project-actions-mini .mini-icon { width: 20px; height: 20px; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
+  .status-dot.run { background: var(--blue); box-shadow: 0 0 0 3px rgba(88, 166, 255, .1); }
+  .status-dot.idle { background: transparent; box-shadow: inset 0 0 0 1.5px #5b636e; }
+  .status-dot.wait { background: var(--amber); }
+  .side-footer { flex: none; padding: 8px 10px; border-top: 1px solid #151b24; }
+  .settings-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
+  .settings-btn .icon { width: 13px; height: 13px; }
+
+  .workspace { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+  .project-bar {
+    flex: none; min-height: 38px; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
+    border-bottom: 1px solid var(--border-soft); background: linear-gradient(180deg, #060a10, #04080d);
+  }
+  .bar-button { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11.5px; }
+  .bar-button .icon { width: 14px; height: 14px; }
+  .bar-spacer { flex: 1; }
+  .project-context {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 6px 0 7px;
+    border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .project-context:hover, .project-context[aria-expanded="true"] { background: var(--hover); }
+  .project-context .icon { width: 14px; height: 14px; color: var(--muted); }
+  .project-context .chevron { width: 12px; height: 12px; color: var(--faint); }
+
+  .canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .thread { width: min(680px, 72%); margin: 34px 0 0 10%; opacity: .46; filter: saturate(.85); }
+  .user-bubble {
+    margin-left: auto; width: fit-content; max-width: 82%; padding: 9px 12px;
+    border: 1px solid rgba(68, 147, 248, .12); border-radius: 12px 12px 4px 12px;
+    background: rgba(68, 147, 248, .1); color: #c9d5e4; font-size: 12.5px; line-height: 1.5;
+  }
+  .assistant-block { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; color: #9aa4af; font-size: 12.5px; line-height: 1.55; }
+  .assistant-name { color: #7d8590; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+  .assistant-block p { margin: 0; }
+  .code-card {
+    padding: 9px 11px; border: 1px solid #1b222c; border-radius: 7px; background: #060a10;
+    color: #7d8590; font-family: var(--font-mono); font-size: 11px; line-height: 1.6; white-space: pre; overflow: hidden;
+  }
+  .code-card .kw { color: #8d7bb5; }
+  .code-card .fn { color: #7aa3c7; }
+
+  /* ---------- shared bits ---------- */
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--faint); cursor: pointer; }
+  .sep { flex: none; height: 1px; margin: 6px 2px; background: var(--border-soft); }
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; flex: none;
+    padding: 4px 6px 2px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  }
+  .section-head .count { font-weight: 500; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .gear { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--faint); flex: none; }
+  .gear .icon { width: 12px; height: 12px; }
+  .menu-item {
+    width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 7px;
+    border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  }
+  .menu-item:hover { background: var(--hover); }
+  .menu-item > .icon { color: var(--muted); flex: none; }
+  .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-item.danger { color: var(--red); }
+  .menu-item.danger > .icon { color: var(--red); }
+  .menu-item.danger:hover { background: var(--red-soft); }
+
+  .sync { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .subsep { opacity: .55; }
+  .diff-stats { display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .plus { color: var(--green); }
+  .minus { color: var(--red); }
+  .tag {
+    flex: none; padding: 1px 5px; border: 1px solid var(--border-soft); border-radius: 999px;
+    background: rgba(240, 246, 252, .025); color: var(--muted); font-size: 10px; line-height: 1.4; white-space: nowrap;
+  }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--faint); }
+  .dot.staged { background: var(--green); }
+  .dot.unstaged { background: var(--amber); }
+  .dot.untracked { background: var(--blue); }
+  .dot.conflict { background: var(--red); }
+  .stat { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .clean-text { color: var(--faint); }
+  .conflict-text { color: var(--red); }
+  .clean-mark { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-weight: 500; white-space: nowrap; }
+  .clean-mark .icon { width: 12px; height: 12px; }
+  .conflict-alert {
+    display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 5px;
+    background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 500; line-height: 1.35;
+  }
+  .conflict-alert .icon { width: 12px; height: 12px; flex: none; color: var(--red); }
+  .wt-state { width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
+  .wt-state.dirty { background: var(--amber); box-shadow: none; }
+  .wt-state.conflict { background: var(--red); box-shadow: 0 0 0 2px rgba(248, 81, 73, .15); }
+  .wt-list { display: flex; flex-direction: column; gap: 1px; }
+  .wt-row {
+    width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 6px;
+    border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .wt-row:hover { background: var(--hover); }
+  .wt-row.selected { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .wt-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .wt-branch { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; font-weight: 500; }
+  .wt-row.selected .wt-branch { font-weight: 600; }
+  .wt-sub { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; color: var(--faint); font-size: 10.5px; white-space: nowrap; }
+  .wt-side { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wt-side .diff-stats { font-size: 11px; }
+  .change-bar { display: flex; gap: 2px; height: 4px; margin: 7px 0; border-radius: 999px; overflow: hidden; background: rgba(240, 246, 252, .07); }
+  .change-bar .seg { display: block; height: 100%; min-width: 4px; border-radius: 999px; }
+  .seg.staged { background: var(--green); }
+  .seg.unstaged { background: var(--amber); }
+  .seg.untracked { background: var(--blue); }
+  .seg.conflict { background: var(--red); }
+  .stage-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; color: var(--muted); font-size: 10.5px; }
+  .stage-line .dot { width: 5px; height: 5px; }
+
+  /* ---------- compact project menu ---------- */
+  #menu-root { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+  .menu {
+    position: absolute; right: 14px; top: 46px; pointer-events: auto;
+    display: flex; flex-direction: column; width: 308px; padding: 8px;
+    max-height: calc(100% - 58px); overflow-y: auto;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--menu); box-shadow: var(--shadow);
+    color: var(--text); font-size: 12.5px; line-height: 1.35;
+    scrollbar-width: thin; scrollbar-color: rgba(145, 152, 161, .35) transparent;
+  }
+  .status-summary {
+    width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 9px 10px 8px;
+    border: 1px solid var(--border-soft); border-radius: 8px; background: rgba(240, 246, 252, .025);
+    color: inherit; font: inherit; text-align: left; cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .status-summary:hover { background: var(--hover); border-color: var(--border); }
+  .cs-row1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .cs-row1 > .icon { color: var(--muted); flex: none; }
+  .cs-branch { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; }
+  .cs-chevron { flex: none; margin-left: auto; display: inline-flex; color: var(--faint); }
+  .cs-chevron .icon { width: 13px; height: 13px; }
+  .status-summary:hover .cs-chevron { color: var(--text); }
+  .cs-metrics { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-left: 20px; }
+  .cs-metrics .diff-stats { font-size: 13.5px; }
+  .cs-metrics .clean-mark { font-size: 12px; }
+  .cs-alert {
+    display: flex; align-items: center; gap: 5px; margin-top: 1px; padding: 4px 6px;
+    border-radius: 5px; background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 500; line-height: 1.35;
+  }
+  .cs-alert .icon { width: 12px; height: 12px; flex: none; color: var(--red); }
+  .cs-stage { padding-left: 20px; display: flex; flex-wrap: wrap; gap: 3px 10px; color: var(--muted); font-size: 10.5px; }
+  .cs-stage .dot { width: 5px; height: 5px; }
+  .cs-foot {
+    display: flex; align-items: center; gap: 7px; margin-top: 2px; padding: 6px 0 0 20px;
+    border-top: 1px solid var(--border-soft); color: var(--faint); font-size: 10.5px; white-space: nowrap;
+  }
+  .cs-wtcount { color: var(--muted); }
+  .cs-dots { display: inline-flex; align-items: center; gap: 3px; }
+  .wt-summary-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1.5px var(--faint); }
+  .wt-summary-dot.dirty { background: var(--amber); box-shadow: none; }
+  .wt-summary-dot.conflict { background: var(--red); box-shadow: none; }
+  .wt-summary-dot.current { box-shadow: 0 0 0 2px rgba(68, 147, 248, .35); }
+  .wt-summary-dot.clean.current { box-shadow: inset 0 0 0 1.5px var(--faint), 0 0 0 2px rgba(68, 147, 248, .35); }
+  .cs-wtmeta { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- anchored Git detail popover ---------- */
+  #detail-root { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+  .detail-layer { position: absolute; inset: 0; pointer-events: auto; background: transparent; }
+  .detail-card {
+    position: absolute; top: 46px; right: 14px; width: min(760px, calc(100% - 28px)); max-height: calc(100% - 60px);
+    display: flex; flex-direction: column; overflow: auto;
+    border: 1px solid var(--border); border-radius: 12px; background: #0f141c;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .55), 0 0 0 1px rgba(240, 246, 252, .05);
+    color: var(--text); font-family: var(--font-ui); font-size: 12.5px; line-height: 1.4;
+    scrollbar-width: thin; scrollbar-color: rgba(145, 152, 161, .35) transparent;
+  }
+  .detail-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none;
+    padding: 15px 16px 12px 20px; border-bottom: 1px solid var(--border-soft);
+  }
+  .eyebrow { display: block; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+  .detail-title { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+  .detail-title .muted { color: var(--muted); font-size: 11px; font-weight: 400; }
+  .detail-close {
+    width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0;
+    border: 1px solid var(--border-soft); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .detail-close:hover { background: var(--hover); border-color: var(--border); color: var(--text); }
+  .detail-close .icon { width: 14px; height: 14px; }
+  .detail-hero { flex: none; padding: 16px 20px 15px; border-bottom: 1px solid var(--border-soft); }
+  .hero-branchrow { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .hero-branchrow > .icon { color: var(--muted); flex: none; }
+  .hero-branch { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .hero-branchrow .sync { margin-left: auto; flex: none; font-size: 12px; }
+  .hero-path { display: flex; align-items: center; gap: 5px; margin-top: 5px; padding-left: 21px; min-width: 0; color: var(--muted); font-size: 11px; }
+  .hero-path .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-family: var(--font-mono); font-size: 10.5px; }
+  .detail-hero .conflict-alert { margin: 10px 0 0 21px; padding: 6px 9px; font-size: 12px; }
+  .hero-metrics { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; margin-top: 13px; padding-left: 21px; }
+  .hero-diff .diff-stats { font-size: 22px; letter-spacing: -.015em; gap: 7px; }
+  .hero-diff .clean-mark { font-size: 15px; }
+  .hero-upstream { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-family: var(--font-mono); font-size: 10.5px; }
+  .detail-hero .change-bar { height: 6px; margin: 12px 0 10px 21px; }
+  .hero-stage { padding-left: 21px; }
+  .hero-stage .stage-line { font-size: 11px; gap: 5px 15px; }
+  .hero-stage .dot { width: 6px; height: 6px; }
+  .detail-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 0; }
+  .detail-files { min-width: 0; padding: 12px 16px 16px 20px; border-right: 1px solid var(--border-soft); }
+  .detail-worktrees { min-width: 0; padding: 12px 14px 16px 16px; }
+  .detail-files .section-head, .detail-worktrees .section-head { padding-left: 0; padding-right: 0; margin-bottom: 2px; }
+  .file-groups { display: flex; flex-direction: column; gap: 11px; margin-top: 4px; }
+  .file-group-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;
+    color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+  }
+  .file-group-head .stat { gap: 5px; font-size: inherit; letter-spacing: inherit; text-transform: inherit; }
+  .file-group-head .dot { width: 5px; height: 5px; }
+  .file-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; }
+  .file-code { width: 14px; flex: none; text-align: center; font-family: var(--font-ui); font-size: 10px; font-weight: 600; line-height: 1.5; }
+  .file-code.code-m { color: var(--amber); }
+  .file-code.code-a { color: var(--green); }
+  .file-code.code-d, .file-code.code-u { color: var(--red); }
+  .file-code.code-q { color: var(--blue); }
+  .file-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9d1d9; font-family: var(--font-mono); font-size: 10.8px; }
+  .files-empty { display: flex; align-items: center; gap: 6px; padding: 14px 0 6px; color: var(--faint); font-size: 11.5px; }
+  .files-empty .icon { width: 13px; height: 13px; color: var(--green); }
+  .d-wt { padding: 6px 7px; }
+  .d-wt .wt-branch { font-size: 12px; }
+  .d-wt-divider { height: 1px; margin: 4px 2px 3px; background: var(--border-soft); }
+  .d-wt-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+  .d-wt .wt-sub { margin-top: 1px; gap: 3px; }
+  .d-wt .wt-side .diff-stats { font-size: 11px; }
+
+  @media (max-width: 820px) {
+    .sidebar { display: none; }
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .detail-card { right: 12px; width: calc(100% - 24px); }
+    .detail-columns { grid-template-columns: 1fr; }
+    .detail-files { border-right: 0; border-bottom: 1px solid var(--border-soft); }
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-branch" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 4 9 15 15 0 0 1-4 9 15 15 0 0 1-4-9 15 15 0 0 1 4-9z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-sec">
+      <div class="side-head">
+        <span class="side-title">Projects</span>
+        <div class="side-tools"><span class="mini-icon"><svg class="icon"><use href="#i-plus"/></svg></span></div>
+      </div>
+      <div class="project-row active">
+        <svg class="icon"><use href="#i-folder"/></svg>
+        <span class="project-copy"><span class="project-name">pi-vscode-ui</span><span class="project-meta">5 sessions · 1 running</span></span>
+        <span class="project-actions-mini">
+          <span class="mini-icon"><svg class="icon"><use href="#i-plus"/></svg></span>
+          <span class="mini-icon"><svg class="icon"><use href="#i-ellipsis"/></svg></span>
+        </span>
+      </div>
+      <div class="project-row">
+        <svg class="icon"><use href="#i-folder"/></svg>
+        <span class="project-copy"><span class="project-name">frostpi-docs</span><span class="project-meta">2 sessions</span></span>
+      </div>
+    </div>
+    <div class="side-sec sessions-sec">
+      <div class="side-head">
+        <span class="side-title">Sessions</span>
+        <div class="side-tools">
+          <span class="mini-icon"><svg class="icon"><use href="#i-history"/></svg></span>
+          <span class="mini-icon"><svg class="icon"><use href="#i-plus"/></svg></span>
+        </div>
+      </div>
+      <div class="session-row active">
+        <span class="status-dot run"></span>
+        <span class="session-copy"><span class="session-name">Project menu status design</span><span class="session-meta">feat/project-menu-status · running</span></span>
+      </div>
+      <div class="session-row">
+        <span class="status-dot wait"></span>
+        <span class="session-copy"><span class="session-name">Fix flaky smoke test</span><span class="session-meta">needs input</span></span>
+      </div>
+      <div class="session-row">
+        <span class="status-dot idle"></span>
+        <span class="session-copy"><span class="session-name">Desktop updater cleanup</span><span class="session-meta">stopped</span></span>
+      </div>
+      <div class="session-row">
+        <span class="status-dot idle"></span>
+        <span class="session-copy"><span class="session-name">Session row polish</span><span class="session-meta">completed</span></span>
+      </div>
+    </div>
+    <div class="side-footer">
+      <span class="settings-btn"><svg class="icon"><use href="#i-gear"/></svg>Settings</span>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <div class="project-bar">
+      <button class="bar-button" type="button"><svg class="icon"><use href="#i-sidebar"/></svg><span>Hide</span></button>
+      <div class="bar-spacer"></div>
+      <button class="project-context" id="project-trigger" type="button" aria-haspopup="menu" aria-expanded="true">
+        <svg class="icon"><use href="#i-folder"/></svg>
+        <span>pi-vscode-ui</span>
+        <svg class="icon chevron"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+    <div class="canvas">
+      <div class="thread">
+        <div class="user-bubble">Can we show branch, staged changes and worktrees in the project menu?</div>
+        <div class="assistant-block">
+          <div class="assistant-name">Pi</div>
+          <p>I'll read the repository status from the Desktop backend and keep the menu actions unchanged.</p>
+          <div class="code-card"><span class="kw">const</span> status = <span class="kw">await</span> <span class="fn">readProjectGitStatus</span>(projectId)
+status.worktrees.<span class="fn">map</span>(readWorktreeSummary)</div>
+          <p>Click the status block in the project menu to open the detailed Git view.</p>
+        </div>
+      </div>
+    </div>
+    <div id="menu-root"></div>
+  </main>
+</div>
+<div id="detail-root"></div>
+
+<script>
+  const worktrees = [
+    {
+      id: 'main', folder: 'pi-vscode-ui', branch: 'main', linked: false,
+      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui', upstream: 'origin/main',
+      sync: { ahead: 0, behind: 0 }, diff: { added: 0, deleted: 0 },
+      staged: 0, unstaged: 0, untracked: 0, conflicts: 0, operation: null,
+      files: { staged: [], unstaged: [], untracked: [], conflicts: [] },
+    },
+    {
+      id: 'menu-status', folder: 'menu-status', branch: 'feat/project-menu-status', linked: true,
+      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui-wt\\menu-status', upstream: 'origin/feat/project-menu-status',
+      sync: { ahead: 2, behind: 1 }, diff: { added: 86, deleted: 14 },
+      staged: 2, unstaged: 3, untracked: 1, conflicts: 0, operation: null,
+      files: {
+        staged: [
+          { code: 'M', path: 'apps/desktop/src/renderer/DesktopShell.svelte' },
+          { code: 'M', path: 'apps/desktop/src/renderer/ProjectActionMenu.svelte' },
+        ],
+        unstaged: [
+          { code: 'M', path: 'apps/desktop/src/shared/desktopBridge.ts' },
+          { code: 'M', path: 'apps/desktop/src/main/projectActions.ts' },
+          { code: 'M', path: 'apps/desktop/test/projectActions.test.ts' },
+        ],
+        untracked: [
+          { code: '?', path: 'notes/project-menu.md' },
+        ],
+        conflicts: [],
+      },
+    },
+    {
+      id: 'fix-123', folder: 'fix-123', branch: 'fix/123-race', linked: true,
+      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui-wt\\fix-123', upstream: 'origin/fix/123-race',
+      sync: { ahead: 1, behind: 0 }, diff: { added: 12, deleted: 3 },
+      staged: 0, unstaged: 1, untracked: 0, conflicts: 0, operation: null,
+      files: {
+        staged: [],
+        unstaged: [{ code: 'M', path: 'apps/desktop/test/projectActions.test.ts' }],
+        untracked: [],
+        conflicts: [],
+      },
+    },
+    {
+      id: '2fa-verify', folder: '2fa-verify', branch: 'feat/2fa-verify', linked: true,
+      path: 'D:\\Arsenal\\PlayCode\\pi-vscode-ui-wt\\2fa-verify', upstream: 'origin/feat/2fa-verify',
+      sync: { ahead: 0, behind: 2 }, diff: { added: 34, deleted: 0 },
+      staged: 1, unstaged: 0, untracked: 0, conflicts: 2, operation: 'rebase',
+      files: {
+        staged: [{ code: 'M', path: 'apps/desktop/src/main/updateGate.ts' }],
+        unstaged: [],
+        untracked: [],
+        conflicts: [
+          { code: 'U', path: 'apps/desktop/src/main/DesktopActionDispatcher.ts' },
+          { code: 'U', path: 'apps/desktop/src/shared/desktopBridge.ts' },
+        ],
+      },
+    },
+  ];
+
+  const openIn = [
+    ['folder', 'Open in File Explorer'],
+    ['code', 'Open in VS Code'],
+    ['zap', 'Open in Zed'],
+    ['terminal', 'Open in Windows Terminal'],
+  ];
+  const actionItems = [
+    ['globe', 'lazygit'],
+    ['globe', 'Hunk Diff'],
+    ['globe', 'Fresh Edit'],
+    ['globe', 'yazi'],
+  ];
+
+  const state = { selected: 'menu-status', menuOpen: true, detailOpen: false };
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+  const selectedWt = () => worktrees.find((w) => w.id === state.selected) ?? worktrees[0];
+  const totalChanges = (w) => w.staged + w.unstaged + w.untracked + w.conflicts;
+  const kindOf = (w) => (w.conflicts > 0 || w.operation) ? 'conflict' : (w.staged + w.unstaged + w.untracked > 0 ? 'dirty' : 'clean');
+
+  const syncText = (w) => {
+    const parts = [];
+    if (w.sync.ahead) parts.push(`↑${w.sync.ahead}`);
+    if (w.sync.behind) parts.push(`↓${w.sync.behind}`);
+    return parts.join(' ');
+  };
+  const syncHtml = (w) => syncText(w)
+    ? `<span class="sync" title="Ahead ${w.sync.ahead}, behind ${w.sync.behind} upstream">${syncText(w)}</span>`
+    : '';
+  const diffStats = (w) => {
+    const parts = [];
+    if (w.diff.added) parts.push(`<span class="plus">+${w.diff.added}</span>`);
+    if (w.diff.deleted) parts.push(`<span class="minus">−${w.diff.deleted}</span>`);
+    return parts.length ? `<span class="diff-stats">${parts.join('')}</span>` : '';
+  };
+  const conflictText = (w) => {
+    if (!w.operation && !w.conflicts) return '';
+    const operation = w.operation ? `${w.operation[0].toUpperCase()}${w.operation.slice(1)} in progress` : 'Conflicts';
+    const count = w.conflicts ? ` · ${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'}` : '';
+    return operation + count;
+  };
+  const sideHtml = (w) => {
+    const kind = kindOf(w);
+    if (kind === 'conflict') return `<span class="conflict-text">${w.conflicts ? `${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'}` : 'in progress'}</span>`;
+    if (kind === 'clean') return '<span class="clean-text">clean</span>';
+    return diffStats(w) || `<span class="clean-text">${totalChanges(w)} changed</span>`;
+  };
+  const changeBar = (w) => {
+    const segs = [];
+    if (w.conflicts) segs.push(`<i class="seg conflict" style="flex:${w.conflicts}"></i>`);
+    if (w.staged) segs.push(`<i class="seg staged" style="flex:${w.staged}"></i>`);
+    if (w.unstaged) segs.push(`<i class="seg unstaged" style="flex:${w.unstaged}"></i>`);
+    if (w.untracked) segs.push(`<i class="seg untracked" style="flex:${w.untracked}"></i>`);
+    return segs.length ? `<div class="change-bar" aria-hidden="true">${segs.join('')}</div>` : '';
+  };
+  const stageLine = (w) => {
+    const items = [];
+    if (w.staged) items.push(`<span class="stat"><i class="dot staged"></i>${w.staged} staged</span>`);
+    if (w.unstaged) items.push(`<span class="stat"><i class="dot unstaged"></i>${w.unstaged} unstaged</span>`);
+    if (w.untracked) items.push(`<span class="stat"><i class="dot untracked"></i>${w.untracked} untracked</span>`);
+    if (w.conflicts) items.push(`<span class="stat conflict"><i class="dot conflict"></i>${w.conflicts} conflict${w.conflicts === 1 ? '' : 's'}</span>`);
+    return items.length ? `<div class="stage-line">${items.join('')}</div>` : '';
+  };
+  const compactStageLine = (w) => {
+    const items = [];
+    if (w.staged) items.push(`<span class="stat"><i class="dot staged"></i>${w.staged} staged</span>`);
+    if (w.unstaged) items.push(`<span class="stat"><i class="dot unstaged"></i>${w.unstaged} unstaged</span>`);
+    if (w.untracked) items.push(`<span class="stat"><i class="dot untracked"></i>${w.untracked} untracked</span>`);
+    return items.length ? `<span class="cs-stage">${items.join('')}</span>` : '';
+  };
+  const sectionHead = (label, extra = '') => `<div class="section-head"><span>${label}</span>${extra}</div>`;
+  const gearButton = () => `<button type="button" class="gear" aria-label="Configure Actions" title="Configure Actions">${icon('gear')}</button>`;
+  const menuItem = ([ico, label]) => `<button type="button" class="menu-item" role="menuitem">${icon(ico)}<span>${esc(label)}</span></button>`;
+  const removeItem = () => `<button type="button" class="menu-item danger" role="menuitem">${icon('trash')}<span>Remove Project</span></button>`;
+
+  function renderCompactMenu() {
+    const w = selectedWt();
+    const kind = kindOf(w);
+    const dirtyCount = worktrees.filter((wt) => kindOf(wt) !== 'clean').length;
+    const conflictCount = worktrees.filter((wt) => kindOf(wt) === 'conflict').length;
+    const dots = worktrees.map((wt) => `<i class="wt-summary-dot ${kindOf(wt)}${wt.id === state.selected ? ' current' : ''}" title="${esc(wt.folder)} · ${esc(wt.branch)} · ${kindOf(wt)}"></i>`).join('');
+    const meta = [`${dirtyCount} dirty`];
+    if (conflictCount) meta.push(`${conflictCount} conflict${conflictCount === 1 ? '' : 's'}`);
+    return `<div class="menu" role="menu" aria-label="Project actions for pi-vscode-ui">
+      <button type="button" class="status-summary" data-open-detail aria-label="Open Git details" title="Open Git details">
+        <span class="cs-row1">
+          ${icon('branch')}
+          <span class="cs-branch" title="${esc(w.branch)}">${esc(w.branch)}</span>
+          ${w.linked ? '<span class="tag">worktree</span>' : ''}
+          <span class="cs-chevron">${icon('chevron-right')}</span>
+        </span>
+        ${kind === 'conflict' ? `<span class="cs-alert">${icon('alert')}<span>${esc(conflictText(w))}</span></span>` : ''}
+        <span class="cs-metrics">
+          ${kind === 'clean' ? `<span class="clean-mark">${icon('check')}Clean</span>` : (diffStats(w) || `<span class="clean-text">${totalChanges(w)} changed</span>`)}
+          ${syncHtml(w)}
+        </span>
+        ${compactStageLine(w)}
+        <span class="cs-foot">
+          <span class="cs-wtcount">${worktrees.length} worktrees</span>
+          <span class="cs-dots">${dots}</span>
+          <span class="cs-wtmeta">${esc(meta.join(' · '))}</span>
+        </span>
+      </button>
+      <div class="sep"></div>
+      ${sectionHead('Open In')}
+      ${openIn.map(menuItem).join('')}
+      ${sectionHead('Actions', gearButton())}
+      ${actionItems.map(menuItem).join('')}
+      <div class="sep"></div>
+      ${removeItem()}
+    </div>`;
+  }
+
+  function fileGroupsHtml(w) {
+    const groups = [
+      ['staged', 'Staged', w.files.staged],
+      ['unstaged', 'Unstaged', w.files.unstaged],
+      ['untracked', 'Untracked', w.files.untracked],
+      ['conflict', 'Conflicts', w.files.conflicts],
+    ].filter(([, , files]) => files.length > 0);
+    if (!groups.length) return `<div class="files-empty">${icon('check')}<span>No local changes</span></div>`;
+    return `<div class="file-groups">${groups.map(([cls, label, files]) => `
+      <div class="file-group">
+        <div class="file-group-head"><span class="stat"><i class="dot ${cls}"></i>${label}</span><span>${files.length}</span></div>
+        ${files.map((file) => {
+          const codeClass = file.code === '?' ? 'q' : file.code.toLowerCase();
+          return `<div class="file-row"><span class="file-code code-${codeClass}">${esc(file.code)}</span><span class="file-path" title="${esc(file.path)}">${esc(file.path)}</span></div>`;
+        }).join('')}
+      </div>`).join('')}</div>`;
+  }
+
+  function detailWorktreeRows() {
+    const mainCheckout = worktrees.filter((w) => !w.linked);
+    const linked = worktrees.filter((w) => w.linked);
+    return `${mainCheckout.map(detailWorktreeRow).join('')}${mainCheckout.length && linked.length ? '<div class="d-wt-divider" role="presentation"></div>' : ''}${linked.map(detailWorktreeRow).join('')}`;
+  }
+
+  function detailWorktreeRow(w) {
+    const selected = w.id === state.selected;
+    const kind = kindOf(w);
+    const sync = syncText(w);
+    const sub = [w.folder];
+    if (!w.linked) sub.push('main checkout');
+    if (sync) sub.push(sync);
+    return `<button type="button" class="wt-row d-wt${selected ? ' selected' : ''}" role="menuitem"${selected ? ' aria-current="true"' : ''} data-wt="${w.id}" title="${esc(w.branch)} — ${esc(w.path)}">
+      <span class="wt-state ${kind}"></span>
+      <span class="wt-main">
+        <span class="d-wt-line"><span class="wt-branch">${esc(w.branch)}</span><span class="wt-side">${sideHtml(w)}</span></span>
+        <span class="wt-sub">${esc(sub.join(' · '))}</span>
+      </span>
+    </button>`;
+  }
+
+  function renderDetail() {
+    const w = selectedWt();
+    const kind = kindOf(w);
+    return `<div class="detail-layer" data-detail-layer>
+      <div class="detail-card" role="dialog" aria-label="Workspace Git status">
+        <div class="detail-head">
+          <div>
+            <span class="eyebrow">Workspace overview</span>
+            <div class="detail-title"><span>pi-vscode-ui</span><span class="muted">${worktrees.length} worktrees</span></div>
+          </div>
+          <button type="button" class="detail-close" data-close-detail aria-label="Close details" title="Close">${icon('close')}</button>
+        </div>
+        <div class="detail-hero">
+          <div class="hero-branchrow">
+            ${icon('branch')}
+            <span class="hero-branch" title="${esc(w.branch)}">${esc(w.branch)}</span>
+            <span class="tag">${w.linked ? 'worktree' : 'main checkout'}</span>
+            ${syncHtml(w)}
+          </div>
+          <div class="hero-path"><span>${esc(w.folder)}</span><span class="subsep">·</span><span class="mono" title="${esc(w.path)}">${esc(w.path)}</span></div>
+          ${kind === 'conflict' ? `<div class="conflict-alert">${icon('alert')}<span>${esc(conflictText(w))}</span></div>` : ''}
+          <div class="hero-metrics">
+            <span class="hero-diff">${kind === 'clean' ? `<span class="clean-mark">${icon('check')}Working tree clean</span>` : (diffStats(w) || `<span class="clean-text">${totalChanges(w)} changed</span>`)}</span>
+            ${w.upstream ? `<span class="hero-upstream" title="Upstream ${esc(w.upstream)}">${esc(w.upstream)}</span>` : ''}
+          </div>
+          ${kind !== 'clean' ? changeBar(w) : ''}
+          ${kind !== 'clean' ? `<div class="hero-stage">${stageLine(w)}</div>` : ''}
+        </div>
+        <div class="detail-columns">
+          <section class="detail-files">
+            ${sectionHead('Changes', `<span class="count">${totalChanges(w)}</span>`)}
+            ${fileGroupsHtml(w)}
+          </section>
+          <section class="detail-worktrees">
+            ${sectionHead('Worktrees', `<span class="count">${worktrees.length}</span>`)}
+            <div class="wt-list">${detailWorktreeRows()}</div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    const trigger = $('project-trigger');
+    const menuRoot = $('menu-root');
+    const detailRoot = $('detail-root');
+    trigger.setAttribute('aria-expanded', String(state.menuOpen && !state.detailOpen));
+    if (state.detailOpen) {
+      menuRoot.innerHTML = '';
+      detailRoot.innerHTML = renderDetail();
+      return;
+    }
+    detailRoot.innerHTML = '';
+    menuRoot.innerHTML = state.menuOpen ? renderCompactMenu() : '';
+  }
+
+  function closeDetail() { state.detailOpen = false; render(); }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    $('project-trigger').addEventListener('click', () => {
+      state.menuOpen = !state.menuOpen;
+      state.detailOpen = false;
+      render();
+    });
+
+    $('menu-root').addEventListener('click', (event) => {
+      if (!event.target.closest('[data-open-detail]')) return;
+      state.detailOpen = true;
+      state.menuOpen = false;
+      render();
+    });
+
+    $('detail-root').addEventListener('click', (event) => {
+      if (!state.detailOpen) return;
+      const row = event.target.closest('[data-wt]');
+      if (row) {
+        state.selected = row.dataset.wt;
+        render();
+        return;
+      }
+      const onLayer = event.target.closest('[data-detail-layer]') === event.target;
+      if (event.target.closest('[data-close-detail]') || onLayer) closeDetail();
+    });
+
+    document.addEventListener('click', (event) => {
+      if (state.detailOpen || !state.menuOpen) return;
+      const path = event.composedPath();
+      if (path.includes($('menu-root')) || path.includes($('project-trigger'))) return;
+      state.menuOpen = false;
+      render();
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (state.detailOpen) closeDetail();
+      else if (state.menuOpen) { state.menuOpen = false; render(); }
+    });
+
+    render();
+  });
+</script>
+</body>
+</html>
