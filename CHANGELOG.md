@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+
 ### Added
 
 - Direct per-Project `+` new-session button on Desktop Project rows, inline Stop/Restart and Close controls on Desktop sidebar Session rows, and a centered New/Resume Project picker (from the sidebar Sessions header or the top bar when collapsed).
@@ -743,7 +745,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.2...v0.19.0
+[0.18.2]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.5...v0.18.0
 [0.17.5]: https://github.com/frostime/pi-vscode-ui/compare/v0.17.4...v0.17.5
