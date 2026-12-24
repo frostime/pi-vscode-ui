@@ -159,6 +159,8 @@ Remote SSH、WSL 和 Dev Container 工作区会在远程工作区 Extension Host
 
 使用 `@Selection`、`@CurrentFile` 或 `@path/to/file` 引用工作区内容。
 
+在底部上下文浮层中点击 **Inspect context**（或在会话菜单中选择 **Inspect session context**）可只读查看当前运行中 Pi 会话的系统提示词、已注册工具和已加载 Skills。
+
 ### 对话命令
 
 FrostPi 自己应答少量斜杠命令；它们优先于同名的 Pi 扩展命令或提示词模板。
@@ -232,6 +234,7 @@ FrostPi 为 Pi 子进程支持继承、VS Code、自定义和直连代理模式�
 - `frostpi.composer.fileMentions.respectSearchExclude`
 - `frostpi.composer.fileMentions.respectIgnoreFiles`
 - `frostpi.composer.fileMentions.followSymlinks`
+- `frostpi.composer.fileMentions.indexCache`
 - `frostpi.attachments.maxImageBytes`
 - `frostpi.questionTool.enabled`
 - `frostpi.network.proxy.mode`

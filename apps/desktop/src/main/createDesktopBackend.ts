@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import type { DesktopNative, DesktopTransport } from "./desktopNative.js";
-import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
+import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileIndexCache, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
 import type { SessionRegistryOptions } from "@frostime/pi-client/host";
 import type { RuntimeLogger } from "@frostime/pi-client/core/diagnostics/RuntimeLogger";
 import { DesktopDialogs } from "./dialogs.js";
@@ -106,9 +106,10 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     resume.hide();
   };
   const isVisible = () => !disposed && transport.visible();
+  let activeWorkspaceProject = (): DesktopProjects["selected"] => projects.selected;
   const host = createDesktopHost({
     isVisible,
-    native, projects, interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
+    native, projects, activeWorkspaceProject: () => activeWorkspaceProject(), interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
     clientVersion: options.clientVersion,
     openSettings: (target) => {
       if (disposed) return Promise.reject(new DesktopSettingsError("The Desktop settings window is closed."));
@@ -124,6 +125,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     ...(options.discoverWorkingDirectories ? { discoverWorkingDirectories: options.discoverWorkingDirectories } : {}),
     sessionTreeArtifactPath: join(options.artifacts, "pi-extensions/session-tree.js"),
     questionToolArtifactPath: join(options.artifacts, "pi-extensions/question-tool.js"),
+    inspectSessionArtifactPath: join(options.artifacts, "pi-extensions/inspect-session.js"),
   });
   const navigation = new DesktopProjectNavigation({
     projects, registry, storage: stateStore,
@@ -133,6 +135,10 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
       connection.post({ type: "toast", level: "error", message: "Could not save or restore Desktop navigation. Check the Project directory and state.json." });
     },
   });
+  activeWorkspaceProject = () => {
+    const scopedId = navigation.scopedProjectId;
+    return scopedId ? projects.list().find((candidate) => candidate.id === scopedId) ?? null : projects.selected;
+  };
   const drafts = new ComposerDraftCache(host);
   const unsupportedEditor = (): never => { throw new Error("Editor tabs are not supported in Desktop."); };
   // Session admission and update projection. This closure is the only owner of
@@ -187,6 +193,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   }, resume, navigation, { runSessionOpening });
   const incoming = host.createEventEmitter<unknown>();
   const visibility = host.createEventEmitter<boolean>();
+  // Desktop's one Connection shows the Sessions of every Project; listings are kept per directory.
+  const fileIndexCache = new WorkspaceFileIndexCache({ logger });
   const connection = new WebviewConnection(registry, {
     surface: { kind: "sidebar" },
     isVisible,
@@ -196,7 +204,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     onDidReceiveMessage: incoming.event,
     onDidChangeVisibility: visibility.event,
   }, dispatcher, drafts, logger, () => false, () => false, {
-    fileSearch: new WorkspaceFileSearch(),
+    fileSearch: new WorkspaceFileSearch({ indexCache: fileIndexCache }),
     readChatTypography: () => readChatTypography(host.configuration.getConfiguration("chat")),
     readContentMaxWidth: () => readContentMaxWidth(host.configuration.getConfiguration("frostpi")),
   });
@@ -287,6 +295,18 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     if (!project) throw new Error("This Desktop Project is no longer available.");
     await projectActions.run(action, project.cwd, project.id);
   });
+  listen("frostpi:projects:createSession", async (id, ephemeral) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    await runSessionOpening(() => navigation.createSessionInProject(id, () => registry.createSession(ephemeral === true)));
+    resume.hide();
+  });
+  listen("frostpi:projects:resumeSession", async (id) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    const project = projects.list().find((candidate) => candidate.id === id);
+    if (!project) throw new Error("This Desktop Project is no longer available.");
+    await runSessionOpening(() =>
+      resume.run(() => navigation.run(() => registry.resumeSession(), project.id), project).catch(() => undefined));
+  });
   listen("frostpi:sidebar:set", (layout) => navigation.setSidebar(layout));
   listen("frostpi:dialog:response", (id, value) => interactions.respond(id, value));
   listen("frostpi:resume:request", () => resume.publish());
@@ -321,6 +341,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await zoomWrites;
     for (const subscription of subscriptions) subscription.dispose();
     connection.dispose(); drafts.dispose(); incoming.dispose(); visibility.dispose();
+    // After the Connection: a query still running must end before the listings it reads.
+    fileIndexCache.dispose();
     await registry.dispose();
     // Registry queues its Memento updates before the file store sees them.
     let metadataNotCaptured = false;

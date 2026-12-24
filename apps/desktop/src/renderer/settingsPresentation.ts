@@ -88,6 +88,7 @@ export const settingsPages: readonly SettingsPage[] = [
         { key: "frostpi.composer.fileMentions.respectIgnoreFiles", label: "Respect ignore files", description: "Hide matches from .gitignore, .ignore, .fdignore and global ignore rules." },
         { key: "frostpi.composer.fileMentions.respectSearchExclude", label: "Apply search exclusions to @mentions", description: "Also apply the search exclusion rules below." },
         { key: "frostpi.composer.fileMentions.followSymlinks", label: "Follow symbolic links", description: "Include paths reached through symlinks in @mention search." },
+        { key: "frostpi.composer.fileMentions.indexCache", label: "Keep a file list for large projects", description: "Speeds up @mention search by keeping the project's file paths in memory. A file you just created or moved can take a moment to appear." },
       ] },
       { title: "Exclusion rules", settings: [
         { key: "files.exclude", label: "File exclusion overrides", description: "Add patterns to hide. Use false to include a built-in excluded pattern." },

@@ -162,6 +162,10 @@ FrostPi answers a few slash commands itself; they take precedence over a Pi exte
 
 `/new` and `/reload` need Pi. With the `oh-my-pi` compatibility profile FrostPi does not offer them and passes such text to the runtime unchanged.
 
+### Session context inspector
+
+Use **Inspect context** in the footer context popover (or choose **Inspect session context** from the session menu) to inspect the running Pi session's system prompt, registered tools, and loaded skills in a read-only overlay.
+
 ### Pi Session Tree and Fork
 
 FrostPi exposes Pi's session-tree workflow as graphical conversation controls:
@@ -220,6 +224,7 @@ Proxy usernames and passwords are stored in VS Code SecretStorage instead of `se
 - `frostpi.composer.fileMentions.respectSearchExclude`
 - `frostpi.composer.fileMentions.respectIgnoreFiles`
 - `frostpi.composer.fileMentions.followSymlinks`
+- `frostpi.composer.fileMentions.indexCache`
 - `frostpi.attachments.maxImageBytes`
 - `frostpi.questionTool.enabled`
 - `frostpi.network.proxy.mode`

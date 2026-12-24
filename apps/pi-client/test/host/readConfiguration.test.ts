@@ -38,6 +38,7 @@ describe("FrostPi configuration reading", () => {
       fileMentionRespectSearchExclude: true,
       fileMentionRespectIgnoreFiles: true,
       fileMentionFollowSymlinks: false,
+      fileMentionIndexCache: false,
     });
   });
 

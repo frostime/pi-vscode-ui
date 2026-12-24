@@ -53,6 +53,7 @@ process.on("SIGTERM", () => process.exit(0));
     fileMentionRespectSearchExclude: true,
     fileMentionRespectIgnoreFiles: true,
     fileMentionFollowSymlinks: true,
+    fileMentionIndexCache: false,
   };
   let hostProxy = "http://first.invalid:8000";
   let credentials: ProxyCredentials = { username: "fixture", password: "first" };

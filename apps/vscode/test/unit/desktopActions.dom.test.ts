@@ -155,6 +155,7 @@ function mountShell() {
     view: state, sessions: [], activeSessionId: null, resume: null,
     children: createRawSnippet(() => ({ render: () => "<div>Client content</div>" })),
     onproject, onadd: vi.fn(), onremove: vi.fn(), onmove: vi.fn(), onaction, onsettings,
+    onnewprojectsession: vi.fn(), onlaunch: vi.fn(), onstopsession: vi.fn(), onrestartsession: vi.fn(), onclosesession: vi.fn(),
     theme: "dark", themeBusy: false, ontheme: vi.fn(), onsidebar: vi.fn(), onsession: vi.fn(), onresume: vi.fn(),
   });
   return { ...view, onaction, onsettings, onproject };

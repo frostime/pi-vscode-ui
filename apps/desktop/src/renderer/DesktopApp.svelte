@@ -10,6 +10,7 @@
   import { quickPickMatches } from "./quickPick.js";
   import SettingsPanel from "./SettingsPanel.svelte";
   import ResumeOverlay from "./ResumeOverlay.svelte";
+  import SessionLauncherOverlay, { type LauncherMode } from "./SessionLauncherOverlay.svelte";
   import DesktopShell from "./DesktopShell.svelte";
   import { desktopSettingDefinitions, desktopThemes, readDesktopTheme, type DesktopSettingsAction, type DesktopSettingsTarget, type DesktopSettingsView } from "../shared/desktopSettings.js";
   import { applyDesktopTheme } from "./theme.js";
@@ -32,6 +33,7 @@
     projects.navigation?.sessionProjects[session.id] === projects.activeProjectId));
   let request = $state<DesktopDialog | null>(null);
   let resume = $state<DesktopResumeView | null>(null);
+  let launcherMode = $state<LauncherMode | null>(null);
   const resumePicker = $derived(request?.kind === "pick" && request.id === resume?.pickerId ? request : null);
   let input = $state("");
   const visibleItems = $derived.by(() => {
@@ -54,7 +56,10 @@
       request = value;
       if (changed) input = value?.kind === "input" ? value.value : "";
     });
-    const unsubscribeResume = window.frostpiDesktop.onResume((value) => resume = value);
+    const unsubscribeResume = window.frostpiDesktop.onResume((value) => {
+      resume = value;
+      if (value?.visible) launcherMode = null;
+    });
     const unsubscribeSettings = window.frostpiDesktop.onSettings(applySettings);
     const unsubscribeOpenSettings = window.frostpiDesktop.onOpenSettings(showSettings);
     const unsubscribeUpdates = window.frostpiDesktop.onUpdates((value) => updatesView = value);
@@ -66,14 +71,35 @@
     window.frostpiDesktop.requestResume();
     // Explicit local status read; checking and downloading stay user actions.
     void updateAction({ type: "read" });
-    return () => { unsubscribeTransport(); unsubscribeProjects(); unsubscribeDialog(); unsubscribeResume(); unsubscribeSettings(); unsubscribeOpenSettings(); unsubscribeUpdates(); };
+    return () => {
+      unsubscribeTransport(); unsubscribeProjects(); unsubscribeDialog(); unsubscribeResume(); unsubscribeSettings(); unsubscribeOpenSettings(); unsubscribeUpdates();
+    };
   });
 
   function showSettings(target: DesktopSettingsTarget = "all"): void {
+    launcherMode = null;
     settingsTarget = target;
     settingsOpen = true;
     void settingsAction({ type: "read" });
     void updateAction({ type: "read" });
+  }
+
+  function openLauncher(mode: LauncherMode): void {
+    if (projects.projects.length === 0) return;
+    if (projects.projects.length === 1) {
+      const only = projects.projects[0]!;
+      launcherMode = null;
+      if (mode === "new") window.frostpiDesktop.createProjectSession(only.id, false);
+      else window.frostpiDesktop.resumeProjectSession(only.id);
+      return;
+    }
+    launcherMode = mode;
+  }
+
+  function backFromResume(): void {
+    if (resumePicker) window.frostpiDesktop.respondDialog(resumePicker.id, null);
+    else if (resume?.phase === "failed") window.frostpiDesktop.dismissResume(resume.id);
+    launcherMode = "resume";
   }
 
   function applySettings(view: DesktopSettingsView): void {
@@ -127,7 +153,7 @@
 <DesktopShell view={projects} sessions={projectSessions} allSessions={$presentationStore.sessions}
   activeSessionId={$presentationStore.activeSessionId} {resume}
   error={!settingsOpen ? settingsError : ""}
-  onproject={(id) => window.frostpiDesktop.selectProject(id)}
+  onproject={(id) => { launcherMode = null; window.frostpiDesktop.selectProject(id); }}
   onadd={() => window.frostpiDesktop.addProject()}
   onremove={(id) => window.frostpiDesktop.removeProject(id)}
   onmove={(id, index) => window.frostpiDesktop.moveProject(id, index)}
@@ -136,8 +162,13 @@
   {theme} themeBusy={settingsBusy}
   ontheme={() => settingsAction({ type: "setTheme", theme: desktopThemes[theme].toggleTo })}
   onsidebar={(layout) => window.frostpiDesktop.setSidebar(layout)}
-  onsession={(id) => postToHost({ type: "activateSession", sessionId: id })}
-  onresume={(id) => window.frostpiDesktop.showResume(id)}>
+  onsession={(id) => { launcherMode = null; postToHost({ type: "activateSession", sessionId: id }); }}
+  onnewprojectsession={(id) => { launcherMode = null; window.frostpiDesktop.createProjectSession(id, false); }}
+  onlaunch={openLauncher}
+  onstopsession={(id) => postToHost({ type: "stopSession", sessionId: id })}
+  onrestartsession={(id) => postToHost({ type: "restartSession", sessionId: id })}
+  onclosesession={(id) => postToHost({ type: "closeSession", sessionId: id })}
+  onresume={(id) => { launcherMode = null; window.frostpiDesktop.showResume(id); }}>
   <div class="desktop-client" inert={transportBlocked}>
     <ClientApp localComposerCommands={commands} capabilities={DESKTOP_CLIENT_UI_CAPABILITIES} sidebarSessions={projectSessions} />
   </div>
@@ -148,11 +179,23 @@
       <button type="button" onclick={() => postToHost({ type: "createSession" })}>New session</button>
     </section>
   {/if}
+  {#if launcherMode && !resume?.visible && !transportBlocked && projects.projects.length > 0}
+    <SessionLauncherOverlay
+      mode={launcherMode}
+      projects={projects.projects}
+      activeProjectId={projects.activeProjectId}
+      activity={projects.navigation?.activity}
+      oncreate={(projectId, ephemeral) => { launcherMode = null; window.frostpiDesktop.createProjectSession(projectId, ephemeral); }}
+      onresume={(projectId) => { launcherMode = null; window.frostpiDesktop.resumeProjectSession(projectId); }}
+      onclose={() => (launcherMode = null)}
+    />
+  {/if}
   {#if resume?.visible}
     <ResumeOverlay view={resume} picker={resumePicker}
       onrespond={(id, value) => window.frostpiDesktop.respondDialog(id, value)}
-      onretry={() => postToHost({ type: "resumeSession" })}
-      ondismiss={() => resume && window.frostpiDesktop.dismissResume(resume.id)} />
+      onretry={() => resume?.projectId ? window.frostpiDesktop.resumeProjectSession(resume.projectId) : postToHost({ type: "resumeSession" })}
+      ondismiss={() => resume && window.frostpiDesktop.dismissResume(resume.id)}
+      onback={projects.projects.length > 1 ? backFromResume : undefined} />
   {/if}
 </DesktopShell>
 

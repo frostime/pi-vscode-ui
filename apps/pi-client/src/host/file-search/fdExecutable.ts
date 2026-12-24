@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -37,6 +37,11 @@ export async function discoverFdExecutable(): Promise<FdExecutable> {
   const agentDirectory = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
   const managed = join(agentDirectory, "bin", process.platform === "win32" ? "fd.exe" : "fd");
   return selectFdExecutable([...new Set([...pathCandidates, managed])]);
+}
+
+/** Starts fd with its standard output and error piped back to the Host. */
+export function spawnFd(command: string, args: readonly string[]): ChildProcess {
+  return spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 }
 
 async function probeFdExecutable(command: string): Promise<FdExecutable | undefined> {

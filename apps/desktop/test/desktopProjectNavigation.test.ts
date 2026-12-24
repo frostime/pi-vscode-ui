@@ -662,4 +662,67 @@ describe("DesktopProjectNavigation", () => {
       await expect(navigation.run(() => Promise.resolve(undefined))).resolves.toBeUndefined();
     });
   });
+
+  it("creates a Session directly in another Project without activating that Project's previous Session", async () => {
+    await withWorkspace(async ({ projects, roots }) => {
+      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd), fakeSession("b1", roots.b.cwd)]);
+      registry.activeSessionId = "a1";
+      const { navigation } = createNavigation(projects, registry);
+      await navigation.initialize();
+
+      const created = expectationOfSessionId(await navigation.createSessionInProject(roots.b.id, () => {
+        expect(projects.selected?.id).toBe(roots.b.id);
+        expect(navigation.scopedProjectId).toBe(roots.b.id);
+        return Promise.resolve(registry.create(roots.b.cwd));
+      }));
+
+      expect(projects.selected?.id).toBe(roots.b.id);
+      expect(registry.activeSessionId).toBe(created);
+      expect(registry.activations).toEqual([]);
+      expect(navigation.view.sessionProjects[created]).toBe(roots.b.id);
+      expect(navigation.scopedProjectId).toBeUndefined();
+    });
+  });
+
+  it("runs cross-project Resume without switching on cancel, moves foreground on open, and respects intervening switches", async () => {
+    await withWorkspace(async ({ projects, roots }) => {
+      const registry = new FakeRegistry([fakeSession("a1", roots.a.cwd)]);
+      registry.activeSessionId = "a1";
+      const { navigation } = createNavigation(projects, registry);
+      await navigation.initialize();
+
+      // Cancelled cross-project Resume keeps A and a1 untouched.
+      await expect(navigation.run(() => {
+        expect(navigation.scopedProjectId).toBe(roots.b.id);
+        expect(projects.selected?.id).toBe(roots.a.id);
+        return Promise.resolve(undefined);
+      }, roots.b.id)).resolves.toBeUndefined();
+      expect(projects.selected?.id).toBe(roots.a.id);
+      expect(registry.activeSessionId).toBe("a1");
+
+      // Opening a Session in B without navigating away switches foreground to B.
+      const openedB = expectationOfSessionId(await navigation.run(() => Promise.resolve(registry.create(roots.b.cwd)), roots.b.id));
+      expect(projects.selected?.id).toBe(roots.b.id);
+      expect(registry.activeSessionId).toBe(openedB);
+      expect(navigation.view.sessionProjects[openedB]).toBe(roots.b.id);
+
+      // If the user switches to C while cross-project Resume for A is still in flight, late open stays in A.
+      const gate = deferred<void>();
+      const pendingA = navigation.run(async () => {
+        await gate.promise;
+        return registry.create(roots.a.cwd);
+      }, roots.a.id);
+      await flush();
+      await navigation.selectProject(roots.c.id);
+      expect(projects.selected?.id).toBe(roots.c.id);
+      expect(registry.activeSessionId).toBeNull();
+
+      gate.resolve();
+      const openedA = expectationOfSessionId(await pendingA);
+      await flush();
+      expect(navigation.view.sessionProjects[openedA]).toBe(roots.a.id);
+      expect(projects.selected?.id).toBe(roots.c.id);
+      expect(registry.activeSessionId).toBeNull();
+    });
+  });
 });
