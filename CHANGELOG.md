@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Session Context now shows the system prompt, tools, and skills while Pi is still generating a response.
+- The Desktop sidebar’s Project `+` button no longer stays visible just because its Project is selected.
+
 ## [0.19.0] - 2026-12-25
 
 ### Added

@@ -806,7 +806,8 @@ export class SessionRuntime {
     if (this.view.status === "stopped" || this.view.status === "failed" || this.view.status === "stopping") {
       throw new Error("Start or restart this session to inspect its live Pi context.");
     }
-    if (this.view.status !== "ready") {
+    // Pi handles registered extension commands before its streaming prompt queue.
+    if (this.view.status !== "ready" && this.view.status !== "running") {
       throw new Error("Wait for the Pi session to finish starting before inspecting context.");
     }
     const api = this.#requireApi();

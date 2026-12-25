@@ -64,6 +64,33 @@ describe("Pi session startup and conversation history", () => {
     expect(conversationText(runtime.view)).toEqual(expect.arrayContaining(["Checked the file", "Streaming response"]));
   });
 
+  it("returns the session context before the current response finishes streaming", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "frostpi-inspect-stream-"));
+    const releaseFile = join(dir, "release-response");
+    const configuration = runtimeConfiguration(streamingFixture);
+    configuration.piArguments.push("--stream-084-release", releaseFile);
+    const runtime = new SessionRuntime(
+      "inspect-stream", dir, "Inspect streaming session", () => configuration, noProxyCredentials(),
+      { error: vi.fn(), info: vi.fn() }, { onChange: vi.fn(), onEditorText: vi.fn() }, host,
+      undefined, undefined, false, [], join(dir, "inspect-session.js"),
+    );
+    runtimes.push(runtime);
+
+    await runtime.start();
+    await runtime.sendPrompt("stream-084", []);
+    await waitFor(() => runtime.view.isStreaming);
+
+    await expect(runtime.inspectContext()).resolves.toMatchObject({
+      systemPrompt: "Test system prompt",
+      promptOrigin: "effective",
+    });
+    expect(runtime.view.isStreaming).toBe(true);
+    expect(conversationTurns(runtime.view)).toHaveLength(1);
+
+    await writeFile(releaseFile, "release");
+    await waitFor(() => runtime.view.status === "ready");
+  });
+
   it("keeps live pi-mail and its reply in one turn when startup history refresh happens mid-run", async () => {
     const dir = await mkdtemp(join(tmpdir(), "frostpi-live-mail-"));
     const releaseFile = join(dir, "release-mail-reply");
