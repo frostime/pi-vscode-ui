@@ -46,7 +46,7 @@
 ### I1 · 问题跟踪 Issue 与 PR #38 告知文案定稿
 - **Status**: `in progress`
 - **Causal context**: 维护者已确认不再要求 PR #38 作者手工拆分，而由维护者在 `quasi-main` 的独立分支自行整合模型继承与同组开页（保留署名），并用公开 Issue 记录审查中发现的 `#13` 底层并发写入/扩展交互风险与实时消息定位重构方向供参考。
-- **Resolution**: 两份英文草稿获维护者确认并在获授权后发布；发布后关闭本 issue。
+- **Resolution**: 英文 Issue 与中文 PR 告知草稿获维护者确认并在获授权后发布；发布后关闭本 issue。
 
 ### I2 · 忙碌 Fork 同文件写入与共享 `sessionId` 风险（`#13` 遗留）
 - **Status**: `ready`（待维护者授权启动 Phase 1）

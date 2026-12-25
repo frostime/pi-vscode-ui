@@ -1,13 +1,10 @@
-<!-- Draft PR #38 Notice (maintainer-led integration on a dev branch — no rework requested from author).
-Before posting: replace <TRACKING_ISSUE_REF> with the real GitHub issue reference (plain #123, no backticks) and confirm maintainer approval. -->
+谢谢你把这几项 Fork 改进整理到一起，也辛苦你前几次跟进 `main` 的变动、反复解决冲突了！
 
-Thanks for putting these fork improvements together—the user scenarios behind all four changes make a lot of sense, especially keeping the source model and thinking level and opening the forked tab in the same editor group.
+这四个使用场景我们都认同。**我们打算先整合两项改进：让新会话沿用原会话的模型和思考等级，以及让新标签页在原编辑器组打开。** 这次不用你再拆 PR 或重新变基了。我们会从开发分支 `quasi-main` 另开一个分支，保留你的贡献署名，完成适配和测试。
 
-While reviewing this PR, we also uncovered a few underlying Fork lifecycle and concurrent-writer issues on `main` (some tracing back to the busy-session Fork path in #13)—for example, the helper process opening the live source JSONL directly, hidden `session_before_fork` confirmation prompts in the helper process, and timestamp-matching edge cases for in-progress turns. Because of that, parts of this PR need to be reworked together with the underlying Fork runtime rather than landing as-is.
+另外两项想跟你说明一下为什么暂时不按这个版本合入：
 
-Since you've already gone through multiple rebases and consolidated these changes here, we don't want to ask you to split and rework this PR again. Instead, we plan to integrate your contribution on a separate development branch off `quasi-main` (keeping your attribution):
+- **Fork 后让原会话保持运行。** 这次审查时，我们发现 `main` 上已有的忙碌 Fork 有个之前没注意到的问题：两个 Pi 进程打开同一个会话文件时，如果辅助进程里的扩展在退出时保存状态，原会话重新打开后可能会落在另一条分支上，看不到刚完成的回复。把空闲 Fork 也改成走辅助进程，会扩大这个风险，还会让原本能正常显示的扩展确认框消失。所以空闲时我们先保留原来的做法。
+- **直接从 Pi 正在回复的那条消息 Fork。** 这个需求很实用。我们用两条时间戳相同的消息做了测试，发现按这个 PR 的查找方式，点哪一条都会从第二条分叉。后续我们想保留这个入口，但换一种能准确识别所选消息的做法。
 
-- **Keep and adapt right away:** preserving the source model & thinking level (with a small guard so a failed model switch leaves Pi's fallback model and thinking level untouched, without changing `/new`) and opening the forked tab in the source tab's editor group.
-- **Address through the upcoming Fork refactor:** keeping idle Fork in-process for now, isolating the busy-session helper process, surfacing helper extension prompts, and reworking live-turn message Fork on top of our FIFO entry tracking.
-
-We've documented the technical background, reproduced edge cases, and refactoring plan in <TRACKING_ISSUE_REF> for reference—feel free to follow along or share any thoughts there. No further changes are needed from you on this PR; we'll update this PR's status once the integration work reaches `main`.
+我们把复现过程和后续改进思路记在了 <TRACKING_ISSUE_REF>，供你参考。如果你有其他想法，也欢迎一起讨论。等相关改动进入 `main` 后，我们会在这里同步进展。

@@ -14,4 +14,4 @@
 - [safe-parallel-fork.PLAN.md](safe-parallel-fork.PLAN.md)：分阶段推进主线、当前阶段（Phase 0：文档定稿与待维护者审批）及问题清单（`I1`–`I7`）。
 - [safe-parallel-fork.MAP.md](safe-parallel-fork.MAP.md)：任务上下文导航地图——Git 基线与历史提交、受影响代码范围与关键符号、Pi 1.11.0 外部运行时关键事实、需同步的 SPEC/文档及验证入口。
 - [drafts/github-issue-fork-hardening.md](drafts/github-issue-fork-hardening.md)：拟发布的 GitHub 问题记录与重构方向 Issue 草稿（英文，待维护者批准后发布）。
-- [drafts/pr38-feedback.md](drafts/pr38-feedback.md)：拟发往 PR #38 的告知说明草稿（英文，不要求作者再拆分，告知将由维护者在开发分支整合贡献并附 Issue 供参考；发布前需填入真实 Issue 编号并经维护者批准）。
+- [drafts/pr38-feedback.md](drafts/pr38-feedback.md)：拟发往 PR #38 的告知说明草稿（中文，不要求作者再拆分，告知将由维护者在开发分支整合贡献并附 Issue 供参考；发布前需填入真实 Issue 编号并经维护者批准）。
