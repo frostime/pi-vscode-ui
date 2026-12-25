@@ -1,4 +1,4 @@
-import { currentCompletions, setSelectedCompletion, startCompletion } from "@codemirror/autocomplete";
+import { currentCompletions, selectedCompletion, setSelectedCompletion, startCompletion } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
 import type { RpcCommandDescriptor } from "@frostime/pi-rpc";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
@@ -76,12 +76,23 @@ describe("slash command completion menu", () => {
 
     await fireEvent.click(skillChip);
     expect(skillChip.getAttribute("aria-pressed")).toBe("true");
+    expect(selectedCompletion(editor.state)?.label).toBe("/skill:deploy");
     expect(scrollTo).toHaveBeenCalled();
 
     const promptIndex = currentCompletions(editor.state).findIndex((item) => item.label === "/inspect");
     editor.dispatch({ effects: setSelectedCompletion(promptIndex) });
     await waitFor(() => expect(promptChip.getAttribute("aria-pressed")).toBe("true"));
     expect(skillChip.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("prevents focus-moving mouse presses on section headers and switch bar gaps", async () => {
+    openCompletion();
+    await waitFor(() => expect(chips()).toHaveLength(4));
+    const bar = document.querySelector<HTMLElement>(".frostpi-command-switch")!;
+    const headerLabel = document.querySelector<HTMLElement>(".frostpi-command-section-header > span:last-child")!;
+
+    expect(await fireEvent.mouseDown(bar)).toBe(false);
+    expect(await fireEvent.mouseDown(headerLabel)).toBe(false);
   });
 
   it("omits the switch bar when only one group is present", async () => {

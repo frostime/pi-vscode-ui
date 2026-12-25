@@ -54,6 +54,7 @@ function renderSectionHeader(group: SlashCommandGroupInfo): HTMLElement {
   const header = document.createElement("div");
   header.className = `${SECTION_HEADER_CLASS} frostpi-command-group-${group.id}`;
   header.dataset.commandGroup = group.id;
+  header.addEventListener("mousedown", (event) => event.preventDefault());
   const dot = document.createElement("span");
   dot.className = "frostpi-command-group-dot";
   dot.setAttribute("aria-hidden", "true");
@@ -99,6 +100,7 @@ function syncSwitchBar(tooltip: HTMLElement, list: HTMLElement): void {
     bar.className = SWITCH_BAR_CLASS;
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Slash command groups");
+    bar.addEventListener("mousedown", (event) => event.preventDefault());
     tooltip.insertBefore(bar, list);
     observeTooltip(tooltip);
   } else if (bar.nextElementSibling !== list) {
@@ -226,7 +228,6 @@ function renderGroupChips(bar: HTMLElement, groups: readonly RenderedGroup[]): v
     countElement.textContent = String(count);
     chip.append(dot, label, countElement);
 
-    chip.addEventListener("mousedown", (event) => event.preventDefault());
     chip.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -239,23 +240,23 @@ function renderGroupChips(bar: HTMLElement, groups: readonly RenderedGroup[]): v
 function jumpToGroup(bar: HTMLElement, groupId: SlashCommandGroupId): void {
   const state = BAR_STATES.get(bar);
   if (!state) return;
-  const { list } = state;
-  const header = list.querySelector<HTMLElement>(`.${SECTION_HEADER_CLASS}[data-command-group="${groupId}"]`);
-  const option = list.querySelector<HTMLElement>(`li.${OPTION_CLASS}.frostpi-command-group-${groupId}`);
-  const target = header ?? option;
-  if (target) {
-    const offset = target.getBoundingClientRect().top - list.getBoundingClientRect().top;
-    scrollListTo(list, Math.max(0, list.scrollTop + offset));
-  }
-  const view = editorViewForList(list);
+  const view = editorViewForList(state.list);
   const index = view
     ? currentCompletions(view.state).findIndex((completion) => slashCommandGroupOfSection(completion.section) === groupId)
     : -1;
   if (view && index >= 0) {
+    // Selection scrolls the row into view and may replace the virtualized list.
+    // Align the group only afterward, using the currently rendered list.
     view.dispatch({ effects: setSelectedCompletion(index) });
-  } else if (!target) {
-    return;
   }
+  const list = bar.parentElement?.querySelector<HTMLElement>(":scope > ul");
+  if (!list) return;
+  const header = list.querySelector<HTMLElement>(`.${SECTION_HEADER_CLASS}[data-command-group="${groupId}"]`);
+  const option = list.querySelector<HTMLElement>(`li.${OPTION_CLASS}.frostpi-command-group-${groupId}`);
+  const target = header ?? option;
+  if (!target) return;
+  const offset = target.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  scrollListTo(list, Math.max(0, list.scrollTop + offset));
   setActiveGroup(bar, groupId);
 }
 
