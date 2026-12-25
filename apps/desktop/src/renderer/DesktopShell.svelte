@@ -793,15 +793,6 @@
       {/if}
 
       <div class="bar-trailing">
-        {#if !sidebarAvailable && view.projects.length > 0}
-          <button type="button" class="bar-button bar-quick-action" title="New session…" aria-label="New session" onclick={() => launch("new")}>
-            <span class="codicon codicon-add" aria-hidden="true"></span>
-            {#if !narrow}<span>New</span>{/if}
-          </button>
-          <button type="button" class="bar-button bar-quick-icon" title="Resume session…" aria-label="Resume session" onclick={() => launch("resume")}>
-            <span class="codicon codicon-history" aria-hidden="true"></span>
-          </button>
-        {/if}
         <button type="button" class="project-context"
           aria-haspopup="menu" aria-expanded={menu !== null && menu.anchor === contextButton}
           aria-describedby={tooltipVisible ? "project-path-tooltip" : undefined}
@@ -1070,11 +1061,6 @@
     flex: 0 1 auto; min-width: 0; max-width: min(72%, 560px); margin-left: auto;
     display: flex; align-items: center; gap: 4px;
   }
-  .bar-quick-action {
-    border: 1px solid var(--frost-border); color: var(--frost-text); background: var(--frost-secondary-bg);
-  }
-  .bar-quick-action:hover { background: var(--frost-secondary-hover); }
-  .bar-quick-icon { padding-inline: 5px; }
   .project-context {
     flex: 0 1 auto; min-width: 0;
     display: flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 6px 0 7px;
