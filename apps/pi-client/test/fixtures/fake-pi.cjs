@@ -9,6 +9,8 @@ let isStreaming = false;
 let cancelStreaming;
 const streamReleaseIndex = process.argv.indexOf("--stream-084-release");
 const streamRelease = streamReleaseIndex >= 0 ? process.argv[streamReleaseIndex + 1] : undefined;
+const inspectorPath = process.argv.find((arg) => /[/\\]inspect-session\.js$/.test(arg));
+const inspectorCommand = "frostpi.inspect-session";
 const startupMailRaceIndex = process.argv.indexOf("--startup-mail-race");
 const startupMailRaceRelease = startupMailRaceIndex >= 0 ? process.argv[startupMailRaceIndex + 1] : undefined;
 let pendingStartupModelsId = null;
@@ -89,9 +91,12 @@ function handle(command) {
       if (startupMailRaceRelease && entries.length === 0) pendingStartupModelsId = id;
       else respondModels(id);
       break;
-    case "get_commands":
-      respond(id, { commands: [{ name: "echo", description: "E2E extension command", source: "extension" }] });
+    case "get_commands": {
+      const commands = [{ name: "echo", description: "E2E extension command", source: "extension" }];
+      if (inspectorPath) commands.push({ name: inspectorCommand, source: "extension", sourceInfo: { path: inspectorPath } });
+      respond(id, { commands });
       break;
+    }
     case "get_session_stats":
       respond(id, {
         sessionFile,
@@ -134,6 +139,20 @@ function handle(command) {
       respond(id, { summary: "Compacted context", tokensBefore: 42_000 });
       break;
     case "prompt": {
+      if (inspectorPath && command.message.startsWith(`/${inspectorCommand} `)) {
+        const { requestId } = JSON.parse(Buffer.from(command.message.split(" ")[1], "base64url").toString("utf8"));
+        const resultPath = require("node:path").join(process.env.FROSTPI_INSPECT_SESSION_RESULT_DIR, `${requestId}.json`);
+        require("node:fs").writeFileSync(resultPath, JSON.stringify({
+          version: 1, requestId, status: "committed",
+          snapshot: {
+            capturedAt: Date.now(), systemPrompt: "Test system prompt", systemPromptAvailable: true,
+            promptOrigin: isStreaming ? "effective" : "base",
+            toolsAvailable: true, tools: [], skillsAvailable: true, skills: [],
+          },
+        }));
+        respond(id, { disposition: "handled" });
+        break;
+      }
       const timestamp = ++entrySequence * 10;
       const parentId = entries.at(-1)?.id ?? null;
       const userId = `user-${entrySequence}`;
