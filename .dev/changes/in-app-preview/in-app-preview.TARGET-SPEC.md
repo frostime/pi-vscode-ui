@@ -1,14 +1,10 @@
-# In-App Artifact Preview — Target Specification
+# In-App File Preview — Target Specification
 
 > 本文件定义稳定目标与硬约束：只要换一种实现方式仍需满足这些要求，就属于本文件；具体技术路线与 Spike 细节见 [in-app-preview.METHOD.md](in-app-preview.METHOD.md)。
 
 ## 1. 问题与动机
 
-当前 FrostPi 在点击对话里引用的可视化文件时，存在两处明显体验断层：
-
-1. **Desktop 端每次都会跳去外部程序**：在 `apps/desktop/src/main/openReferencedLocation.ts` 中，`.html`、`.htm`、`.svg` 以及图片文件（`.png` / `.jpg` / `.webp` 等）全部通过 `native.openPath` 交给系统默认浏览器或看图软件打开。用户在查看 Agent 生成的单页报告、可视化图表或 SVG 架构图时，必须频繁切出应用并占用额外桌面窗口。
-2. **VS Code 端默认以文本源码打开 `.html` 与 `.svg`**：在 `apps/vscode/src/extension/conversation/openReferencedLocation.ts` 中，`openTextDocument` 会将 `.html` 和 `.svg` 作为文本文件在编辑器里打开源码（虽然较新版 VS Code 对 HTML 提供了编辑器顶栏的 Preview 按钮，但仍需二次点击；`.svg` 默认也只显示 XML 源码）。
-3. **为后续“对话内惰性 Canvas”铺路**：未来 FrostPi 计划支持 Agent 在对话中提供可点击展开的只读可视化卡片（类似现有远程 Markdown 图片的惰性占位交互）。本次改动不实现 Agent 侧 Canvas 协议，但应沉淀出干净的“应用内只读预览”入口，避免未来新增触发来源时重写底层预览通道。
+在对话里点击 Agent 引用的文件时，用户往往只想看一眼结果或核对几行源码，然后继续提问。Desktop 不应为此要求启动 VS Code、浏览器或看图程序。VS Code 已有源码编辑器，需要补的是 HTML 与 SVG 渲染视图。入口面向文件链接，不要求文件由 Agent 创建，也不把查看行为发送给 Agent。
 
 ## 2. 预期行为与范围
 
@@ -23,21 +19,22 @@
    - 页面内部允许正常的客户端 JS 交互（图表悬停、Tab 切换、动画、本地页面内状态变化等）。
    - **对 Agent / 会话严格只读**：预览页面的内部状态与交互不会影响 Pi Agent、对话历史或 FrostPi 会话状态；Agent 也不感知预览内部发生了什么。
 
-### 2.2 触发方式与逃生舱
+3. **代码与文本（Desktop 只读）**
+   - 支持常见源码、配置、Markdown 源文和纯文本。显示行号，支持选择复制、查找（Ctrl+F）、切换换行、常见语言高亮。无高亮时仍能阅读原文；不渲染 Markdown，不执行源码。
+   - 打开 `src/runtime.ts:128-145` 时定位并高亮对应范围。保留列位置；刷新后行号越界时定位到可用范围。关闭查找后再按 Esc 关闭预览。
+   - 不提供编辑、保存、语言服务、文件树、多标签管理或 Diff。VS Code 仍由原生编辑器处理源码。
 
-- **按需惰性激活**：仅在用户显式触发时加载并挂载预览内容，关闭即销毁，不在对话消息流中常驻挂载 HTML 渲染实例。
-- **右键预览入口**：对话中的可预览文件链接支持通过右键菜单显式选择“在 FrostPi 内预览”。带明确行号的引用在左键点击时仍用于源码导航。
-- **左键行为配置**：只用一个设置控制支持预览的对话文件链接，允许明确选择“沿用原打开方式”或“优先在 FrostPi 内预览”。未设偏好时，Desktop 默认内部预览，VS Code 左键沿用原行为。
-- **原方式打开**：右键菜单同时提供“在 FrostPi 内预览”和宿主原有打开方式；一次性选择不更改左键偏好。预览界面保留直接“用外部程序打开 / 打开源码”的入口。内嵌预览失败时明确显示失败，不自动跳转。
-- **手动刷新**：预览界面提供“刷新”按钮，从磁盘重新读取内容，不关闭预览、不监听文件系统。
+### 2.2 对话链接和设置
 
-### 2.3 双端展示形态契约
+- 只在用户操作后加载。设置 `frostpi.conversation.fileLinkOpenMode` 只决定普通点击。默认 Desktop 优先预览，VS Code 沿用原方式；不支持的类型照常打开。Desktop 的 **File links** 只显示 **Preview in FrostPi** 和 **Open externally** 两项，导入的默认值等价于前者。
+- 右键 **Preview in FrostPi** 或指定打开方式只影响这一次。Desktop 代码用 **Open in VS Code**，文档和图片用 **Open with Default App**；VS Code 提供 **Open Source**。预览出错直接提示，不自动跳到其他程序。
+- 带行号的代码链接在 Desktop 遵循打开偏好，在 VS Code 仍定位源码；带行号的 HTML、SVG 普通点击定位源码，不渲染页面或图像。
+- 工具栏显示文件名；代码查看器标明 **Read-only**。**Refresh** 手动重读磁盘，保留预览窗口，不监听文件系统。保留按原方式打开的入口。
 
-FrostPi 的两个产品不强行共用同一种物理窗口形态，而是各自顺应宿主工作区习惯（与 `apps/pi-client/src/shared/model/clientUiCapabilities.ts` 的现有能力声明模式一致）：
+### 2.3 双端展示
 
-- **Desktop 端**：在主窗口内部以**居中悬浮模态窗**（与对话滚动区解耦，带背景遮罩，支持 `Esc` 或点击遮罩快速关闭）统一承接图片、静态 SVG 与单页 HTML 预览，避免打开外部浏览器。
-  - 交互形态已通过 [prototypes/preview-overlay-prototype.html](prototypes/preview-overlay-prototype.html) 的 A/B/C 对比评审，确认第一版采用 **A（居中悬浮模态窗）**。该确认覆盖弹出位置、阻断式快速检视手感与触发入口，不锁定原型中的文案、像素尺寸或视觉样式细节。
-- **VS Code Extension 端**：考虑到 FrostPi 聊天视图常驻于较窄的侧边栏，单页 HTML 与 SVG 预览不在侧边栏内硬塞窄模态窗，而是在 **VS Code 编辑区独立 Tab** 中打开；Markdown 内联图片继续沿用共享的悬浮放大模态窗，二进制图片链接可保留 VS Code 原生看图打开行为。
+- Desktop 采用[评审原型 A](prototypes/preview-overlay-prototype.html)：主窗口内居中模态窗，脱离对话滚动区。Esc、遮罩、关闭按钮均可关闭。关闭销毁预览并恢复焦点；切换会话清除预览，迟到的读取结果不得重开。
+- VS Code 在编辑区复用独立 Tab 预览 HTML 与静态 SVG，位图链接继续使用原生查看器。两端内联图片沿用放大浮层。SVG 统一按静态图片处理，不增加脚本模式。
 
 ### 2.4 明确的非目标（Non-Goals）
 
@@ -71,6 +68,7 @@ FrostPi 的两个产品不强行共用同一种物理窗口形态，而是各自
 ### 4.1 Agent 负责的客观验证
 
 - **功能通路**：
+  - Desktop 普通点击、右键一次性选择和外部打开能正确处理源码行列、范围与偏好；刷新能看到磁盘修改，预览本身不写入文件。非文本、超限与无法读取的文件明确报错。VS Code 源码链接不进入 FrostPi 预览。
   - Desktop 与 VS Code 端分别能通过右键菜单触发 `.html`、`.svg` 文件的应用内预览；点击“外部打开 / 打开源码”逃生舱按既有链路正常工作。
   - Desktop 模态窗打开与关闭（`Esc`、点击遮罩、关闭按钮）后正确销毁预览实例并恢复焦点；切换会话时不串显示旧会话的未授权预览。
   - 媒体预览（图片与静态 SVG）支持缩放、平移与复位，且继续经由既有 SVG 净化逻辑剥离脚本。
@@ -86,11 +84,4 @@ FrostPi 的两个产品不强行共用同一种物理窗口形态，而是各自
 - Desktop 端居中悬浮模态窗的弹出动画、视口占比、图片/SVG 缩放平移手感以及关闭后回到对话的顺畅度。
 - VS Code 端从侧边栏或编辑区会话触发 HTML/SVG 预览 Tab 时的列位置与切换体验。
 
-## 5. 待拍板问题（实现前需与用户确认）
-
-以下产品细节在前期讨论中尚未敲定，实现前需明确，不得自行臆造：
-
-1. **静态 SVG 与交互式 SVG 的分流策略**：
-   - `.svg` 文件默认走零脚本媒体管线（`sanitizeMarkdownSvg` + `<img>` + 缩放平移）。如果遇到依赖内部 `<script>` 或复杂 CSS 交互的 SVG，是否需要提供“以沙盒 HTML 方式打开”的切换，还是第一版统一按静态 SVG 处理？
-2. **VS Code 端是否需要探测 `workbench.action.browser.open`**：
-   - 当前路线建议 VS Code 统一使用插件自建 `WebviewPanel`（兼顾 `vscode >= 1.99.0`、Fork、Remote SSH 及未来内存 Canvas）；需确认是否无需引入“有新版 Integrated Browser 时优先委托原生浏览器”的分支。
+- Desktop 端用代码行范围链接核对定位、选择复制、查找、换行及刷新体验。
