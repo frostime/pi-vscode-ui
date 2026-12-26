@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { PiRpcConnection } from "@frostime/pi-rpc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionNoticeView } from "../../src/shared/model/conversationModel.js";
@@ -286,6 +287,64 @@ describe("Host slash commands through the real Registry and child-process path",
     });
   });
 
+
+  describe("Fork model and thinking level", () => {
+    it.each([
+      { path: "idle", modelId: "other", args: [], expected: { id: "other", level: "high" } },
+      { path: "busy", modelId: "other", args: [], expected: { id: "other", level: "high" } },
+      { path: "idle, same model", modelId: "default", args: [], expected: { id: "default", level: "high" } },
+      { path: "idle, rejected model", modelId: "other", args: ["--reject-fork-model"], expected: { id: "default", level: "medium" } },
+    ])("reconciles the model and thinking level after Fork ($path)", async ({ path, modelId, args, expected }) => {
+      const fixture = await host(args);
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "retry this");
+      await registry.setModel(source, "fake", modelId);
+      await registry.setThinkingLevel(source, "high");
+      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
+      expect(entry).toBeDefined();
+      if (path === "busy") {
+        await registry.sendPrompt(source, "hold", []);
+        await fixture.waitFor(() => view(source).isStreaming);
+      }
+
+      const result = await registry.forkMessage(source, entry!);
+
+      expect(view(result.forkSessionId!)).toMatchObject({
+        model: { provider: "fake", id: expected.id }, thinkingLevel: expected.level,
+      });
+      if (path === "busy") {
+        expect(view(source)).toMatchObject({ isStreaming: true, model: { id: "other" }, thinkingLevel: "high" });
+        await registry.abort(source);
+      }
+    });
+
+    it("recovers the original instead of accepting a timed-out Fork model selection", async () => {
+      const fixture = await host(["--timeout-fork-model"]);
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "retry this");
+      await registry.setModel(source, "fake", "other");
+      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
+      expect(entry).toBeDefined();
+      const sourceFile = view(source).sessionFile;
+
+      // Exercise the real RPC path with a shorter deadline; the forked child never replies to set_model.
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- Rebound to the connection with .call below.
+      const originalRequest = PiRpcConnection.prototype.request;
+      const spy = vi.spyOn(PiRpcConnection.prototype, "request").mockImplementation(function (this: PiRpcConnection, command, timeoutMs, onRequestId) {
+        return originalRequest.call(this, command, command.type === "set_model" ? 50 : timeoutMs, onRequestId);
+      });
+      try {
+        await expect(registry.forkMessage(source, entry!)).rejects.toMatchObject({ command: "set_model", reason: "timeout" });
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source]);
+      expect(view(source)).toMatchObject({ status: "ready", sessionFile: sourceFile });
+    });
+  });
 
   describe("Fork during a reply", () => {
     it.each(["first prompt", "explicit rename"] as const)("keeps a busy Fork provisional until its %s", async (use) => {

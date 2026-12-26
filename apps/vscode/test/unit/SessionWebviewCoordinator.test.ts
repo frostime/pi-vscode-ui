@@ -348,6 +348,11 @@ describe("Session Webview coordination", () => {
       selection: "preserve-sidebar-selection", workingDirectoryOf: "source",
     }));
     expect(createWebviewPanel.mock.calls.at(-1)?.[2]).toEqual({ viewColumn: 2, preserveFocus: false });
+
+    // A Fork still opens beside its source when the source tab is not the active editor.
+    sessions.set("fork", { id: "fork", title: "Fork: Source", cwd: "/worktree" });
+    coordinator.openPanel("fork", undefined, { sameGroupAs: "source" });
+    expect(createWebviewPanel.mock.calls.at(-1)?.[2]).toEqual({ viewColumn: 2, preserveFocus: false });
     coordinator.dispose();
   });
 
