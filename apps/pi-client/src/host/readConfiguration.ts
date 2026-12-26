@@ -2,7 +2,7 @@ import type { ProxyMode } from "../core/network/proxyConfiguration.js";
 import { frostPiSettingDefaults as defaults } from "../core/configuration/frostPiSettingDefaults.generated.js";
 import type { FrostPiConfiguration } from "../core/configuration/configurationTypes.js";
 import { isRuntimeCompatibility } from "../core/configuration/runtimeCompatibility.js";
-import type { ArtifactLinkOpenMode } from "../shared/files/artifactPreview.js";
+import type { FileLinkOpenMode } from "../shared/files/filePreview.js";
 import type { ClientHost, HostConfiguration } from "./clientHost.js";
 
 /**
@@ -39,9 +39,9 @@ export function readConfiguration(host: ClientHost, scope?: string): FrostPiConf
   };
 }
 
-export function readArtifactLinkOpenMode(host: ClientHost, scope: string): ArtifactLinkOpenMode {
-  const value = host.configuration.getConfiguration("frostpi", scope).get<unknown>("conversation.artifactLinkOpenMode");
-  return value === "native" || value === "preview" ? value : defaults["conversation.artifactLinkOpenMode"];
+export function readFileLinkOpenMode(host: ClientHost, scope: string): FileLinkOpenMode {
+  const value = host.configuration.getConfiguration("frostpi", scope).get<unknown>("conversation.fileLinkOpenMode");
+  return value === "native" || value === "preview" ? value : defaults["conversation.fileLinkOpenMode"];
 }
 
 /** Reads the real host proxy value used for `proxy.mode: "vscode"` (VS Code `http.proxy`). */

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { embedArtifactSiblingAssets } from "../../src/host/bridge/embedArtifactSiblingAssets.js";
+import { embedArtifactSiblingAssets, PreviewAssetLimitError } from "../../src/host/bridge/embedArtifactSiblingAssets.js";
 
 describe("ordinary sibling resources in a preview", () => {
   let dir: string;
@@ -26,6 +26,29 @@ describe("ordinary sibling resources in a preview", () => {
     const next = await embedArtifactSiblingAssets(document, join(dir, "index.html"), readFile);
     expect(next).toContain(encode("document.title = 'updated';"));
     expect(next).not.toContain(encode("document.title = 'first';"));
+  });
+
+  it("rejects oversized assets both before reading and after a size change", async () => {
+    const page = join(dir, "index.html");
+    const html = '<link rel="stylesheet" href="style.css">';
+    const style = join(dir, "style.css");
+    const oversized = new Uint8Array(4 * 1024 * 1024 + 1);
+    const read = vi.fn(async () => oversized);
+    await writeFile(style, oversized);
+    await expect(embedArtifactSiblingAssets(html, page, read)).rejects.toThrow(PreviewAssetLimitError);
+    expect(read).not.toHaveBeenCalled();
+
+    await writeFile(style, "body {}");
+    await expect(embedArtifactSiblingAssets(html, page, read)).rejects.toThrow(PreviewAssetLimitError);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("charges the encoded size of every occurrence, even for a cached script", async () => {
+    await writeFile(join(dir, "app.js"), new Uint8Array(3 * 1024 * 1024));
+    const html = '<script src="app.js"></script>'.repeat(2);
+    const read = vi.fn((path: string) => readFile(path));
+    await expect(embedArtifactSiblingAssets(html, join(dir, "index.html"), read)).rejects.toThrow(PreviewAssetLimitError);
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("does not read modules, other directories, or remote resources", async () => {

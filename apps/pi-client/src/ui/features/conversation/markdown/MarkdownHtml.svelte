@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { get } from "svelte/store";
 
-  import { artifactPreviewKind } from "$shared/files/artifactPreview.js";
+  import { filePreviewKind } from "$shared/files/filePreview.js";
   import { absoluteFileReferencePath } from "$shared/files/fileReferences.js";
   import { ARTIFACT_LINK_CONTEXT_KEY, FILE_LINK_SECTION, LINK_TARGET_KEY, WEB_LINK_SECTION } from "$shared/model/linkContextMenu.js";
 
@@ -115,7 +115,7 @@
       if (!target) return;
       event.preventDefault();
       const path = anchor.getAttribute("data-file-path");
-      const kind = path ? artifactPreviewKind(path) : undefined;
+      const kind = path ? filePreviewKind(path) : undefined;
       const artifactActions = path && get(capabilitiesStore).artifactImageOverlay && (kind === "image" || kind === "svg")
         ? {
             preview: () => postToHost({ type: "openFile", path, artifactMode: "preview" }),
@@ -131,7 +131,7 @@
     }
     const section = target.kind === "file" ? FILE_LINK_SECTION : WEB_LINK_SECTION;
     const path = anchor.getAttribute("data-file-path");
-    const kind = path ? artifactPreviewKind(path) : undefined;
+    const kind = path ? filePreviewKind(path) : undefined;
     const sessionId = get(presentationStore).displayedSession?.id;
     const preview = path && sessionId && get(capabilitiesStore).artifactEditorTab && (kind === "html" || kind === "svg")
       ? { [ARTIFACT_LINK_CONTEXT_KEY]: true, frostpiArtifactPath: path, frostpiArtifactSessionId: sessionId }
@@ -285,7 +285,7 @@
     const anchor = target?.closest("a");
     const path = anchor?.getAttribute("data-file-path");
     if (path) {
-      const kind = artifactPreviewKind(path);
+      const kind = filePreviewKind(path);
       claimLinkClick(event);
       if (!$clientCapabilities.openReferencedLocation) return;
       const line = positiveInteger(anchor?.getAttribute("data-file-line"));

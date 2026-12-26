@@ -1,8 +1,8 @@
-export type ArtifactPreviewKind = "html" | "svg" | "image";
-export type ArtifactLinkOpenMode = "hostDefault" | "native" | "preview";
+export type FilePreviewKind = "html" | "svg" | "image";
+export type FileLinkOpenMode = "hostDefault" | "native" | "preview";
 
 /** A presentation hint only. The host validates the real target again before reading. */
-export function artifactPreviewKind(path: string): ArtifactPreviewKind | undefined {
+export function filePreviewKind(path: string): FilePreviewKind | undefined {
   const extension = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase();
   switch (extension) {
     case "html":
@@ -21,8 +21,8 @@ export function artifactPreviewKind(path: string): ArtifactPreviewKind | undefin
 }
 
 /** Whether an ordinary click should preview an eligible file link. Source line references remain navigation. */
-export function preferArtifactPreviewForLink(
-  mode: ArtifactLinkOpenMode,
+export function preferFilePreviewForLink(
+  mode: FileLinkOpenMode,
   hostPrefersPreview: boolean,
   line?: number,
 ): boolean {

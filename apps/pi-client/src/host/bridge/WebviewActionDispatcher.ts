@@ -4,7 +4,7 @@ import { resolvePiAgentDirectory } from "../../core/_shared/pi-settings/loadPiSe
 
 import type { HostToWebviewPayload, MarkdownImageLoadResult } from "../../shared/bridge/hostToWebview.js";
 import type { WebviewToHostMessage } from "../../shared/bridge/webviewToHost.js";
-import { artifactPreviewKind, preferArtifactPreviewForLink } from "../../shared/files/artifactPreview.js";
+import { filePreviewKind, preferFilePreviewForLink } from "../../shared/files/filePreview.js";
 import type { ComposerDraftView } from "../../shared/model/composerDraftModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { buildProviderUsageEnvironment } from "../../core/network/buildPiProcessEnvironment.js";
@@ -12,7 +12,7 @@ import type { ProxyCredentials } from "../../core/network/proxyCredentials.js";
 import type { RuntimeLogger } from "../../core/diagnostics/RuntimeLogger.js";
 import type { WorkspaceFileSearch } from "../file-search/WorkspaceFileSearch.js";
 import { workspaceFileBoosts, workspaceFileExcludeRules } from "../file-search/mentionSearchContext.js";
-import { readArtifactLinkOpenMode, readConfiguration, readHostProxy } from "../readConfiguration.js";
+import { readFileLinkOpenMode, readConfiguration, readHostProxy } from "../readConfiguration.js";
 import type { ClientHost } from "../clientHost.js";
 import type { SessionRegistry } from "../SessionRegistry.js";
 import type { ComposerDraftCache } from "./ComposerDraftCache.js";
@@ -346,20 +346,20 @@ export class WebviewActionDispatcher {
       }
       case "openFile": {
         const session = this.#displayedSession(connection);
-        const kind = artifactPreviewKind(message.path);
+        const kind = filePreviewKind(message.path);
         const mediaOverlay = this.#host.capabilities.artifactImageOverlay === true
           && (kind === "image" || kind === "svg");
         const editorTab = this.#host.capabilities.artifactEditorTab === true
           && (kind === "html" || kind === "svg");
         if ((mediaOverlay || editorTab) && session && (message.artifactMode === "preview"
-          || (message.artifactMode === "prefer" && preferArtifactPreviewForLink(
-            readArtifactLinkOpenMode(this.#host, session.cwd), mediaOverlay, message.line,
+          || (message.artifactMode === "prefer" && preferFilePreviewForLink(
+            readFileLinkOpenMode(this.#host, session.cwd), mediaOverlay, message.line,
           )))) {
           if (mediaOverlay) {
             connection.post({ type: "showArtifactImage", sessionId: session.id, path: message.path });
           } else {
-            if (!this.#host.editor.openArtifactPreview) throw unsupportedHostAction("artifact preview");
-            await this.#host.editor.openArtifactPreview(message.path, session.cwd);
+            if (!this.#host.editor.openFilePreview) throw unsupportedHostAction("artifact preview");
+            await this.#host.editor.openFilePreview(message.path, session.cwd);
           }
           return;
         }

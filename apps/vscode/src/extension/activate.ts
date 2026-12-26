@@ -11,7 +11,7 @@ import { GIT_BASE_SCHEME, GitBaseContentProvider } from "./file-changes/GitBaseC
 import { SessionStatusBar } from "./status-bar/SessionStatusBar.js";
 import { ProxySecretStore } from "./network/ProxySecretStore.js";
 import { WorkspaceFileMemento } from "./storage/WorkspaceFileMemento.js";
-import type { ArtifactPreviewPanel as PreviewPanelInstance } from "./webview-host/ArtifactPreviewPanel.js";
+import type { FilePreviewPanel as PreviewPanelInstance } from "./webview-host/FilePreviewPanel.js";
 import { PiViewProvider } from "./webview-host/PiViewProvider.js";
 import { RESTORABLE_SESSION_TABS, sessionTabViewType } from "./webview-host/SessionPanelManager.js";
 import { SessionWebviewCoordinator } from "./webview-host/SessionWebviewCoordinator.js";
@@ -25,14 +25,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const storage = await WorkspaceFileMemento.open(context.storageUri, context.workspaceState, logger);
   // The preview-specific HTML parser and panel do not load when VS Code starts FrostPi.
   let previewPanel: Promise<PreviewPanelInstance> | undefined;
-  const artifactPreview = {
+  const filePreview = {
     async open(path: string, cwd: string) {
       previewPanel ??= (async () => {
         const entry = pathToFileURL(context.asAbsolutePath("dist/extension/artifact-preview.cjs")).href;
-        const { default: { ArtifactPreviewPanel } } = await import(entry) as {
-          default: { ArtifactPreviewPanel: typeof PreviewPanelInstance };
+        const { default: { FilePreviewPanel } } = await import(entry) as {
+          default: { FilePreviewPanel: typeof PreviewPanelInstance };
         };
-        const panel = new ArtifactPreviewPanel(context.extensionUri);
+        const panel = new FilePreviewPanel(context.extensionUri);
         context.subscriptions.push(panel);
         return panel;
       })().catch((error: unknown) => {
@@ -43,7 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
   };
   const host = createClientHost(context, {
-    logger, proxyCredentials, storage, openArtifactPreview: (path, cwd) => artifactPreview.open(path, cwd),
+    logger, proxyCredentials, storage, openFilePreview: (path, cwd) => filePreview.open(path, cwd),
   });
   logger.setLevel(readConfiguration(host).diagnosticsLevel);
   const registry = new SessionRegistry(host, {
@@ -92,7 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
   );
 
-  registerCommands(context, registry, viewProvider, coordinator, logger, artifactPreview);
+  registerCommands(context, registry, viewProvider, coordinator, logger, filePreview);
   logger.info("FrostPi extension activated");
   try {
     await registry.ensureInitialSession();

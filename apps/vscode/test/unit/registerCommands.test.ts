@@ -34,25 +34,25 @@ function register(target: string | null = "target") {
     deleteSession: vi.fn().mockResolvedValue(undefined),
   };
   const coordinator = { commandTargetSessionId: vi.fn(() => target) };
-  const artifactPreview = { open: vi.fn() };
+  const filePreview = { open: vi.fn() };
   registerCommands(
     { subscriptions: [], secrets: {} } as never,
     registry as never,
     {} as never,
     coordinator as never,
     {} as never,
-    artifactPreview,
+    filePreview,
   );
-  return { registry, coordinator, artifactPreview };
+  return { registry, coordinator, filePreview };
 }
 
 it("opens the VS Code preview from the native context menu for the displayed session", async () => {
-  const { artifactPreview } = register();
+  const { filePreview } = register();
   const context = { webviewSection: "frostpiFileLink", frostpiArtifactPath: "report.html", frostpiArtifactSessionId: "target" };
   await commands.get("frostpi.previewLink")!(context);
-  expect(artifactPreview.open).toHaveBeenCalledExactlyOnceWith("report.html", "C:/workspace");
+  expect(filePreview.open).toHaveBeenCalledExactlyOnceWith("report.html", "C:/workspace");
   await commands.get("frostpi.previewLink")!({ ...context, frostpiArtifactSessionId: "closed" });
-  expect(artifactPreview.open).toHaveBeenCalledTimes(1);
+  expect(filePreview.open).toHaveBeenCalledTimes(1);
 });
 
 describe("Session management commands", () => {

@@ -1,9 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 
-import { embedArtifactSiblingAssets } from "@frostime/pi-client/host/bridge/embedArtifactSiblingAssets";
+import { embedArtifactSiblingAssets, PreviewAssetLimitError } from "@frostime/pi-client/host/bridge/embedArtifactSiblingAssets";
 import { resolveArtifactPreviewFile } from "@frostime/pi-client/host/bridge/resolveArtifactPreviewFile";
 import * as vscode from "vscode";
+
+const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+
+class PreviewDocumentLimitError extends Error {
+  constructor() {
+    super("This file exceeds the 4 MiB preview limit.");
+  }
+}
 
 interface PreviewTarget { path: string; cwd: string }
 interface PreviewPanel {
@@ -15,7 +23,7 @@ interface PreviewPanel {
 }
 
 /** One reusable editor tab. Only the trusted toolbar can ask to refresh or open the current source. */
-export class ArtifactPreviewPanel implements vscode.Disposable {
+export class FilePreviewPanel implements vscode.Disposable {
   readonly #extensionUri: vscode.Uri;
   #active: PreviewPanel | undefined;
 
@@ -28,7 +36,7 @@ export class ArtifactPreviewPanel implements vscode.Disposable {
     const title = basename(path);
     let active = this.#active;
     if (!active) {
-      const panel = vscode.window.createWebviewPanel("frostpi.artifactPreview", title, vscode.ViewColumn.Active, {
+      const panel = vscode.window.createWebviewPanel("frostpi.filePreview", title, vscode.ViewColumn.Active, {
         enableScripts: true,
         localResourceRoots: [vscode.Uri.joinPath(this.#extensionUri, "dist", "artifact-preview")],
       });
@@ -53,25 +61,31 @@ export class ArtifactPreviewPanel implements vscode.Disposable {
   async #reload(active: PreviewPanel): Promise<void> {
     const generation = ++active.generation;
     const target = active.target;
-    active.source = undefined;
+    active.token = "";
+    let source: vscode.Uri | undefined;
     let body: string;
     try {
       const file = await resolveArtifactPreviewFile(target.path, target.cwd, ["svg", "html"]);
-      const uri = vscode.Uri.file(file.path);
-      const bytes = await vscode.workspace.fs.readFile(uri);
+      source = vscode.Uri.file(file.path);
+      const info = await vscode.workspace.fs.stat(source);
+      if (info.size > MAX_DOCUMENT_BYTES) throw new PreviewDocumentLimitError();
+      const bytes = await vscode.workspace.fs.readFile(source);
+      if (bytes.byteLength > MAX_DOCUMENT_BYTES) throw new PreviewDocumentLimitError();
       if (this.#active !== active || active.generation !== generation) return;
       body = file.kind === "html"
         ? `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="HTML preview" srcdoc="${escapeHtml(await embedArtifactSiblingAssets(
             new TextDecoder().decode(bytes), file.path, (asset) => vscode.workspace.fs.readFile(vscode.Uri.file(asset)),
           ))}"></iframe>`
-        : `<section class="svg-view"><img id="preview-image" alt="${escapeHtml(basename(target.path))}" /><p id="svg-error" role="alert" hidden>Could not display the SVG.</p></section>
+        : `<section class="svg-view"><img id="preview-image" draggable="false" alt="${escapeHtml(basename(target.path))}" /><p id="svg-error" role="alert" hidden>Could not display the SVG.</p></section>
           <template id="svg-source">${Buffer.from(bytes).toString("base64")}</template>`;
-      if (this.#active !== active || active.generation !== generation) return;
-      active.source = uri;
-    } catch {
-      if (this.#active !== active || active.generation !== generation) return;
-      body = '<p role="alert">Could not read this preview. Check that the file exists and is a supported local file.</p>';
+    } catch (error) {
+      const message = error instanceof PreviewDocumentLimitError || error instanceof PreviewAssetLimitError
+        ? error.message
+        : "Could not read this preview. Check that the file exists and is a supported local file.";
+      body = `<p role="alert">${escapeHtml(message)}</p>`;
     }
+    if (this.#active !== active || active.generation !== generation) return;
+    active.source = source;
     const token = randomBytes(24).toString("hex");
     const { webview } = active.panel;
     const script = webview.asWebviewUri(vscode.Uri.joinPath(this.#extensionUri, "dist", "artifact-preview", "toolbar.js"));
@@ -118,14 +132,21 @@ function renderArtifactPreviewDocument(options: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FrostPi preview</title>
   <style>
-    body { margin: 0; display: flex; flex-direction: column; height: 100vh; color: var(--vscode-editor-foreground); }
-    nav { display: flex; gap: 8px; padding: 8px; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-    button { padding: 5px 9px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 1px solid transparent; }
+    body { margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; color: var(--vscode-editor-foreground); }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; color: var(--vscode-foreground); background: var(--vscode-editor-background); }
+    button { padding: 5px 9px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 1px solid var(--vscode-contrastBorder, transparent); }
+    button:enabled { cursor: pointer; }
+    button:enabled:hover { background: var(--vscode-button-secondaryHoverBackground); }
+    button:disabled { opacity: 0.55; }
+    #zoom-controls:not([hidden]) { display: flex; gap: 4px; align-items: center; }
+    output { min-width: 4.5ch; text-align: center; font-variant-numeric: tabular-nums; }
     button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
     main { flex: 1; min-height: 0; }
     iframe { display: block; border: 0; width: 100%; height: 100%; background: white; }
-    .svg-view { height: 100%; display: grid; place-items: center; overflow: hidden; }
-    .svg-view img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+    .svg-view { height: 100%; display: grid; place-items: center; overflow: hidden; touch-action: none; user-select: none; }
+    .svg-view.pannable { cursor: grab; }
+    .svg-view.pannable:active { cursor: grabbing; }
+    .svg-view img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; pointer-events: none; }
     p[role=alert] { padding: 12px; }
   </style>
 </head>
@@ -133,6 +154,12 @@ function renderArtifactPreviewDocument(options: {
   <nav aria-label="Preview actions">
     <button id="refresh" type="button">Refresh</button>
     <button id="open-source" type="button"${sourceAvailable ? "" : " disabled"}>Open Source</button>
+    <div id="zoom-controls" role="group" aria-label="SVG zoom" hidden>
+      <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+      <output id="zoom-level" aria-label="Zoom level"></output>
+      <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button id="fit" type="button" aria-label="Fit to window">Fit</button>
+    </div>
   </nav>
   <main>${body}</main>
   <script src="${escapeHtml(script)}"></script>

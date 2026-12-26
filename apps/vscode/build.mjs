@@ -23,7 +23,7 @@ await Promise.all([
     logLevel: "info",
   }),
   esbuild.build({
-    entryPoints: ["src/extension/webview-host/ArtifactPreviewPanel.ts"],
+    entryPoints: ["src/extension/webview-host/FilePreviewPanel.ts"],
     bundle: true,
     platform: "node",
     format: "cjs",

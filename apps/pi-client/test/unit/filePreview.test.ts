@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { artifactPreviewKind, preferArtifactPreviewForLink } from "../../src/shared/files/artifactPreview.js";
+import { filePreviewKind, preferFilePreviewForLink } from "../../src/shared/files/filePreview.js";
 
 describe("artifact preview link policy", () => {
   it.each([
@@ -15,17 +15,17 @@ describe("artifact preview link policy", () => {
     ["folder.svg/", undefined],
     ["report.pdf", undefined],
   ])("classifies %s", (path, expected) => {
-    expect(artifactPreviewKind(path)).toBe(expected);
+    expect(filePreviewKind(path)).toBe(expected);
   });
 
   it("uses the host default until the user chooses a mode", () => {
-    expect(preferArtifactPreviewForLink("hostDefault", true)).toBe(true);
-    expect(preferArtifactPreviewForLink("hostDefault", false)).toBe(false);
-    expect(preferArtifactPreviewForLink("native", true)).toBe(false);
-    expect(preferArtifactPreviewForLink("preview", false)).toBe(true);
+    expect(preferFilePreviewForLink("hostDefault", true)).toBe(true);
+    expect(preferFilePreviewForLink("hostDefault", false)).toBe(false);
+    expect(preferFilePreviewForLink("native", true)).toBe(false);
+    expect(preferFilePreviewForLink("preview", false)).toBe(true);
   });
 
   it("leaves an explicit source location on the normal navigation path", () => {
-    expect(preferArtifactPreviewForLink("preview", true, 10)).toBe(false);
+    expect(preferFilePreviewForLink("preview", true, 10)).toBe(false);
   });
 });

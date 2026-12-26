@@ -1,7 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 
-import { artifactPreviewKind, type ArtifactPreviewKind } from "../../shared/files/artifactPreview.js";
+import { filePreviewKind, type FilePreviewKind } from "../../shared/files/filePreview.js";
 
 const URI_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 const WINDOWS_DRIVE_PATH = /^[a-z]:[\\/]/i;
@@ -16,9 +16,9 @@ export class InvalidArtifactPathError extends Error {
 export async function resolveArtifactPreviewFile(
   source: string,
   sessionCwd: string,
-  kinds: readonly ArtifactPreviewKind[],
-): Promise<{ path: string; kind: ArtifactPreviewKind }> {
-  const kind = artifactPreviewKind(source);
+  kinds: readonly FilePreviewKind[],
+): Promise<{ path: string; kind: FilePreviewKind }> {
+  const kind = filePreviewKind(source);
   const paths = process.platform === "win32" ? win32 : posix;
   if (!kind || !kinds.includes(kind) || !source.trim() || /[\0\r\n]/.test(source)
     || (URI_SCHEME.test(source) && !(paths === win32 && WINDOWS_DRIVE_PATH.test(source)))
@@ -30,7 +30,7 @@ export async function resolveArtifactPreviewFile(
   if (paths === win32 && /^[\\/]{2}/.test(requestedPath)) throw new InvalidArtifactPathError();
 
   const path = await realpath(requestedPath);
-  if ((paths === win32 && /^[\\/]{2}/.test(path)) || artifactPreviewKind(path) !== kind) {
+  if ((paths === win32 && /^[\\/]{2}/.test(path)) || filePreviewKind(path) !== kind) {
     throw new InvalidArtifactPathError();
   }
   if (!(await stat(path)).isFile()) throw new InvalidArtifactPathError();

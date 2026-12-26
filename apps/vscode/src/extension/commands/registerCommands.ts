@@ -11,8 +11,8 @@ import { configureProxy, configureProxyCredentials } from "../network/configureP
 import { ProxySecretStore } from "../network/ProxySecretStore.js";
 import type { SessionRegistry } from "@frostime/pi-client/host/SessionRegistry";
 import { FILE_LINK_SECTION, linkTargetFromContext, WEB_LINK_SECTION, type LinkContextSection } from "@frostime/pi-client/shared/model/linkContextMenu";
-import { artifactPreviewKind } from "@frostime/pi-client/shared/files/artifactPreview";
-import type { ArtifactPreviewPanel } from "../webview-host/ArtifactPreviewPanel.js";
+import { filePreviewKind } from "@frostime/pi-client/shared/files/filePreview";
+import type { FilePreviewPanel } from "../webview-host/FilePreviewPanel.js";
 import type { PiViewProvider } from "../webview-host/PiViewProvider.js";
 import type { SessionWebviewCoordinator } from "../webview-host/SessionWebviewCoordinator.js";
 
@@ -37,7 +37,7 @@ export function registerCommands(
   viewProvider: PiViewProvider,
   coordinator: SessionWebviewCoordinator,
   logger: DiagnosticLogger,
-  artifactPreview: Pick<ArtifactPreviewPanel, "open">,
+  filePreview: Pick<FilePreviewPanel, "open">,
 ): void {
   async function openTranscriptArtifact(context: unknown, preview: boolean): Promise<void> {
     if (typeof context !== "object" || context === null) return;
@@ -47,11 +47,11 @@ export function registerCommands(
     if (args["webviewSection"] !== FILE_LINK_SECTION || typeof path !== "string" || path.length > 32_768
       || typeof sessionId !== "string"
       || (sessionId !== coordinator.commandTargetSessionId() && sessionId !== registry.activeSessionId)) return;
-    const kind = artifactPreviewKind(path);
+    const kind = filePreviewKind(path);
     if ((kind !== "html" && kind !== "svg") || /[\0\r\n]/.test(path)) return;
     const session = registry.sessionView(sessionId);
     if (!session) return;
-    if (preview) await artifactPreview.open(path, session.cwd);
+    if (preview) await filePreview.open(path, session.cwd);
     else await openReferencedLocation({ path }, session.cwd);
   }
   const proxySecrets = new ProxySecretStore(context.secrets);

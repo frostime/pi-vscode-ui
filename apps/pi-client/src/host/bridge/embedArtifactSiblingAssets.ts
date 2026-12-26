@@ -3,6 +3,15 @@ import { dirname, join, relative } from "node:path";
 
 import { html, parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
+const MAX_ASSET_BYTES = 4 * 1024 * 1024;
+const MAX_EMBEDDED_BYTES = 8 * 1024 * 1024;
+
+export class PreviewAssetLimitError extends Error {
+  constructor() {
+    super("Preview assets exceed the limit of 4 MiB per file or 8 MiB of embedded data.");
+  }
+}
+
 /**
  * Bundles just the classic script and stylesheet tags explicitly referring to
  * ordinary sibling files. No directory is exposed to the preview document.
@@ -14,7 +23,8 @@ export async function embedArtifactSiblingAssets(
 ): Promise<string> {
   const tree = parse(html);
   const dir = dirname(documentPath);
-  const pending = new Map<string, Promise<string | undefined>>();
+  const cache = new Map<string, string | undefined>();
+  let remaining = MAX_EMBEDDED_BYTES;
   let changed = false;
 
   for (const element of elements(tree)) {
@@ -23,14 +33,15 @@ export async function embedArtifactSiblingAssets(
     const name = siblingName(target.attribute.value, target.extension);
     if (!name) continue;
     const path = join(dir, name);
-    let encoded = pending.get(path);
-    if (!encoded) {
-      encoded = readSibling(dir, path, target.extension, read);
-      pending.set(path, encoded);
+    if (!cache.has(path)) {
+      cache.set(path, await readSibling(dir, path, target.extension, read, remaining));
     }
-    const data = await encoded;
+    const data = cache.get(path);
     if (data === undefined) continue;
-    target.attribute.value = `data:${target.extension === ".js" ? "text/javascript" : "text/css"};charset=utf-8;base64,${data}`;
+    // Each reference emits a full ASCII data URL, even for a cached file.
+    remaining -= data.length;
+    if (remaining < 0) throw new PreviewAssetLimitError();
+    target.attribute.value = data;
     changed = true;
   }
   return changed ? serialize(tree) : html;
@@ -79,13 +90,26 @@ async function readSibling(
   path: string,
   extension: string,
   read: (path: string) => PromiseLike<Uint8Array>,
+  remaining: number,
 ): Promise<string | undefined> {
+  const prefix = `data:${extension === ".js" ? "text/javascript" : "text/css"};charset=utf-8;base64,`;
+  function checkSize(size: number) {
+    if (size > MAX_ASSET_BYTES || prefix.length + 4 * Math.ceil(size / 3) > remaining) {
+      throw new PreviewAssetLimitError();
+    }
+  }
+
   try {
     const resolved = await realpath(path);
-    if (relative(dir, dirname(resolved)) !== "" || !resolved.toLowerCase().endsWith(extension)
-      || !(await stat(resolved)).isFile()) return undefined;
-    return Buffer.from(await read(resolved)).toString("base64");
-  } catch {
+    if (relative(dir, dirname(resolved)) !== "" || !resolved.toLowerCase().endsWith(extension)) return undefined;
+    const info = await stat(resolved);
+    if (!info.isFile()) return undefined;
+    checkSize(info.size);
+    const bytes = await read(resolved);
+    checkSize(bytes.byteLength);
+    return prefix + Buffer.from(bytes).toString("base64");
+  } catch (error) {
+    if (error instanceof PreviewAssetLimitError) throw error;
     // A missing optional asset does not make the rest of the preview unreadable.
     return undefined;
   }
