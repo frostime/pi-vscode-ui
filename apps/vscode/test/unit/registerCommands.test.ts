@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as vscode from "vscode";
 
-const commands = vi.hoisted(() => new Map<string, () => Promise<unknown>>());
+const commands = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>());
 vi.mock("vscode", () => ({
   commands: {
-    registerCommand: (name: string, handler: () => Promise<unknown>) => {
+    registerCommand: (name: string, handler: (...args: unknown[]) => Promise<unknown>) => {
       commands.set(name, handler);
       return { dispose() {} };
     },
@@ -27,22 +27,33 @@ beforeEach(() => {
 
 function register(target: string | null = "target") {
   const registry = {
-    sessionView: () => ({ title: "Original title" }),
+    sessionView: () => ({ title: "Original title", cwd: "C:/workspace" }),
     rename: vi.fn().mockResolvedValue(undefined),
     stopSession: vi.fn().mockResolvedValue(undefined),
     closeSession: vi.fn().mockResolvedValue(undefined),
     deleteSession: vi.fn().mockResolvedValue(undefined),
   };
   const coordinator = { commandTargetSessionId: vi.fn(() => target) };
+  const filePreview = { open: vi.fn() };
   registerCommands(
     { subscriptions: [], secrets: {} } as never,
     registry as never,
     {} as never,
     coordinator as never,
     {} as never,
+    filePreview,
   );
-  return { registry, coordinator };
+  return { registry, coordinator, filePreview };
 }
+
+it("opens the VS Code preview from the native context menu for the displayed session", async () => {
+  const { filePreview } = register();
+  const context = { webviewSection: "frostpiFileLink", frostpiArtifactPath: "report.html", frostpiArtifactSessionId: "target" };
+  await commands.get("frostpi.previewLink")!(context);
+  expect(filePreview.open).toHaveBeenCalledExactlyOnceWith("report.html", "C:/workspace");
+  await commands.get("frostpi.previewLink")!({ ...context, frostpiArtifactSessionId: "closed" });
+  expect(filePreview.open).toHaveBeenCalledTimes(1);
+});
 
 describe("Session management commands", () => {
   it.each([

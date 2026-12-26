@@ -14,6 +14,7 @@ import { deliverSessionContextResult } from "../features/context-inspector/sessi
 import { promptSubmissionResult } from "../features/composer/promptSubmissionStore.svelte";
 import { claimQueuedPromptRecoveryResult } from "../features/composer/queuedPromptRecoveryStore.svelte";
 import { resolveForkResult } from "../features/conversation/forkMessageClient";
+import { filePreviewTarget } from "../features/conversation/filePreviewTarget";
 import { deliverMarkdownImageResult } from "../features/conversation/markdown/markdownImageClient";
 import { composerFocusTick, presentationStore, showToast } from "../state/sessionViewStore.svelte";
 
@@ -74,6 +75,22 @@ export function applyHostMessage(message: HostToWebviewMessage): void {
       showToast(claim.feedback.level, [claim.feedback.headline, ...claim.feedback.details].join(" "));
       if (claim.focus && get(presentationStore).displayedSession?.id === claim.sessionId) {
         composerFocusTick.update((value) => value + 1);
+      }
+      break;
+    }
+    case "showArtifactImage":
+    case "showSourcePreview":
+      if (get(clientCapabilities).filePreviewOverlay && get(presentationStore).displayedSession?.id === message.sessionId) {
+        filePreviewTarget.set(message.type === "showArtifactImage"
+          ? { kind: "image", path: message.path, sessionId: message.sessionId }
+          : { kind: "text", reference: message.reference, requestId: message.requestId, sessionId: message.sessionId });
+      }
+      break;
+    case "sourcePreviewResult": {
+      const target = get(filePreviewTarget);
+      if (target?.kind === "text" && target.requestId === message.requestId && target.sessionId === message.sessionId
+        && get(presentationStore).displayedSession?.id === message.sessionId) {
+        filePreviewTarget.set({ ...target, result: message.result });
       }
       break;
     }

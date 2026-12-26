@@ -28,6 +28,7 @@ export interface ClientHostInputs {
   proxyCredentials: ProxySecretStore;
   /** Workspace state on the Extension Host's machine (`WorkspaceFileMemento`). */
   storage: HostMemento;
+  openFilePreview?: (path: string, cwd: string) => Promise<void>;
 }
 
 /** vscode "Thenable" is structurally in-between Promise and PromiseLike; normalize it once. */
@@ -96,6 +97,7 @@ export function createClientHost(
       openProxySettings: () => toPromise(vscode.commands.executeCommand("frostpi.configureProxy")).then(() => undefined),
       configurePiExecutable: () => configurePiExecutable(),
       openReferencedLocation: (message, cwd) => openReferencedLocation(message, cwd),
+      ...(inputs.openFilePreview ? { openFilePreview: inputs.openFilePreview } : {}),
       openFileDiff: (path) => openFileDiff(path),
     },
     systemToast: (title, message) => {

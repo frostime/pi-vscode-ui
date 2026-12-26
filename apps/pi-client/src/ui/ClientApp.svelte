@@ -8,6 +8,7 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   import { pruneAnnotationReviews } from "./features/annotation-review/annotationReviewStore.svelte";
   import SessionContextModal from "./features/context-inspector/SessionContextModal.svelte";
   import { closeContextInspector, contextInspectorSessionId } from "./features/context-inspector/sessionContextClient";
+  import { filePreviewTarget } from "./features/conversation/filePreviewTarget";
   import OnboardingView from "./features/onboarding/OnboardingView.svelte";
   import PanelShell from "./shell/PanelShell.svelte";
   import SidebarShell from "./shell/SidebarShell.svelte";
@@ -28,6 +29,13 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
     /** Optional navigation roster; the complete presentation still owns session lifetime. */
     sidebarSessions?: SessionSummaryView[] | undefined;
   } = $props();
+
+  $effect(() => {
+    const target = $filePreviewTarget;
+    if (target && target.sessionId !== $presentationStore.displayedSession?.id) {
+      filePreviewTarget.set(null);
+    }
+  });
 
   // One ClientApp root per document: set synchronously at mount (intentionally
   // reading the initial prop value) so host-message application after entry
@@ -79,6 +87,20 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
     {#key $presentationStore.displayedSession.id}
       <SessionContextModal session={$presentationStore.displayedSession} onclose={closeContextInspector} />
     {/key}
+  {/if}
+
+  {#if $filePreviewTarget && $filePreviewTarget.sessionId === $presentationStore.displayedSession?.id}
+    {#if $filePreviewTarget.kind === "image"}
+      {#key $filePreviewTarget}
+        {#await import("./features/conversation/ArtifactImagePreview.svelte") then { default: ArtifactImagePreview }}
+          <ArtifactImagePreview path={$filePreviewTarget.path} onclose={() => filePreviewTarget.set(null)} />
+        {/await}
+      {/key}
+    {:else}
+      {#await import("./features/conversation/SourceFileDialog.svelte") then { default: SourceFileDialog }}
+        <SourceFileDialog target={$filePreviewTarget} onclose={() => filePreviewTarget.set(null)} />
+      {/await}
+    {/if}
   {/if}
 
   <div class="toast-stack" aria-live="polite">

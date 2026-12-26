@@ -39,12 +39,17 @@ export function loadRemoteMarkdownImage(source: string): Promise<MarkdownImageLo
   return requestMarkdownImage(source, true);
 }
 
-function requestMarkdownImage(source: string, remote: boolean): Promise<MarkdownImageLoadResult> {
+/** Explicit preview or Refresh: re-read the file; never use the inline image cache. */
+export function loadArtifactImage(path: string): Promise<MarkdownImageLoadResult> {
+  return requestMarkdownImage(path, false, true);
+}
+
+function requestMarkdownImage(source: string, remote: boolean, artifact = false): Promise<MarkdownImageLoadResult> {
   const sessionId = get(presentationStore).displayedSession?.id;
   if (!sessionId) return Promise.resolve({ ok: false, reason: "invalidSource" });
 
-  const key = `${sessionId}\0${remote ? "remote" : "local"}\0${source}`;
-  const cached = cachedResult(key);
+  const key = `${sessionId}\0${artifact ? "artifact" : remote ? "remote" : "local"}\0${source}`;
+  const cached = artifact ? null : cachedResult(key);
   if (cached) return Promise.resolve(cached);
 
   const existing = inFlight.get(key);
@@ -57,9 +62,13 @@ function requestMarkdownImage(source: string, remote: boolean): Promise<Markdown
       resolve({ ok: false, reason: "readFailed" });
     }, remote ? REMOTE_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
     pending.set(requestId, { sessionId, timeout, resolve });
-    postToHost({ type: "loadMarkdownImage", requestId, sessionId, source, ...(remote ? { remote: true as const } : {}) });
+    postToHost({
+      type: "loadMarkdownImage", requestId, sessionId, source,
+      ...(remote ? { remote: true } : {}),
+      ...(artifact ? { artifact: true } : {}),
+    });
   }).then((result) => {
-    if (result.ok) cacheResult(key, result);
+    if (result.ok && !artifact) cacheResult(key, result);
     return result;
   }).finally(() => inFlight.delete(key));
   inFlight.set(key, request);

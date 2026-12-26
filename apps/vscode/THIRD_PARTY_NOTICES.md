@@ -10,6 +10,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | @codemirror/autocomplete | 6.20.3 | MIT | — |
 | @codemirror/commands | 6.10.4 | MIT | — |
 | @codemirror/language | 6.12.4 | MIT | — |
+| @codemirror/search | 6.7.3 | MIT | — |
 | @codemirror/state | 6.7.1 | MIT | — |
 | @codemirror/view | 6.43.6 | MIT | — |
 | @floating-ui/core | 1.8.0 | MIT | <https://floating-ui.com> |
@@ -122,7 +123,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | dequal | 2.0.3 | MIT | <https://github.com/lukeed/dequal#readme> |
 | devalue | 5.8.1 | MIT | <https://github.com/sveltejs/devalue#readme> |
 | dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) | <https://github.com/cure53/DOMPurify> |
-| entities | 4.5.0 | BSD-2-Clause | <https://github.com/fb55/entities#readme> |
+| entities | 4.5.0, 9.0.0 | BSD-2-Clause | <https://github.com/fb55/entities#readme> |
 | es-toolkit | 1.49.0 | MIT | <https://es-toolkit.dev> |
 | esm-env | 1.2.2 | MIT | <https://github.com/benmccann/esm-env> |
 | esrap | 2.2.13 | MIT | <https://github.com/sveltejs/esrap#readme> |
@@ -147,6 +148,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | mermaid | 11.16.1 | MIT | <https://github.com/mermaid-js/mermaid#readme> |
 | minimatch | 10.2.5 | BlueOak-1.0.0 | <https://github.com/isaacs/minimatch#readme> |
 | package-manager-detector | 1.7.0 | MIT | <https://github.com/antfu-collective/package-manager-detector#readme> |
+| parse5 | 8.1.1 | MIT | <https://parse5.js.org> |
 | path-data-parser | 0.1.0 | MIT | <https://github.com/pshihn/path-data-parser#readme> |
 | points-on-curve | 0.2.0 | MIT | <https://github.com/pshihn/bezier-points#readme> |
 | points-on-path | 0.2.1 | MIT | <https://github.com/pshihn/points-on-path#readme> |
@@ -197,6 +199,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## parse5
+
+The HTML preview packages parse5 under the MIT License:
+
+```text
+Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
 
 ## Undici
 

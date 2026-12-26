@@ -49,9 +49,9 @@
     </div>
     <div class="control">
       {#if definition.enum}
-        <select id={fieldId} aria-describedby={descriptionId} aria-invalid={Boolean(error)} disabled={busy} value={String(value)} onchange={(event) => onchange(event.currentTarget.value)}>
+        <select id={fieldId} aria-describedby={descriptionId} aria-invalid={Boolean(error)} disabled={busy} value={setting.enumAliases?.[String(value)] ?? String(value)} onchange={(event) => onchange(event.currentTarget.value)}>
           {#if !definition.enum.includes(String(value))}<option value={String(value)} disabled>Unavailable value — choose an option</option>{/if}
-          {#each definition.enum as option (option)}
+          {#each definition.enum.filter((option) => !setting.enumAliases?.[option]) as option (option)}
             <option value={option} disabled={setting.disabledOptions?.includes(option)}>{setting.enumLabels?.[option] ?? option}{setting.disabledOptions?.includes(option) ? " (unavailable in Desktop)" : ""}</option>
           {/each}
         </select>

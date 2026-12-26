@@ -52,7 +52,7 @@ export const deferredFenceLanguages: ReadonlySet<string> = new Set([
 
 let extendedLoad: Promise<boolean> | undefined;
 
-function ensureExtendedHighlighting(): Promise<boolean> {
+export function ensureExtendedHighlighting(): Promise<boolean> {
   return extendedLoad ??= import("./extendedCodeGrammars").then(({ grammars }) => {
     for (const [name, grammar] of Object.entries(grammars)) highlighter.registerLanguage(name, grammar);
     return true;

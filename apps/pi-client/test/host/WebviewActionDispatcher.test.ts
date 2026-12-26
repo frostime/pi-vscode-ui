@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
@@ -10,11 +14,11 @@ function fakeHost(editor: Record<string, unknown> = {}) {
 }
 
 describe("Session Tab Host authorization", () => {
-  function setup(editorTabs = true) {
+  function setup(editorTabs = true, host = fakeHost()) {
     const registry = {
       hasSession: vi.fn(() => true),
       toolImage: vi.fn<(sessionId: string, toolCallId: string, imageId: string) => { dataUrl: string } | undefined>(),
-      sessionView: vi.fn(() => ({ cwd: "C:/workspace", attachmentLimits: { maxImageBytes: 1024 } })),
+      sessionView: vi.fn(() => ({ id: "source", cwd: "C:/workspace", attachmentLimits: { maxImageBytes: 1024 } })),
       createSession: vi.fn(),
       activateSession: vi.fn(),
       closeSession: vi.fn(),
@@ -46,7 +50,7 @@ describe("Session Tab Host authorization", () => {
       revealPanel: vi.fn(),
       openComposerEditor,
       ...(editorTabs ? { createSessionPanel } : {}),
-      host: fakeHost(),
+      host,
     });
     const posted: unknown[] = [];
     const connection = {
@@ -67,6 +71,38 @@ describe("Session Tab Host authorization", () => {
     };
     return { dispatcher, registry, drafts, logger, openPanel, createSessionPanel, openComposerEditor, posted, connection, sidebarConnection };
   }
+
+  it("previews only the displayed Session's text and preserves source locations and explicit actions", async ({ onTestFinished }) => {
+    const cwd = await mkdtemp(join(tmpdir(), "frostpi-source-"));
+    onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+    const openReferencedLocation = vi.fn();
+    const mode = vi.fn(() => "hostDefault");
+    const { dispatcher, registry, connection, posted } = setup(false, {
+      editor: { openReferencedLocation },
+      capabilities: { filePreviewOverlay: true },
+      configuration: { getConfiguration: () => ({ get: mode }) },
+    } as never);
+    registry.sessionView.mockReturnValue({ id: "source", cwd, attachmentLimits: { maxImageBytes: 1024 } });
+    const reference = { path: "src.ts", line: 2, endLine: 3 };
+    const click = { type: "openFile", bridgeVersion: BRIDGE_VERSION, ...reference, artifactMode: "prefer" } as const;
+    await writeFile(join(cwd, reference.path), "one\ntwo\nthree");
+    await dispatcher.dispatch(click, connection);
+    const { requestId } = posted[0] as { requestId: string };
+    expect(requestId).toBeTruthy();
+    expect(posted).toEqual([
+      { type: "showSourcePreview", requestId, sessionId: "source", reference },
+      { type: "sourcePreviewResult", requestId, sessionId: "source", result: { ok: true, text: "one\ntwo\nthree" } },
+    ]);
+    expect(openReferencedLocation).not.toHaveBeenCalled();
+    mode.mockReturnValue("native");
+    await dispatcher.dispatch(click, connection);
+    expect(openReferencedLocation).toHaveBeenCalledExactlyOnceWith(click, cwd);
+    await writeFile(join(cwd, reference.path), "updated");
+    await dispatcher.dispatch({ ...click, artifactMode: "preview", sessionId: "source" }, connection);
+    expect(posted.at(-1)).toMatchObject({ result: { ok: true, text: "updated" } });
+    await expect(dispatcher.dispatch({ ...click, artifactMode: "preview", sessionId: "other" }, connection)).rejects.toThrow("does not target");
+    expect(posted).toHaveLength(4);
+  });
 
   it("lets a Session Tab rename only the Session it is pinned to", async () => {
     const { dispatcher, registry, connection, sidebarConnection } = setup();

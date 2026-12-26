@@ -74,6 +74,27 @@ export const frostPiSettingDefinitions = {
     "scope": "resource",
     "description": "Fold each run of consecutive tool calls and reasoning into one expandable row: while a turn is running, after it ends, and inside the opened summary of a finished turn. Replies stay visible. \"FrostPi: Toggle Running-Turn Collapse (Focus View)\" switches it."
   },
+  "frostpi.conversation.fileLinkOpenMode": {
+    "type": "string",
+    "enum": [
+      "hostDefault",
+      "native",
+      "preview"
+    ],
+    "enumItemLabels": [
+      "Default",
+      "Open in Editor",
+      "Preview in FrostPi"
+    ],
+    "enumDescriptions": [
+      "Use the editor in VS Code and preview supported files in Desktop.",
+      "Use the editor or system app instead of a FrostPi preview.",
+      "Prefer a FrostPi preview for supported files."
+    ],
+    "default": "hostDefault",
+    "scope": "resource",
+    "description": "Choose how file links open in a conversation. Right-click a supported link to choose a different action once."
+  },
   "frostpi.conversation.maxWidth": {
     "type": "string",
     "default": "100%",

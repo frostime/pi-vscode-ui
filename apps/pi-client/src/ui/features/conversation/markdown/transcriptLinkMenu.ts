@@ -26,6 +26,7 @@ export interface TranscriptLinkMenuOptions {
   target: TranscriptLinkTarget;
   /** The Markdown container the link lives in; removing it retires the menu. */
   owner: Element;
+  artifactActions?: { originalLabel: string; preview: () => void; original: () => void } | undefined;
 }
 
 const MENU_GAP_PX = 4;
@@ -63,12 +64,12 @@ let stopWatchingSession: (() => void) | undefined;
  * that declares no native link context menu calls this; the caller owns target
  * resolution, and the menu itself owns its lifetime.
  */
-export function openTranscriptLinkMenu({ anchor, target, owner }: TranscriptLinkMenuOptions): void {
+export function openTranscriptLinkMenu({ anchor, target, owner, artifactActions }: TranscriptLinkMenuOptions): void {
   closeTranscriptLinkMenu();
   trigger = anchor;
   menuOwner = owner;
   menuSession = displayedSession();
-  const menu = createMenu(target);
+  const menu = createMenu(target, artifactActions);
   document.body.append(menu);
   menuElement = menu;
   positionMenu(menu, anchor);
@@ -116,33 +117,44 @@ function watchDisplayedSession(): () => void {
   });
 }
 
-function createMenu(target: TranscriptLinkTarget): HTMLDivElement {
+function createMenu(target: TranscriptLinkTarget, actions: TranscriptLinkMenuOptions["artifactActions"]): HTMLDivElement {
   const menu = document.createElement("div");
   menu.className = "transcript-link-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "Link actions");
 
+  if (actions) {
+    menu.append(
+      createMenuItem("Preview in FrostPi", "codicon-open-preview", actions.preview),
+      createMenuItem(actions.originalLabel, "codicon-link-external", actions.original),
+    );
+  }
+  menu.append(createMenuItem(ITEM_LABEL[target.kind], ITEM_ICON[target.kind], () => {
+    postToHost({ type: "copyText", text: target.displayText });
+  }));
+  return menu;
+}
+
+function createMenuItem(text: string, iconClass: string, act: () => void): HTMLButtonElement {
   const item = document.createElement("button");
   item.type = "button";
   item.className = "transcript-link-menu-item";
   item.setAttribute("role", "menuitem");
 
   const icon = document.createElement("span");
-  icon.className = `codicon ${ITEM_ICON[target.kind]}`;
+  icon.className = `codicon ${iconClass}`;
   icon.setAttribute("aria-hidden", "true");
   const label = document.createElement("span");
   label.className = "transcript-link-menu-label";
-  label.textContent = ITEM_LABEL[target.kind];
+  label.textContent = text;
 
-  // Copying is the menu's only current action: the link itself is never activated.
   item.addEventListener("click", () => {
-    postToHost({ type: "copyText", text: target.displayText });
     closeTranscriptLinkMenu({ returnFocus: true });
+    act();
   });
 
   item.append(icon, label);
-  menu.append(item);
-  return menu;
+  return item;
 }
 
 // Same measured placement as the link preview: aligned with the link, flipped

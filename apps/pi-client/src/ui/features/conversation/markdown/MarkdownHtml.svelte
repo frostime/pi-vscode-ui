@@ -1,9 +1,11 @@
 <script lang="ts" module>
   import { get } from "svelte/store";
 
+  import { filePreviewDestination, usesDefaultApp } from "$shared/files/filePreview.js";
   import { absoluteFileReferencePath } from "$shared/files/fileReferences.js";
-  import { FILE_LINK_SECTION, LINK_TARGET_KEY, WEB_LINK_SECTION } from "$shared/model/linkContextMenu.js";
+  import { ARTIFACT_LINK_CONTEXT_KEY, FILE_LINK_SECTION, LINK_TARGET_KEY, WEB_LINK_SECTION } from "$shared/model/linkContextMenu.js";
 
+  import { postToHost } from "../../../bridge/hostBridge";
   import { clientCapabilities as capabilitiesStore } from "../../../state/clientCapabilities.svelte";
   import { presentationStore } from "../../../state/sessionViewStore.svelte";
   import { closeTranscriptLinkMenuOwnedBy, openTranscriptLinkMenu, type TranscriptLinkTarget } from "./transcriptLinkMenu";
@@ -77,11 +79,26 @@
     return linkTarget(anchor)?.displayText;
   }
 
+  function positiveInteger(value: string | null | undefined): number | undefined {
+    if (!value) return undefined;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  }
+
+  function fileLocation(anchor: Element) {
+    const line = positiveInteger(anchor.getAttribute("data-file-line"));
+    const column = positiveInteger(anchor.getAttribute("data-file-column"));
+    const endLine = positiveInteger(anchor.getAttribute("data-file-end-line"));
+    return {
+      ...(line === undefined ? {} : { line }),
+      ...(column === undefined ? {} : { column }),
+      ...(endLine === undefined ? {} : { endLine }),
+    };
+  }
+
   function fileLocationSuffix(anchor: Element): string {
-    const line = anchor.getAttribute("data-file-line");
+    const { line, column, endLine } = fileLocation(anchor);
     if (!line) return "";
-    const column = anchor.getAttribute("data-file-column");
-    const endLine = anchor.getAttribute("data-file-end-line");
     return `:${line}${column ? `:${column}` : ""}${endLine ? `-${endLine}` : ""}`;
   }
 
@@ -112,7 +129,16 @@
     if (!get(capabilitiesStore).nativeLinkContextMenu) {
       if (!target) return;
       event.preventDefault();
-      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement });
+      const path = anchor.getAttribute("data-file-path");
+      const location = fileLocation(anchor);
+      const artifactActions = path && filePreviewDestination(path, get(capabilitiesStore))
+        ? {
+            preview: () => postToHost({ type: "openFile", path, ...location, artifactMode: "preview" }),
+            original: () => postToHost({ type: "openFile", path, ...location, artifactMode: "original" }),
+            originalLabel: usesDefaultApp(path, location.line) ? "Open with Default App" : "Open in VS Code",
+          }
+        : undefined;
+      openTranscriptLinkMenu({ anchor, target, owner: event.currentTarget as HTMLElement, artifactActions });
       return;
     }
     if (!target) {
@@ -120,7 +146,12 @@
       return;
     }
     const section = target.kind === "file" ? FILE_LINK_SECTION : WEB_LINK_SECTION;
-    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText }));
+    const path = anchor.getAttribute("data-file-path");
+    const sessionId = get(presentationStore).displayedSession?.id;
+    const preview = path && sessionId && filePreviewDestination(path, get(capabilitiesStore)) === "tab"
+      ? { [ARTIFACT_LINK_CONTEXT_KEY]: true, frostpiArtifactPath: path, frostpiArtifactSessionId: sessionId }
+      : {};
+    anchor.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: section, [LINK_TARGET_KEY]: target.displayText, ...preview }));
   }
 
   function anchorFromEvent(event: Event): Element | undefined {
@@ -130,7 +161,6 @@
 </script>
 
 <script lang="ts">
-  import { postToHost } from "../../../bridge/hostBridge";
   import { clientCapabilities } from "../../../state/clientCapabilities.svelte";
   import { renderMarkdownHtml, upgradeMarkdownMath } from "./renderMarkdown";
   import { mountMarkdownImages } from "./mountMarkdownImages";
@@ -269,18 +299,14 @@
 
     const anchor = target?.closest("a");
     const path = anchor?.getAttribute("data-file-path");
-    if (path) {
+    if (path && anchor) {
       claimLinkClick(event);
       if (!$clientCapabilities.openReferencedLocation) return;
-      const line = positiveInteger(anchor?.getAttribute("data-file-line"));
-      const column = positiveInteger(anchor?.getAttribute("data-file-column"));
-      const endLine = positiveInteger(anchor?.getAttribute("data-file-end-line"));
       postToHost({
         type: "openFile",
         path,
-        ...(line === undefined ? {} : { line }),
-        ...(column === undefined ? {} : { column }),
-        ...(endLine === undefined ? {} : { endLine }),
+        ...fileLocation(anchor),
+        ...(filePreviewDestination(path, $clientCapabilities) ? { artifactMode: "prefer" as const } : {}),
       });
       return;
     }
@@ -301,12 +327,6 @@
   function claimLinkClick(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-  }
-
-  function positiveInteger(value: string | null | undefined): number | undefined {
-    if (!value) return undefined;
-    const parsed = Number(value);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
   }
 
   // ---- Link target preview ----

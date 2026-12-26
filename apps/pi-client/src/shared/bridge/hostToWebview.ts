@@ -1,4 +1,5 @@
 import type { ProviderUsageDescriptor, ProviderUsageResult } from "@frostime/provider-usage/types";
+import type { FileReference } from "../files/fileReferences.js";
 import type { ChatTypographyView } from "../model/chatTypography.js";
 import type { ComposerDraftView } from "../model/composerDraftModel.js";
 import type { AgentTurnItemView, AgentTurnView, ConversationItemView } from "../model/conversationModel.js";
@@ -7,6 +8,8 @@ import type { SessionViewModel } from "../model/sessionViewModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../model/queuedPromptRecoveryModel.js";
 import type { WebviewPresentationView } from "../model/webviewPresentationModel.js";
 import type { EditorMentionSpecialView, WorkspaceFileCandidateView } from "../model/workspaceFileModel.js";
+
+export type SourcePreviewResult = { ok: true; text: string } | { ok: false; error: string };
 
 export type SessionBaseView = Omit<SessionViewModel, "conversationItems">;
 
@@ -82,6 +85,9 @@ export type HostToWebviewPayload =
   | { type: "insertPromptText"; sessionId: string; text: string }
   | { type: "focusComposer" }
   | { type: "promptResult"; requestId: string; ok: boolean; error?: string }
+  | { type: "showArtifactImage"; sessionId: string; path: string }
+  | { type: "showSourcePreview"; sessionId: string; requestId: string; reference: FileReference }
+  | { type: "sourcePreviewResult"; sessionId: string; requestId: string; result: SourcePreviewResult }
   | { type: "markdownImageResult"; requestId: string; sessionId: string; result: MarkdownImageLoadResult }
   | {
       type: "forkResult";

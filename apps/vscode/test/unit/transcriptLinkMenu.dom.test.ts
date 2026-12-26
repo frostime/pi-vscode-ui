@@ -19,6 +19,8 @@ vi.mock("$ui/bridge/hostBridge", () => ({ postToHost: bridge.post }));
 const DESKTOP_CAPABILITIES: ClientUiCapabilities = {
   ...VSCODE_CLIENT_UI_CAPABILITIES,
   nativeLinkContextMenu: false,
+  filePreviewOverlay: true,
+  filePreviewTab: false,
 };
 
 function rightClick(element: Element): MouseEvent {
@@ -74,8 +76,7 @@ describe("shared Markdown transcript link menu", () => {
     const link = view.container.querySelector("a[data-file-path]")!;
 
     rightClick(link);
-    expect(menuItem().textContent).toContain("Copy Path");
-    await fireEvent.click(menuItem());
+    await fireEvent.click(view.getByRole("menuitem", { name: "Copy Path" }));
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "C:\\repo\\src\\a.ts:7-9" });
 
     // The offered path names the Session it was resolved from; a different cwd
@@ -85,8 +86,37 @@ describe("shared Markdown transcript link menu", () => {
     await waitFor(() => expect(transcriptLinkMenu()).toBeNull());
 
     rightClick(link);
-    await fireEvent.click(menuItem());
+    await fireEvent.click(view.getByRole("menuitem", { name: "Copy Path" }));
     expect(bridge.post).toHaveBeenLastCalledWith({ type: "copyText", text: "/repo/src/a.ts:7-9" });
+  });
+
+  it("keeps the source range for default, explicit preview and external editor actions", async () => {
+    const view = render(MarkdownHtml, { props: { content: "[source](src/a.ts#L7-L9)" } });
+    const link = view.container.querySelector("a[data-file-path]")!;
+    const reference = { type: "openFile", path: "src/a.ts", line: 7, endLine: 9 };
+    await fireEvent.click(link);
+    expect(bridge.post).toHaveBeenLastCalledWith({ ...reference, artifactMode: "prefer" });
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Preview in FrostPi" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ ...reference, artifactMode: "preview" });
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Open in VS Code" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ ...reference, artifactMode: "original" });
+  });
+
+  it("offers separate one-time media open actions without treating them as a setting", async () => {
+    const view = render(MarkdownHtml, { props: { content: "[figure](reports/diagram.svg)" } });
+    const link = view.container.querySelector("a[data-file-path]")!;
+    await fireEvent.click(link);
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "prefer" });
+
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Preview in FrostPi" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "preview" });
+
+    rightClick(link);
+    await fireEvent.click(view.getByRole("menuitem", { name: "Open with Default App" }));
+    expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/diagram.svg", artifactMode: "original" });
   });
 
   it("keeps an open menu while another message mounts in the same Session", async () => {
@@ -138,7 +168,7 @@ describe("shared Markdown transcript link menu", () => {
     await tick();
 
     expect(transcriptLinkMenu()).not.toBeNull();
-    await fireEvent.click(menuItem());
+    await fireEvent.click(view.getByRole("menuitem", { name: "Copy Path" }));
     expect(bridge.post).toHaveBeenCalledWith({ type: "copyText", text: "C:\\repo\\src\\a.ts" });
   });
 

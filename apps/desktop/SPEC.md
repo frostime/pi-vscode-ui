@@ -17,7 +17,7 @@
 
 - **Document navigation allowlist:** Native navigation and IPC admit only local `/` and `/index.html` without query strings (same-document fragments allowed); reject all other same-origin paths so transcript links cannot replace the app document.
 - **Displayed-Session resolution & whitelist (`openReferencedLocation.ts`):** Relative references resolve solely from the displayed Session's `cwd` (never foreground Project, process `cwd`, or guessed base). Shared fallback search (`apps/pi-client/src/host/file-search/fallbackFileSearch.ts`) never creates files, keeps the original missing error on failure/directory match, and must pass `isAllowedFileReferencePath` on **both** requested and resolved real paths so aliases cannot relax type boundaries or launch executables.
-- **No fallback to OS default association:** Only directories and `DEFAULT_APP_EXTENSIONS` / `DEFAULT_APP_FILENAMES` use the shell's default action (HTML/SVG open externally, never injected into FrostPi's DOM). All other files open exclusively via `vscode://file/<path>:<line>:<column>`; a failed open reports VS Code is required and must **never** fall back to OS default file association. Renderer-supplied OS protocols never reach the shell.
+- **No fallback to OS default association:** Only directories and documents/media admitted by `usesDefaultApp` use the shell's default action when opening externally. HTML/SVG with source positions and all code files open externally only via `vscode://file/<path>:<line>:<column>`; a failed open reports VS Code is required and must **never** fall back to OS default file association. Renderer-supplied OS protocols never reach the shell.
 
 ## Window, profile & shutdown lifetime
 

@@ -328,6 +328,17 @@ async function verifyProjectActions() {
 async function verifySettingsAndComposition() {
   await client.evaluate("document.querySelector('.settings-button').click()");
   await until(() => client.evaluate("Boolean(document.getElementById('setting-chat.fontSize'))"), "settings panel");
+  await client.evaluate("[...document.querySelectorAll('.settings-dialog .categories button')].find(b=>b.textContent.includes('Conversation & Pi')).click()");
+  await until(() => client.evaluate("Boolean(document.getElementById('setting-frostpi.conversation.fileLinkOpenMode'))"), "File links setting");
+  const fileLinks = await client.evaluate(`(() => {
+    const select = document.getElementById('setting-frostpi.conversation.fileLinkOpenMode');
+    return { selected: select.selectedOptions[0].label, options: [...select.options].map(option => option.label) };
+  })()`);
+  assert.equal(fileLinks.selected, "Preview in FrostPi");
+  assert.deepEqual(fileLinks.options.sort(), ["Open externally", "Preview in FrostPi"]);
+  checks.push("File links defaults to Preview in FrostPi and offers only that and Open externally");
+  await client.evaluate("[...document.querySelectorAll('.settings-dialog .categories button')].find(b=>b.textContent.includes('Appearance')).click()");
+  await until(() => client.evaluate("Boolean(document.getElementById('setting-chat.fontSize'))"), "return to Appearance after checking File links");
   await client.evaluate("document.querySelector('[aria-label=\"Details for Conversation text size\"]').click()");
   if (process.argv.includes("--native-dialogs")) {
     const ready = join(directory, "clipboard-ready"); const result = join(directory, "clipboard-result");
@@ -521,8 +532,8 @@ async function verifyMarkdownImages() {
       await until(() => client.evaluate(`(() => {const image=document.querySelector(${JSON.stringify(selector)});return image?.complete && image.naturalWidth===${image.width} && image.naturalHeight===${image.height} && image.src.startsWith('blob:');})()`), `${image.extension} ${source} decodes through the packaged client`);
     }
     await client.evaluate(`document.querySelector('img[alt="${image.extension} local"]').closest('.image-trigger').click()`);
-    await until(() => client.evaluate(`document.querySelector('.image-lightbox img')?.naturalWidth===${image.width}`), `${image.extension} Lightbox decodes`);
-    await client.evaluate("document.querySelector('.lightbox-close').click()");
+    await until(() => client.evaluate(`document.querySelector('[role="dialog"] [aria-label="Image canvas"] img')?.naturalWidth===${image.width}`), `${image.extension} Lightbox decodes`);
+    await client.evaluate(`document.querySelector('[role="dialog"] button[aria-label="Close image"]').click()`);
   }
   assert.equal(await client.evaluate("[...document.querySelectorAll('.remote-placeholder')].some(e=>e.textContent.includes('Remote consent') && e.querySelector('button')?.textContent==='Load image')"), true);
   checks.push("AVIF/BMP local and inline images decode through native IPC/shared UI; Lightbox and remote consent remain available");
@@ -551,11 +562,7 @@ async function verifyTranscriptLinkMenu() {
   const fileReference = "src/menu-copy-target.ts";
   const nativeClipboard = process.argv.includes("--native-clipboard") || process.argv.includes("--native-dialogs");
   const appUrl = await client.evaluate("location.href");
-  // The copied path resolves against the displayed Session's cwd, which is the
-  // active Project's cwd for this controlled session.
-  await observeProjects();
-  const sessionRoot = await client.evaluate("(() => { const view = window.__projects; return view.projects.find((project) => project.id === view.activeProjectId)?.cwd ?? null; })()");
-  assert.ok(sessionRoot, "link copy fixture needs the displayed Project cwd");
+  const sessionRoot = await controlledSessionRoot();
   const expectedFileTarget = `${join(sessionRoot, fileReference)}:7-9`;
 
   await send(`Web copy target: [the target](${webUrl})\n\nFile copy target: [the source](${fileReference}#L7-L9)`);
@@ -596,7 +603,7 @@ async function verifyTranscriptLinkMenu() {
       const event = (window.__linkEvents ?? []).at(-1);
       return {
         count: menus.length,
-        label: menu.querySelector(".transcript-link-menu-label")?.textContent ?? null,
+        labels: [...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim()),
         visible: rect.width > 0 && rect.height > 0 && getComputedStyle(menu).visibility !== "hidden",
         withinViewport: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 0.5 && rect.bottom <= innerHeight + 0.5,
         bodyMounted: menu.parentElement === document.body,
@@ -608,7 +615,7 @@ async function verifyTranscriptLinkMenu() {
       };
     })()`);
     assert.equal(menu.count, 1, `${kind}: exactly one transcript link menu`);
-    assert.equal(menu.label, expected.label, `${kind}: menu label`);
+    assert.deepEqual(menu.labels, expected.labels, `${kind}: menu actions`);
     assert.equal(menu.visible, true, `${kind}: menu is visible`);
     assert.equal(menu.withinViewport, true, `${kind}: menu stays inside the viewport`);
     assert.equal(menu.bodyMounted, true, `${kind}: menu sits outside transcript scroll containers`);
@@ -618,21 +625,14 @@ async function verifyTranscriptLinkMenu() {
     if (expected.href !== undefined) assert.equal(menu.eventHref, expected.href, `${kind}: contextmenu target href`);
     if (expected.filePath !== undefined) assert.equal(menu.eventFilePath, expected.filePath, `${kind}: contextmenu target file path`);
   };
-  const captureMenu = async (name) => {
-    const { data } = await client.command("Page.captureScreenshot", { format: "png" });
-    assert.ok(data, "Page screenshot of the open transcript link menu");
-    writeFileSync(join(directory, name), Buffer.from(data, "base64"));
-  };
-  const activateItem = async (button) => {
+  const activateCopy = async (label) => {
     const point = await client.evaluate(`(() => {
-      const rect = document.querySelector('.transcript-link-menu [role="menuitem"]').getBoundingClientRect();
+      const items = [...document.querySelectorAll('.transcript-link-menu [role="menuitem"]')];
+      const rect = items.find(item => item.textContent.trim() === ${JSON.stringify(label)}).getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     })()`);
-    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button, buttons: button === "left" ? 1 : 2, clickCount: 1 });
-    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button, buttons: 0, clickCount: 1 });
-  };
-  const pressEscape = async () => {
-    for (const type of ["keyDown", "keyUp"]) await client.command("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
   };
   // Same preserved-clipboard probe and handshake as the Settings check.
   const copyWithPreservedClipboard = async (slug, expected, activate) => {
@@ -647,17 +647,17 @@ async function verifyTranscriptLinkMenu() {
   };
 
   await rightClickAnchor(`.conversation-frame a[href^="https://copy.example.invalid/"]`);
-  await expectMenu("web", { label: "Copy Link Address", href: webUrl, filePath: null });
-  await captureMenu("link-copy-web-menu.png");
-  if (nativeClipboard) await copyWithPreservedClipboard("link-web", webUrl, () => activateItem("left"));
-  else await pressEscape();
+  await expectMenu("web", { labels: ["Copy Link Address"], href: webUrl, filePath: null });
+  await saveScreenshot("link-copy-web-menu.png");
+  if (nativeClipboard) await copyWithPreservedClipboard("link-web", webUrl, () => activateCopy("Copy Link Address"));
+  else await pressKey(escapeKey);
   await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "web transcript link menu closes");
 
   await rightClickAnchor(`.conversation-frame a[data-file-path="${fileReference}"]`);
-  await expectMenu("file", { label: "Copy Path", filePath: fileReference });
-  await captureMenu("link-copy-file-menu.png");
-  if (nativeClipboard) await copyWithPreservedClipboard("link-file", expectedFileTarget, () => activateItem("left"));
-  else await pressEscape();
+  await expectMenu("file", { labels: ["Preview in FrostPi", "Open in VS Code", "Copy Path"], filePath: fileReference });
+  await saveScreenshot("link-copy-file-menu.png");
+  if (nativeClipboard) await copyWithPreservedClipboard("link-file", expectedFileTarget, () => activateCopy("Copy Path"));
+  else await pressKey(escapeKey);
   await until(() => client.evaluate("!document.querySelector('.transcript-link-menu')"), "file transcript link menu closes");
 
   assert.equal(await client.evaluate("location.href"), appUrl, "copied links never navigate or open anything");
@@ -666,22 +666,71 @@ async function verifyTranscriptLinkMenu() {
   if (nativeClipboard) checks.push("link copy native clipboard: the web URL and the displayed-Session file path with line range arrive as real clipboard text while the probe preserves and restores the original formats");
 }
 
+async function controlledSessionRoot() {
+  // This controlled Session runs in the active Project.
+  await observeProjects();
+  const sessionRoot = await client.evaluate("(() => { const view = window.__projects; return view.projects.find((project) => project.id === view.activeProjectId)?.cwd ?? null; })()");
+  assert.ok([project, secondProject].includes(sessionRoot), "Session must use a smoke Project");
+  return sessionRoot;
+}
+
+async function saveScreenshot(name) {
+  const { data } = await client.command("Page.captureScreenshot", { format: "png" });
+  assert.ok(data, `Page screenshot: ${name}`);
+  writeFileSync(join(directory, name), Buffer.from(data, "base64"));
+}
+
+const escapeKey = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+async function pressKey(key) {
+  for (const type of ["keyDown", "keyUp"]) await client.command("Input.dispatchKeyEvent", { type, ...key });
+}
+
+async function clickAnchor(selector) {
+  const point = await client.evaluate(`(() => {
+    const anchor = document.querySelector(${JSON.stringify(selector)});
+    anchor.scrollIntoView({ block: "center" });
+    const rect = anchor.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+  await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
+}
+
+async function verifySourcePreview() {
+  const path = join(await controlledSessionRoot(), "smoke-preview.ts");
+  const source = "const first = 1;\nconst start = 2;\nconst end = 3;\nconst last = 4;";
+  writeFileSync(path, source);
+  await send("[Preview source](smoke-preview.ts#L2-L3)");
+  const link = '.message-user a[data-file-path="smoke-preview.ts"]';
+  await until(() => client.evaluate(`document.querySelector('${link}') && !document.querySelector('[aria-label="Stop response"]')`), "source link turn completes");
+  await clickAnchor(link);
+
+  const dialog = '[role="dialog"][aria-label="smoke-preview.ts"]';
+  const editor = `${dialog} .cm-content[aria-readonly="true"]`;
+  await until(() => client.evaluate(`document.querySelector('${editor}')?.textContent.includes("const last = 4;")`), "default read-only source preview");
+  assert.equal(await client.evaluate(`document.querySelector('${editor}').isContentEditable`), false);
+  assert.deepEqual(await client.evaluate(`[...document.querySelectorAll('${editor} .cm-source-reference')].map(line => line.textContent)`), ["const start = 2;", "const end = 3;"]);
+
+  await pressKey({ key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 });
+  await until(() => client.evaluate(`document.activeElement.matches('${dialog} .cm-search input')`), "Ctrl+F focuses preview search");
+  await saveScreenshot("source-preview-search.png");
+  await pressKey(escapeKey);
+  await until(() => client.evaluate(`Boolean(document.querySelector('${editor}')) && !document.querySelector('${dialog} .cm-search')`), "Escape closes only search");
+
+  writeFileSync(path, source.replace("start", "updated"));
+  await client.evaluate(`[...document.querySelectorAll('${dialog} button')].find(button => button.textContent.trim() === "Refresh").click()`);
+  await until(() => client.evaluate(`document.querySelector('${editor} .cm-source-reference')?.textContent === "const updated = 2;"`), "Refresh reloads the changed line from disk");
+  await pressKey(escapeKey);
+  await until(() => client.evaluate(`!document.querySelector('${dialog}')`), "Escape closes preview");
+  checks.push("source link opens a read-only preview with lines 2–3 highlighted; Ctrl+F, Escape, Refresh from disk and dismissal work");
+}
+
 async function verifyLinkNavigation() {
   const appUrl = await client.evaluate("location.href");
   await send("[Missing directory](missing-link-directory/) [Section](#link-navigation-check)");
   await until(() => client.evaluate("Boolean(document.querySelector('.message-user a[data-file-path=\"missing-link-directory/\"]')) && !document.querySelector('[aria-label=\"Stop response\"]')"), "directory link fixture renders");
   await client.evaluate("window.__navigationEditor = document.querySelector('.cm-editor')");
 
-  const clickAnchor = async (selector) => {
-    const point = await client.evaluate(`(() => {
-      const anchor = document.querySelector(${JSON.stringify(selector)});
-      anchor.scrollIntoView({ block: "center" });
-      const rect = anchor.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    })()`);
-    await client.command("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
-    await client.command("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
-  };
   await clickAnchor('.message-user a[data-file-path="missing-link-directory/"]');
   await until(() => client.evaluate("document.querySelector('.toast')?.textContent.includes('does not exist')"), "missing directory reports through the host");
   assert.equal(await client.evaluate("location.href"), appUrl, "directory links do not navigate the application");
@@ -747,6 +796,7 @@ try {
   checks.push("Mermaid bundled assets render in WebView2");
   await verifyMarkdownImages();
   await verifyTranscriptLinkMenu();
+  await verifySourcePreview();
   await verifyLinkNavigation();
   await verifyTrayBehavior();
   await verifyOversizedPrompt();

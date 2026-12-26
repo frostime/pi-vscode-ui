@@ -4,12 +4,15 @@ import { captureActiveFileReference } from "../composer/mentions/captureActiveFi
 import { captureActiveSelection } from "../composer/mentions/captureSelection.js";
 import { configurePiExecutable } from "../configuration/configurePiExecutable.js";
 import { workspaceUriForPath } from "../configuration/workspaceScope.js";
+import { openReferencedLocation } from "../conversation/openReferencedLocation.js";
 import { exportDiagnostics } from "../diagnostics/exportDiagnostics.js";
 import type { DiagnosticLogger } from "../diagnostics/DiagnosticLogger.js";
 import { configureProxy, configureProxyCredentials } from "../network/configureProxy.js";
 import { ProxySecretStore } from "../network/ProxySecretStore.js";
 import type { SessionRegistry } from "@frostime/pi-client/host/SessionRegistry";
 import { FILE_LINK_SECTION, linkTargetFromContext, WEB_LINK_SECTION, type LinkContextSection } from "@frostime/pi-client/shared/model/linkContextMenu";
+import { filePreviewKind } from "@frostime/pi-client/shared/files/filePreview";
+import type { FilePreviewPanel } from "../webview-host/FilePreviewPanel.js";
 import type { PiViewProvider } from "../webview-host/PiViewProvider.js";
 import type { SessionWebviewCoordinator } from "../webview-host/SessionWebviewCoordinator.js";
 
@@ -34,12 +37,30 @@ export function registerCommands(
   viewProvider: PiViewProvider,
   coordinator: SessionWebviewCoordinator,
   logger: DiagnosticLogger,
+  filePreview: Pick<FilePreviewPanel, "open">,
 ): void {
+  async function openTranscriptArtifact(context: unknown, preview: boolean): Promise<void> {
+    if (typeof context !== "object" || context === null) return;
+    const args = context as Record<string, unknown>;
+    const path = args["frostpiArtifactPath"];
+    const sessionId = args["frostpiArtifactSessionId"];
+    if (args["webviewSection"] !== FILE_LINK_SECTION || typeof path !== "string" || path.length > 32_768
+      || typeof sessionId !== "string"
+      || (sessionId !== coordinator.commandTargetSessionId() && sessionId !== registry.activeSessionId)) return;
+    const kind = filePreviewKind(path);
+    if ((kind !== "html" && kind !== "svg") || /[\0\r\n]/.test(path)) return;
+    const session = registry.sessionView(sessionId);
+    if (!session) return;
+    if (preview) await filePreview.open(path, session.cwd);
+    else await openReferencedLocation({ path }, session.cwd);
+  }
   const proxySecrets = new ProxySecretStore(context.secrets);
   context.subscriptions.push(
     vscode.commands.registerCommand("frostpi.focus", () => viewProvider.reveal()),
     vscode.commands.registerCommand("frostpi.copyLinkAddress", (context: unknown) => copyLinkTarget(context, WEB_LINK_SECTION)),
     vscode.commands.registerCommand("frostpi.copyLinkPath", (context: unknown) => copyLinkTarget(context, FILE_LINK_SECTION)),
+    vscode.commands.registerCommand("frostpi.previewLink", (context: unknown) => reportFailure(() => openTranscriptArtifact(context, true))),
+    vscode.commands.registerCommand("frostpi.previewLinkOpenSource", (context: unknown) => reportFailure(() => openTranscriptArtifact(context, false))),
     vscode.commands.registerCommand("frostpi.newSession", async () => {
       const sessionId = await registry.createSession();
       if (sessionId) await viewProvider.reveal();

@@ -135,6 +135,7 @@ export interface HostEditorService {
   openProxySettings?(): Promise<void>;
   configurePiExecutable?(): Promise<void>;
   openReferencedLocation?(message: HostOpenFileMessage, cwd: string | undefined): Promise<void>;
+  openFilePreview?(path: string, cwd: string): Promise<void>;
   openFileDiff?(path: string): Promise<void>;
 }
 

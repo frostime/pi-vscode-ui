@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { listProviders, queryUsage } from "@frostime/provider-usage";
 import { resolvePiAgentDirectory } from "../../core/_shared/pi-settings/loadPiSettings.js";
 
 import type { HostToWebviewPayload, MarkdownImageLoadResult } from "../../shared/bridge/hostToWebview.js";
 import type { WebviewToHostMessage } from "../../shared/bridge/webviewToHost.js";
+import { filePreviewDestination, preferFilePreviewForLink } from "../../shared/files/filePreview.js";
 import type { ComposerDraftView } from "../../shared/model/composerDraftModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { buildProviderUsageEnvironment } from "../../core/network/buildPiProcessEnvironment.js";
@@ -11,12 +13,13 @@ import type { ProxyCredentials } from "../../core/network/proxyCredentials.js";
 import type { RuntimeLogger } from "../../core/diagnostics/RuntimeLogger.js";
 import type { WorkspaceFileSearch } from "../file-search/WorkspaceFileSearch.js";
 import { workspaceFileBoosts, workspaceFileExcludeRules } from "../file-search/mentionSearchContext.js";
-import { readConfiguration, readHostProxy } from "../readConfiguration.js";
+import { readFileLinkOpenMode, readConfiguration, readHostProxy } from "../readConfiguration.js";
 import type { ClientHost } from "../clientHost.js";
 import type { SessionRegistry } from "../SessionRegistry.js";
 import type { ComposerDraftCache } from "./ComposerDraftCache.js";
-import { resolveLocalMarkdownImage } from "./markdown-images/MarkdownImageResolver.js";
+import { resolveLocalArtifactImage, resolveLocalMarkdownImage } from "./markdown-images/MarkdownImageResolver.js";
 import { loadRemoteMarkdownImage } from "./markdown-images/RemoteMarkdownImageLoader.js";
+import { readSourcePreview } from "./readSourcePreview.js";
 import type { ConnectionContext } from "./webviewTypes.js";
 
 export interface DispatchConnection extends ConnectionContext {
@@ -343,10 +346,40 @@ export class WebviewActionDispatcher {
         connection.insertPromptText(`${text} `);
         return;
       }
-      case "openFile":
+      case "openFile": {
+        const session = this.#displayedSession(connection);
+        const destination = filePreviewDestination(message.path, this.#host.capabilities);
+        if (session && destination && (message.artifactMode === "preview"
+          || (message.artifactMode === "prefer" && preferFilePreviewForLink(
+            readFileLinkOpenMode(this.#host, session.cwd), destination, message.line,
+          )))) {
+          if (destination === "image") {
+            connection.post({ type: "showArtifactImage", sessionId: session.id, path: message.path });
+          } else if (destination === "text") {
+            const requestId = randomUUID();
+            const { path, line, column, endLine } = message;
+            const reference = {
+              path,
+              ...(line === undefined ? {} : { line }),
+              ...(column === undefined ? {} : { column }),
+              ...(endLine === undefined ? {} : { endLine }),
+            };
+            connection.post({ type: "showSourcePreview", sessionId: session.id, requestId, reference });
+            const result = await readSourcePreview(path, session.cwd);
+            if (connection.sessionId === session.id) {
+              connection.post({ type: "sourcePreviewResult", sessionId: session.id, requestId, result });
+            }
+          } else {
+            if (!this.#host.editor.openFilePreview) throw unsupportedHostAction("file preview");
+            await this.#host.editor.openFilePreview(message.path, session.cwd);
+          }
+          return;
+        }
+        if (message.artifactMode === "preview") throw unsupportedHostAction("file preview");
         if (!this.#host.editor.openReferencedLocation) throw unsupportedHostAction("openFile");
-        await this.#host.editor.openReferencedLocation(message, this.#displayedSession(connection)?.cwd);
+        await this.#host.editor.openReferencedLocation(message, session?.cwd);
         return;
+      }
       case "openDiff":
         if (!this.#host.editor.openFileDiff) throw unsupportedHostAction("openDiff");
         await this.#host.editor.openFileDiff(message.path);
@@ -455,9 +488,13 @@ export class WebviewActionDispatcher {
     const maxBytes = session?.attachmentLimits.maxImageBytes ?? 0;
     const result: MarkdownImageLoadResult = !session
       ? { ok: false, reason: "invalidSource" }
-      : message.remote
-        ? await this.#loadRemoteMarkdownImage(message.source, maxBytes)
-        : await resolveLocalMarkdownImage(message.source, session.cwd, maxBytes);
+      : message.artifact
+        ? this.#host.capabilities.filePreviewOverlay === true && !message.remote
+          ? await resolveLocalArtifactImage(message.source, session.cwd, maxBytes)
+          : { ok: false, reason: "invalidSource" }
+        : message.remote
+          ? await this.#loadRemoteMarkdownImage(message.source, maxBytes)
+          : await resolveLocalMarkdownImage(message.source, session.cwd, maxBytes);
     connection.post({
       type: "markdownImageResult",
       requestId: message.requestId,

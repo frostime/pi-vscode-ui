@@ -7,7 +7,7 @@ scope:
   - apps/pi-client/src/ui/bridge/**
   - apps/vscode/src/extension/webview-host/**
   - apps/desktop/src/**
-updated: 2026-12-10
+updated: 2026-12-26
 ---
 
 # Webview Bridge Compatibility Contract
@@ -28,6 +28,7 @@ updated: 2026-12-10
 
 ## Transient resources (files, images, tree & Provider Usage)
 
+- **Read-only source previews:** Only a supported host may return text for an explicitly opened local file. Bind the bounded UTF-8 result to the originating Session and request; a late read must not reopen a dismissed preview or replace a newer one. Never put file contents into presentation snapshots, logs, history, or drafts.
 - **Originating-Session file & image rules:** Relative file/image paths resolve against the originating Connection's displayed Session. Local Markdown images read only ordinary files, detect type from bytes (never extension), and return structured inline failures. Only an explicit `remote: true` request (user's `Load image` on HTTPS) contacts the network; Host proxy policy follows `apps/pi-client/src/core/network/proxy-environment.SPEC.md`. Tool-image requests return only the recorded image for that displayed Session/tool (Desktop wire rejection settles with a small inline error). Returned image bytes never enter conversation projection, drafts, persistence, or logs.
 - **Session-tree boundary:** Session-tree actions send stable ids and draft presence only—Host refetches authoritative entries and owns native interaction. Complete entries, prompt/image content, tokens, and summaries never cross that boundary; Fork/tree Composer seeds are non-persisted and applied once per mount until submission.
 - **Session context inspection:** `inspectSessionContext` is available to sidebar (displayed Session) and panel (pinned Session) Connections and returns one correlated read-only `sessionContextResult` (Pi's current system prompt, registered tools, and loaded skills). It reads from the live Pi process even while streaming, without queuing a message, starting a stopped process, or opening a blocking Extension UI prompt. Temporary snapshot files are bounded and deleted immediately after reading; Desktop settles oversized snapshots with a correlated error. Context snapshots never enter presentation snapshots, conversation history, persistence, or logs.
