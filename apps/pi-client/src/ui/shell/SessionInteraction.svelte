@@ -57,14 +57,25 @@
   }
 </script>
 
+{#snippet extensionActions()}
+  {#key session.id}
+    <ExtensionUiHost
+      sessionId={session.id}
+      requests={session.pendingExtensionUi}
+      pendingFork={session.pendingFork}
+      idleForkOperationId={review ? session.forkOperationId : undefined}
+    />
+  {/key}
+{/snippet}
+
 {#if review}
   {#key session.id}
     <ResponseAnnotationWorkspace sessionId={session.id} {review} oninsert={insertAnnotations} />
   {/key}
   <!-- [SPEC] Annotation review must never hide blocking Host-owned Extension UI. -->
-  {#if session.pendingExtensionUi.length > 0}
+  {#if session.pendingExtensionUi.length > 0 || session.pendingFork || session.forkOperationId}
     <div class="composer-region annotation-extension-ui">
-      <ExtensionUiHost sessionId={session.id} requests={session.pendingExtensionUi} />
+      {@render extensionActions()}
     </div>
   {/if}
 {:else}
@@ -72,7 +83,7 @@
   <div class="composer-region">
     <SessionMetrics {session} {providerUsageSource} />
     <ExtensionWidgets widgets={aboveWidgets} />
-    <ExtensionUiHost sessionId={session.id} requests={session.pendingExtensionUi} />
+    {@render extensionActions()}
     <Composer bind:this={composer} {session} {localCommands} {restoreFailedSubmissionLocally} {draftAuthority} onpendingsubmissionchange={trackPendingSubmission} />
     <ExtensionWidgets widgets={belowWidgets} />
   </div>
