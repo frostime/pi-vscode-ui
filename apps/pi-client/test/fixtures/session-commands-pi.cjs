@@ -20,6 +20,8 @@ const adaptersNotLoaded = args.includes("--adapters-not-loaded");
 // `fork` writes `fork-waiting` in its working directory and waits for `fork-release` there,
 // so a test can act while a Fork's own process has not forked yet.
 const holdFork = args.includes("--hold-fork");
+const rejectForkModel = args.includes("--reject-fork-model");
+const timeoutForkModel = args.includes("--timeout-fork-model");
 
 const MODELS = [
   { provider: "fake", id: "default", name: "Default", reasoning: true },
@@ -38,6 +40,7 @@ let finishHeldTurn;
 let pendingMessages = [];
 let releaseNewSession;
 let failNextState = false;
+let forked = false;
 
 // A resumed process reports the file it was given; a new conversation gets a name no
 // other process reuses, so a test can tell "reopened" from "started fresh".
@@ -129,6 +132,11 @@ function handle(command) {
       });
       return;
     case "set_model":
+      if (forked && rejectForkModel) {
+        fail(id, "set_model", "Model not found");
+        return;
+      }
+      if (forked && timeoutForkModel) return;
       model = MODELS.find((candidate) => candidate.provider === command.provider && candidate.id === command.modelId) ?? model;
       // Like Pi, a model switch falls back to that model's default thinking level.
       thinkingLevel = "medium";
@@ -187,6 +195,10 @@ function handle(command) {
       entries = kept;
       leafId = kept.at(-1)?.id ?? null;
       sessionName = undefined;
+      // The fork point precedes the source's model and thinking changes.
+      model = MODELS[0];
+      thinkingLevel = "medium";
+      forked = true;
       save();
       respond(id, { text: target.message.content, cancelled: false });
       return;

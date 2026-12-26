@@ -29,13 +29,18 @@ export interface DispatchConnection extends ConnectionContext {
   deliverQueuedPromptRecovery(requestId: string, sessionId: string, outcome: QueuedPromptRecoveryOutcome): void;
 }
 
+export interface PanelPlacement {
+  sameGroupAs: string;
+}
+
 export interface WebviewActionDispatcherDependencies {
   host: ClientHost;
   registry: SessionRegistry;
   getProxyCredentials: () => Promise<ProxyCredentials | undefined>;
   logger: RuntimeLogger;
   drafts: ComposerDraftCache;
-  openPanel(sessionId: string, draft?: ComposerDraftView): void | Promise<void>;
+  /** `placement.sameGroupAs` opens a new tab in the editor group of that Session's tab. */
+  openPanel(sessionId: string, draft?: ComposerDraftView, placement?: PanelPlacement): void | Promise<void>;
   revealPanel(sessionId: string): void | Promise<void>;
   openComposerEditor(sessionId: string, text: string): Promise<"opened" | "already-open">;
   /**
@@ -93,7 +98,7 @@ export class WebviewActionDispatcher {
   readonly #getProxyCredentials: () => Promise<ProxyCredentials | undefined>;
   readonly #logger: RuntimeLogger;
   readonly #drafts: ComposerDraftCache;
-  readonly #openPanel: (sessionId: string, draft?: ComposerDraftView) => void | Promise<void>;
+  readonly #openPanel: WebviewActionDispatcherDependencies["openPanel"];
   readonly #revealPanel: (sessionId: string) => void | Promise<void>;
   readonly #openComposerEditor: (sessionId: string, text: string) => Promise<"opened" | "already-open">;
   readonly #createSessionPanel: ((sourceSessionId: string | null, ephemeral: boolean) => Promise<unknown>) | undefined;
@@ -104,9 +109,10 @@ export class WebviewActionDispatcher {
     this.#getProxyCredentials = dependencies.getProxyCredentials;
     this.#logger = dependencies.logger;
     this.#drafts = dependencies.drafts;
-    this.#openPanel = (sessionId, draft) => draft
-      ? dependencies.openPanel(sessionId, draft)
-      : dependencies.openPanel(sessionId);
+    this.#openPanel = (sessionId, draft, placement) => {
+      if (placement) return dependencies.openPanel(sessionId, draft, placement);
+      return draft ? dependencies.openPanel(sessionId, draft) : dependencies.openPanel(sessionId);
+    };
     this.#revealPanel = (sessionId) => dependencies.revealPanel(sessionId);
     this.#openComposerEditor = (sessionId, text) => dependencies.openComposerEditor(sessionId, text);
     this.#createSessionPanel = dependencies.createSessionPanel
@@ -307,7 +313,7 @@ export class WebviewActionDispatcher {
         connection.post({ type: "forkResult", requestId: message.requestId, ok: true, ...result });
         if (!result.cancelled && result.forkSessionId && connection.surface.kind === "panel") {
           try {
-            await this.#openPanel(result.forkSessionId);
+            await this.#openPanel(result.forkSessionId, undefined, { sameGroupAs: message.sessionId });
           } catch (error) {
             this.#logger.error(`Fork result Session Tab failed to open for ${result.forkSessionId}`, error);
             connection.post({

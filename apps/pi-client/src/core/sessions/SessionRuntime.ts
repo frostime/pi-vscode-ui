@@ -56,6 +56,11 @@ import { QueuedPromptRecovery, type HeldQueuedPrompt } from "./QueuedPromptRecov
 
 export type SessionModelReference = Pick<RpcModel, "provider" | "id">;
 
+export interface ModelChoice {
+  model: SessionViewModel["model"];
+  thinkingLevel: ThinkingLevel;
+}
+
 export interface SessionRuntimeHost {
   readonly clientVersion: string;
   /** Read current host proxy settings for both restart-required state and process launch. */
@@ -667,10 +672,10 @@ export class SessionRuntime {
     }
   }
 
-  async reconcileFork(name: string, composerSeed: ComposerSeedView): Promise<void> {
+  async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice?: ModelChoice): Promise<void> {
     const api = this.#requireApi();
     await api.setSessionName(name);
-    const state = await api.getState();
+    const state = modelChoice ? await keepForkModelChoice(api, modelChoice) : await api.getState();
     const [entryData, stats, commands] = await Promise.all([
       api.getEntries(),
       api.getSessionStats().catch(() => undefined),
@@ -1578,4 +1583,28 @@ function delay(ms: number): Promise<void> {
 
 function conversationTurns(view: SessionViewModel): AgentTurnView[] {
   return view.conversationItems.filter((item): item is AgentTurnView => item.type === "turn");
+}
+
+/** Pi restores the choice at the fork point, not the source's current choice. */
+async function keepForkModelChoice(api: PiRpcApi, { model, thinkingLevel }: ModelChoice) {
+  let state = await api.getState();
+  if (!model) return state;
+
+  const isSourceModel = (current: SessionViewModel["model"]) => current?.provider === model.provider && current.id === model.id;
+  if (!isSourceModel(state.model)) {
+    try {
+      await api.setModel(model.provider, model.id);
+    } catch (error) {
+      // A timed-out selection may still apply; only an explicit rejection permits fallback.
+      if (!(error instanceof PiRpcCommandError) || error.reason !== "rejected") throw error;
+      return api.getState();
+    }
+    // Model selection can change thinking and run extension hooks; check what Pi ended up using.
+    state = await api.getState();
+  }
+  if (!isSourceModel(state.model) || state.thinkingLevel === thinkingLevel) return state;
+  await api.setThinkingLevel(thinkingLevel).catch((error: unknown) => {
+    if (!(error instanceof PiRpcCommandError) || error.reason !== "rejected") throw error;
+  });
+  return api.getState();
 }
