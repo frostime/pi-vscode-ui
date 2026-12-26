@@ -14,6 +14,7 @@ import type { RuntimeCompatibility } from "../../src/core/configuration/runtimeC
 
 const host = { clientVersion: "test", readHostProxy: () => undefined };
 const streamingFixture = fileURLToPath(new URL("../fixtures/fake-pi.cjs", import.meta.url));
+const liveForkFixture = fileURLToPath(new URL("../fixtures/live-fork-pi.cjs", import.meta.url));
 
 function noProxyCredentials() {
   return { get: () => Promise.resolve(undefined) };
@@ -23,6 +24,111 @@ const { SessionRuntime } = await import("../../src/core/sessions/SessionRuntime.
 
 describe("Pi session startup and conversation history", () => {
   const runtimes: InstanceType<typeof SessionRuntime>[] = [];
+
+  describe("read-only live Fork lookup", () => {
+    async function startLiveFork(scenario = "normal") {
+      const dir = await mkdtemp(join(tmpdir(), "frostpi-live-fork-"));
+      const sessionFile = join(dir, "source.jsonl");
+      await writeFile(sessionFile, "");
+      const configuration = runtimeConfiguration(liveForkFixture);
+      configuration.piArguments.push("--live-fork-case", scenario);
+      const runtime = new SessionRuntime(
+        "live-fork", dir, "Fork", () => configuration, noProxyCredentials(),
+        { error: vi.fn(), info: vi.fn() }, { onChange: vi.fn(), onEditorText: vi.fn() }, host,
+      );
+      runtimes.push(runtime);
+      await runtime.start(sessionFile);
+      await waitFor(() => runtime.view.availableModels.length === 1);
+      await runtime.loadHistory();
+      return runtime;
+    }
+
+    async function deliver(runtime: InstanceType<typeof SessionRuntime>, steer = false) {
+      const previousId = conversationTurns(runtime.view).at(-1)?.userMessage?.id;
+      await runtime.sendPrompt("Identical", [], steer ? "steer" : undefined);
+      await waitFor(() => {
+        const latest = conversationTurns(runtime.view).at(-1)?.userMessage;
+        return latest?.forkEligible === true && latest.id !== previousId;
+      });
+      return conversationTurns(runtime.view).at(-1)!.userMessage!;
+    }
+
+    it("resolves equal timestamps and content by delivered order without adopting entries or advancing the cursor", async () => {
+      const runtime = await startLiveFork();
+      const initial = await deliver(runtime);
+      await expect(runtime.resolveLiveForkEntry(initial.id)).resolves.toBe("delivery-1");
+      const steer = await deliver(runtime, true);
+      expect(steer.timestamp).toBe(initial.timestamp);
+      expect(steer.blocks).toEqual(initial.blocks);
+
+      await expect(runtime.resolveLiveForkEntry(steer.id)).resolves.toBe("delivery-2");
+      await expect(runtime.resolveLiveForkEntry(initial.id)).resolves.toBe("delivery-1");
+      expect(runtime.view.isStreaming).toBe(true);
+      expect(conversationTurns(runtime.view).slice(1).map((turn) => turn.userMessage?.sourceEntryId)).toEqual([undefined, undefined]);
+
+      await runtime.abort();
+      await waitFor(() => conversationTurns(runtime.view).at(-1)?.userMessage?.sourceEntryId === "delivery-2");
+      expect(conversationTurns(runtime.view).slice(1).map((turn) => turn.userMessage?.forkEligible)).toEqual([undefined, undefined]);
+      const next = await deliver(runtime);
+      await expect(runtime.resolveLiveForkEntry(next.id)).resolves.toBe("delivery-3");
+    });
+
+    it("does not expose rejected prompts or user message_start without message_end", async () => {
+      const runtime = await startLiveFork("start-only");
+      await expect(runtime.sendPrompt("reject", [])).rejects.toThrow("Prompt rejected");
+      const rejected = conversationTurns(runtime.view).at(-1)!.userMessage!;
+      await runtime.sendPrompt("started", []);
+      await waitFor(() => runtime.view.isStreaming && conversationTurns(runtime.view).at(-1)?.userMessage?.timestamp === 1);
+      const started = conversationTurns(runtime.view).at(-1)!.userMessage!;
+      expect(rejected.forkEligible).toBeUndefined();
+      expect(started.forkEligible).toBeUndefined();
+      await expect(runtime.resolveLiveForkEntry(rejected.id)).rejects.toThrow("Unable to identify");
+      await expect(runtime.resolveLiveForkEntry(started.id)).rejects.toThrow("Unable to identify");
+    });
+
+    it.each(["not-saved", "silent-insert", "branch"])("refuses an uncertifiable entry path (%s)", async (scenario) => {
+      const runtime = await startLiveFork(scenario);
+      const message = await deliver(runtime);
+      await expect(runtime.resolveLiveForkEntry(message.id)).rejects.toThrow("Unable to identify");
+      expect(runtime.view.isStreaming).toBe(true);
+    });
+
+    it.each(["delivery", "reconciliation"])("refuses a lookup whose snapshot was superseded by %s", async (interruption) => {
+      const runtime = await startLiveFork();
+      const initial = await deliver(runtime);
+      let markCaptured!: () => void;
+      let releaseLookup!: () => void;
+      const captured = new Promise<void>((resolve) => { markCaptured = resolve; });
+      const release = new Promise<void>((resolve) => { releaseLookup = resolve; });
+      let hold = true;
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- Rebound to the real connection below.
+      const request = PiRpcConnection.prototype.request;
+      const spy = vi.spyOn(PiRpcConnection.prototype, "request").mockImplementation(function (this: PiRpcConnection, command, timeoutMs, onRequestId) {
+        const reply = request.call(this, command, timeoutMs, onRequestId);
+        if (command.type !== "get_entries" || !hold) return reply;
+        hold = false;
+        return reply.then(async (data) => {
+          markCaptured();
+          await release;
+          return data;
+        });
+      });
+      try {
+        const lookup = runtime.resolveLiveForkEntry(initial.id);
+        await captured;
+        if (interruption === "delivery") await deliver(runtime, true);
+        else {
+          await runtime.abort();
+          await waitFor(() => conversationTurns(runtime.view).at(-1)?.userMessage?.sourceEntryId === "delivery-1");
+        }
+        releaseLookup();
+        await expect(lookup).rejects.toThrow("Unable to identify");
+      } finally {
+        releaseLookup();
+        spy.mockRestore();
+      }
+    });
+  });
 
   it("projects a Pi 0.84 stream through the child-process path and persisted takeover", async () => {
     const dir = await mkdtemp(join(tmpdir(), "frostpi-stream-084-"));

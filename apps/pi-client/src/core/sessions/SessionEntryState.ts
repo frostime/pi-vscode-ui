@@ -64,6 +64,15 @@ export class SessionEntryState {
     return this.#index;
   }
 
+  /** Fork needs one unbroken append stream, not merely an active path through part of the delta. */
+  liveForkUserEntries(entries: readonly RpcSessionEntry[], leafId: string | null): readonly string[] | undefined {
+    if (!this.#initialized) return undefined;
+    const path = continuedActivePath(this.leafId, entries, leafId);
+    if (!path || path.length !== entries.length) return undefined;
+    if (path.some((entry, index) => entry !== entries[index] || this.#nodesById.has(entry.id))) return undefined;
+    return path.filter((entry) => messageRoleOf(entry) === "user").map((entry) => entry.id);
+  }
+
   replace(entries: readonly RpcSessionEntry[], leafId: string | null): ReplacedSessionEntries {
     const entriesById = uniqueEntries(entries);
     const activePath = buildActivePath(entriesById, leafId);
