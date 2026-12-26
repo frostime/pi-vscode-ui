@@ -5,7 +5,7 @@ scope:
   - apps/**/test/**
   - packages/**/test/**
   - scripts/test/**
-updated: 2026-12-16
+updated: 2026-12-27
 ---
 
 # Testing Strategy
@@ -75,6 +75,8 @@ Require explicit successful results, not just process exit. Extension Host E2E n
 Record results against the commit, not as evergreen claims here. Shared-source propagation needs actual product outputs; matching screenshots or a prototype do not prove shared implementation.
 
 ## Native checks and isolation
+
+To exercise busy Fork with the real Pi RPC process, set `FROSTPI_REAL_PI_CLI` to the absolute path of the installed Pi `dist/cli.js` and run `pnpm --dir apps/pi-client exec vitest run test/host/parallelFork.real.test.ts`. This opt-in test uses an isolated session directory, extension and offline provider; it checks concurrent session behavior, not native UI.
 
 Automated tests use synthetic settings, temporary Projects/profiles/session roots and controlled Pi, never real user sessions repurposed as fixtures. Smoke reports its artifact directory. Startup exceptions must fail the run rather than leave a native dialog waiting. Real account/model probes need appropriate authorization.
 
