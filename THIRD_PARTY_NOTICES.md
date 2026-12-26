@@ -10,6 +10,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | @codemirror/autocomplete | 6.20.3 | MIT | — |
 | @codemirror/commands | 6.10.4 | MIT | — |
 | @codemirror/language | 6.12.4 | MIT | — |
+| @codemirror/search | 6.7.3 | MIT | — |
 | @codemirror/state | 6.7.1 | MIT | — |
 | @codemirror/view | 6.43.6 | MIT | — |
 | @floating-ui/core | 1.8.0 | MIT | <https://floating-ui.com> |

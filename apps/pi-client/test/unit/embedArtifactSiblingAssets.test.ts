@@ -33,7 +33,7 @@ describe("ordinary sibling resources in a preview", () => {
     const html = '<link rel="stylesheet" href="style.css">';
     const style = join(dir, "style.css");
     const oversized = new Uint8Array(4 * 1024 * 1024 + 1);
-    const read = vi.fn(async () => oversized);
+    const read = vi.fn(() => Promise.resolve(oversized));
     await writeFile(style, oversized);
     await expect(embedArtifactSiblingAssets(html, page, read)).rejects.toThrow(PreviewAssetLimitError);
     expect(read).not.toHaveBeenCalled();

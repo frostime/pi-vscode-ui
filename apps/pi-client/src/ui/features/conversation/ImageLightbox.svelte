@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import PreviewDialog from "./PreviewDialog.svelte";
 
   let {
     src,
@@ -23,7 +24,6 @@
     error?: string | undefined;
   } = $props();
 
-  let closeButton: HTMLButtonElement;
   let stage: HTMLDivElement;
   let zoom = $state(1);
   let x = $state(0);
@@ -31,12 +31,6 @@
   let drag: { pointerId: number; startX: number; startY: number } | undefined;
 
   onMount(() => {
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButton.focus();
-    const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onclose();
-    };
-    window.addEventListener("keydown", handleKeydown);
     const handleWheel = (event: WheelEvent) => {
       if (!src || event.deltaY === 0) return;
       event.preventDefault();
@@ -45,8 +39,6 @@
     stage.addEventListener("wheel", handleWheel, { passive: false });
     return () => {
       stage.removeEventListener("wheel", handleWheel);
-      window.removeEventListener("keydown", handleKeydown);
-      previouslyFocused?.focus();
     };
   });
 
@@ -78,24 +70,7 @@
     if (drag?.pointerId === event.pointerId) drag = undefined;
   }
 
-  function closeFromBackdrop(event: MouseEvent): void {
-    if (event.target === event.currentTarget) onclose();
-  }
-</script>
-
-<div
-  class="image-lightbox"
-  role="dialog"
-  aria-modal="true"
-  aria-label={title || alt || "Image preview"}
-  tabindex="-1"
-  onclick={closeFromBackdrop}
-  onkeydown={(event) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onclose();
-      return;
-    }
+  function panWithKeyboard(event: KeyboardEvent): void {
     if (zoom <= 1) return;
     switch (event.key) {
       case "ArrowLeft": x -= 24; break;
@@ -105,68 +80,41 @@
       default: return;
     }
     event.preventDefault();
-  }}
->
-  <section class="lightbox-panel" aria-label="Image preview">
-    <div class="lightbox-toolbar">
-      <span class="lightbox-title">{title || alt}</span>
-      {#if src}
-        <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onclick={() => changeZoom(-1)}>−</button>
-        <span class="zoom-readout">{Math.round(zoom * 100)}%</span>
-        <button type="button" aria-label="Zoom in" disabled={zoom >= 8} onclick={() => changeZoom(1)}>+</button>
-        <button type="button" onclick={resetView}>Fit</button>
-      {/if}
-      {#if onrefresh}<button type="button" disabled={busy} onclick={onrefresh}>Refresh</button>{/if}
-      {#if onopenoriginal}<button type="button" onclick={onopenoriginal}>Open with default app</button>{/if}
-      <button bind:this={closeButton} type="button" aria-label="Close image" onclick={onclose}>
-        <span class="codicon codicon-close" aria-hidden="true"></span>
-      </button>
-    </div>
-    <div
-      bind:this={stage}
-      class="lightbox-stage"
-      role="group"
-      aria-label="Image canvas"
-      class:pannable={zoom > 1}
-      onpointerdown={startDrag}
-      onpointermove={moveDrag}
-      onpointerup={stopDrag}
-      onpointercancel={stopDrag}
-      onlostpointercapture={stopDrag}
-    >
-      {#if src}
-        <img {src} {alt} draggable="false" onerror={onimageerror} style:transform={`translate(${x}px, ${y}px) scale(${zoom})`} />
-      {:else if error}
-        <p role="alert">{error}</p>
-      {:else if busy}
-        <p role="status">Loading preview…</p>
-      {/if}
-    </div>
-  </section>
-</div>
+  }
+</script>
+
+<PreviewDialog title={title || alt || "Image preview"} {busy} {onrefresh} {onopenoriginal} {onclose} onkeydown={panWithKeyboard}>
+  {#snippet controls()}
+    {#if src}
+      <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onclick={() => changeZoom(-1)}>−</button>
+      <span class="zoom-readout">{Math.round(zoom * 100)}%</span>
+      <button type="button" aria-label="Zoom in" disabled={zoom >= 8} onclick={() => changeZoom(1)}>+</button>
+      <button type="button" onclick={resetView}>Fit</button>
+    {/if}
+  {/snippet}
+  <div
+    bind:this={stage}
+    class="lightbox-stage"
+    role="group"
+    aria-label="Image canvas"
+    class:pannable={zoom > 1}
+    onpointerdown={startDrag}
+    onpointermove={moveDrag}
+    onpointerup={stopDrag}
+    onpointercancel={stopDrag}
+    onlostpointercapture={stopDrag}
+  >
+    {#if src}
+      <img {src} {alt} draggable="false" onerror={onimageerror} style:transform={`translate(${x}px, ${y}px) scale(${zoom})`} />
+    {:else if error}
+      <p role="alert">{error}</p>
+    {:else if busy}
+      <p role="status">Loading preview…</p>
+    {/if}
+  </div>
+</PreviewDialog>
 
 <style>
-  .image-lightbox {
-    position: fixed;
-    z-index: 100;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgba(0,0,0,.72);
-    backdrop-filter: blur(4px);
-  }
-  .lightbox-panel {
-    width: min(1000px, 92vw);
-    height: min(74vh, 760px);
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    border: 1px solid var(--frost-border);
-    border-radius: 8px;
-    background: var(--frost-surface);
-    box-shadow: var(--frost-shadow);
-  }
-  .lightbox-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; }
-  .lightbox-title { flex: 1 1 10ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .zoom-readout { min-width: 4.5ch; text-align: center; font-variant-numeric: tabular-nums; }
   .lightbox-stage {
     display: grid;
@@ -187,15 +135,4 @@
     object-fit: contain;
     pointer-events: none;
   }
-  .lightbox-toolbar button {
-    min-height: 30px;
-    padding: 4px 8px;
-    border: 1px solid var(--frost-border);
-    border-radius: 5px;
-    background: var(--frost-surface-raised);
-    color: var(--frost-text);
-    cursor: pointer;
-  }
-  .lightbox-toolbar button:disabled { opacity: .55; cursor: default; }
-  .lightbox-toolbar button:focus-visible { outline: 2px solid var(--frost-focus); outline-offset: 2px; }
 </style>

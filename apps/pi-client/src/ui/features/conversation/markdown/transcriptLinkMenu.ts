@@ -26,7 +26,7 @@ export interface TranscriptLinkMenuOptions {
   target: TranscriptLinkTarget;
   /** The Markdown container the link lives in; removing it retires the menu. */
   owner: Element;
-  artifactActions?: { preview: () => void; original: () => void } | undefined;
+  artifactActions?: { originalLabel: string; preview: () => void; original: () => void } | undefined;
 }
 
 const MENU_GAP_PX = 4;
@@ -126,7 +126,7 @@ function createMenu(target: TranscriptLinkTarget, actions: TranscriptLinkMenuOpt
   if (actions) {
     menu.append(
       createMenuItem("Preview in FrostPi", "codicon-open-preview", actions.preview),
-      createMenuItem("Open with Default App", "codicon-link-external", actions.original),
+      createMenuItem(actions.originalLabel, "codicon-link-external", actions.original),
     );
   }
   menu.append(createMenuItem(ITEM_LABEL[target.kind], ITEM_ICON[target.kind], () => {

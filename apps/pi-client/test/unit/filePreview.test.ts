@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { filePreviewKind, preferFilePreviewForLink } from "../../src/shared/files/filePreview.js";
 
-describe("artifact preview link policy", () => {
+describe("file preview link policy", () => {
   it.each([
     ["./report.HTML", "html"],
     ["report.htm", "html"],
@@ -10,8 +10,12 @@ describe("artifact preview link policy", () => {
     ["poster.JPG", "image"],
     ["screen.png", "image"],
     ["icon.webp", "image"],
-    ["report.html.txt", undefined],
-    ["server.js", undefined],
+    ["report.html.txt", "text"],
+    ["server.js", "text"],
+    ["Makefile", "text"],
+    ["README.md", "text"],
+    [".env", undefined],
+    ["file.exe", undefined],
     ["folder.svg/", undefined],
     ["report.pdf", undefined],
   ])("classifies %s", (path, expected) => {
@@ -19,13 +23,15 @@ describe("artifact preview link policy", () => {
   });
 
   it("uses the host default until the user chooses a mode", () => {
-    expect(preferFilePreviewForLink("hostDefault", true)).toBe(true);
-    expect(preferFilePreviewForLink("hostDefault", false)).toBe(false);
-    expect(preferFilePreviewForLink("native", true)).toBe(false);
-    expect(preferFilePreviewForLink("preview", false)).toBe(true);
+    expect(preferFilePreviewForLink("hostDefault", "image")).toBe(true);
+    expect(preferFilePreviewForLink("hostDefault", "tab")).toBe(false);
+    expect(preferFilePreviewForLink("native", "text")).toBe(false);
+    expect(preferFilePreviewForLink("preview", "tab")).toBe(true);
   });
 
-  it("leaves an explicit source location on the normal navigation path", () => {
-    expect(preferFilePreviewForLink("preview", true, 10)).toBe(false);
+  it("only previews a source location in a text viewer", () => {
+    expect(preferFilePreviewForLink("preview", "tab", 10)).toBe(false);
+    expect(preferFilePreviewForLink("hostDefault", "image", 10)).toBe(false);
+    expect(preferFilePreviewForLink("hostDefault", "text", 10)).toBe(true);
   });
 });

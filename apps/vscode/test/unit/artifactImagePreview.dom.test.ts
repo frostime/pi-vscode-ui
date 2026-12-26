@@ -54,7 +54,7 @@ it("refreshes the selected file in the same dialog and leaves the external opene
   expect(view.getByRole("dialog")).toBe(dialog);
   expect(close).not.toHaveBeenCalled();
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:before");
-  await fireEvent.click(view.getByRole("button", { name: "Open with default app" }));
+  await fireEvent.click(view.getByRole("button", { name: "Open with Default App" }));
   expect(bridge.post).toHaveBeenLastCalledWith({ type: "openFile", path: "reports/chart.png", artifactMode: "original" });
 });
 

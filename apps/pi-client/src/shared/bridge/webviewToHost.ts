@@ -35,6 +35,7 @@ const openFileSchema = z.object({
   line: z.number().int().positive().optional(),
   column: z.number().int().positive().optional(),
   endLine: z.number().int().positive().optional(),
+  sessionId: z.string().min(1).max(128).optional(),
   artifactMode: z.enum(["prefer", "preview", "original"]).optional(),
 }).superRefine((message, context) => {
   if (message.column !== undefined && message.line === undefined) {

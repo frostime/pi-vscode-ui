@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { listProviders, queryUsage } from "@frostime/provider-usage";
 import { resolvePiAgentDirectory } from "../../core/_shared/pi-settings/loadPiSettings.js";
 
 import type { HostToWebviewPayload, MarkdownImageLoadResult } from "../../shared/bridge/hostToWebview.js";
 import type { WebviewToHostMessage } from "../../shared/bridge/webviewToHost.js";
-import { filePreviewKind, preferFilePreviewForLink } from "../../shared/files/filePreview.js";
+import { filePreviewDestination, preferFilePreviewForLink } from "../../shared/files/filePreview.js";
 import type { ComposerDraftView } from "../../shared/model/composerDraftModel.js";
 import type { QueuedPromptRecoveryOutcome } from "../../shared/model/queuedPromptRecoveryModel.js";
 import { buildProviderUsageEnvironment } from "../../core/network/buildPiProcessEnvironment.js";
@@ -18,6 +19,7 @@ import type { SessionRegistry } from "../SessionRegistry.js";
 import type { ComposerDraftCache } from "./ComposerDraftCache.js";
 import { resolveLocalArtifactImage, resolveLocalMarkdownImage } from "./markdown-images/MarkdownImageResolver.js";
 import { loadRemoteMarkdownImage } from "./markdown-images/RemoteMarkdownImageLoader.js";
+import { readSourcePreview } from "./readSourcePreview.js";
 import type { ConnectionContext } from "./webviewTypes.js";
 
 export interface DispatchConnection extends ConnectionContext {
@@ -346,24 +348,34 @@ export class WebviewActionDispatcher {
       }
       case "openFile": {
         const session = this.#displayedSession(connection);
-        const kind = filePreviewKind(message.path);
-        const mediaOverlay = this.#host.capabilities.artifactImageOverlay === true
-          && (kind === "image" || kind === "svg");
-        const editorTab = this.#host.capabilities.artifactEditorTab === true
-          && (kind === "html" || kind === "svg");
-        if ((mediaOverlay || editorTab) && session && (message.artifactMode === "preview"
+        const destination = filePreviewDestination(message.path, this.#host.capabilities);
+        if (session && destination && (message.artifactMode === "preview"
           || (message.artifactMode === "prefer" && preferFilePreviewForLink(
-            readFileLinkOpenMode(this.#host, session.cwd), mediaOverlay, message.line,
+            readFileLinkOpenMode(this.#host, session.cwd), destination, message.line,
           )))) {
-          if (mediaOverlay) {
+          if (destination === "image") {
             connection.post({ type: "showArtifactImage", sessionId: session.id, path: message.path });
+          } else if (destination === "text") {
+            const requestId = randomUUID();
+            const { path, line, column, endLine } = message;
+            const reference = {
+              path,
+              ...(line === undefined ? {} : { line }),
+              ...(column === undefined ? {} : { column }),
+              ...(endLine === undefined ? {} : { endLine }),
+            };
+            connection.post({ type: "showSourcePreview", sessionId: session.id, requestId, reference });
+            const result = await readSourcePreview(path, session.cwd);
+            if (connection.sessionId === session.id) {
+              connection.post({ type: "sourcePreviewResult", sessionId: session.id, requestId, result });
+            }
           } else {
-            if (!this.#host.editor.openFilePreview) throw unsupportedHostAction("artifact preview");
+            if (!this.#host.editor.openFilePreview) throw unsupportedHostAction("file preview");
             await this.#host.editor.openFilePreview(message.path, session.cwd);
           }
           return;
         }
-        if (message.artifactMode === "preview") throw unsupportedHostAction("artifact preview");
+        if (message.artifactMode === "preview") throw unsupportedHostAction("file preview");
         if (!this.#host.editor.openReferencedLocation) throw unsupportedHostAction("openFile");
         await this.#host.editor.openReferencedLocation(message, session?.cwd);
         return;
@@ -477,7 +489,7 @@ export class WebviewActionDispatcher {
     const result: MarkdownImageLoadResult = !session
       ? { ok: false, reason: "invalidSource" }
       : message.artifact
-        ? this.#host.capabilities.artifactImageOverlay === true && !message.remote
+        ? this.#host.capabilities.filePreviewOverlay === true && !message.remote
           ? await resolveLocalArtifactImage(message.source, session.cwd, maxBytes)
           : { ok: false, reason: "invalidSource" }
         : message.remote

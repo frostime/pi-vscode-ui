@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(async () => { await rm(cwd, { recursive: true, force: true }); });
 
 describe("Desktop file references", () => {
-  it.each(["code & #100% 中文.ts", "script.ps1", "script.py", "script.sh", ".bashrc", "Makefile", "settings.json"])("opens %s only in VS Code with an encoded file URI and line/column", async (name) => {
+  it.each(["code & #100% 中文.ts", "page.html", "report.htm", "diagram.svg", "script.ps1", "script.py", "script.sh", ".bashrc", "Makefile", "settings.json"])("opens %s only in VS Code with an encoded file URI and line/column", async (name) => {
     const path = join(cwd, name);
     await writeFile(path, "synthetic file, never execute");
     await openReferencedLocation({ path: name, line: 42, column: 5 }, cwd);
@@ -48,7 +48,7 @@ describe("Desktop file references", () => {
     expect(native.openPath).not.toHaveBeenCalled();
   });
 
-  it.each(["note.md", "notes.txt", "image.PNG", "document.pdf", "page.html", "report.htm", "diagram.svg", "LICENSE"])("opens %s through the default application without a location suffix", async (name) => {
+  it.each(["note.md", "notes.txt", "image.PNG", "document.pdf", "LICENSE"])("opens %s through the default application without a location suffix", async (name) => {
     const path = join(cwd, name);
     await writeFile(path, "synthetic document");
     await openReferencedLocation({ path: name, line: 7, endLine: 9 }, cwd);

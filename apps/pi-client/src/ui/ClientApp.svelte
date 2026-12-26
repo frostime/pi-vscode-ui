@@ -8,7 +8,7 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   import { pruneAnnotationReviews } from "./features/annotation-review/annotationReviewStore.svelte";
   import SessionContextModal from "./features/context-inspector/SessionContextModal.svelte";
   import { closeContextInspector, contextInspectorSessionId } from "./features/context-inspector/sessionContextClient";
-  import { artifactImagePreviewTarget } from "./features/conversation/artifactImagePreviewTarget";
+  import { filePreviewTarget } from "./features/conversation/filePreviewTarget";
   import OnboardingView from "./features/onboarding/OnboardingView.svelte";
   import PanelShell from "./shell/PanelShell.svelte";
   import SidebarShell from "./shell/SidebarShell.svelte";
@@ -31,9 +31,9 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
   } = $props();
 
   $effect(() => {
-    const target = $artifactImagePreviewTarget;
+    const target = $filePreviewTarget;
     if (target && target.sessionId !== $presentationStore.displayedSession?.id) {
-      artifactImagePreviewTarget.set(null);
+      filePreviewTarget.set(null);
     }
   });
 
@@ -89,12 +89,18 @@ import type { LocalComposerCommands } from "./features/composer/frostPiCommands"
     {/key}
   {/if}
 
-  {#if $artifactImagePreviewTarget && $artifactImagePreviewTarget.sessionId === $presentationStore.displayedSession?.id}
-    {#key $artifactImagePreviewTarget}
-      {#await import("./features/conversation/ArtifactImagePreview.svelte") then { default: ArtifactImagePreview }}
-        <ArtifactImagePreview path={$artifactImagePreviewTarget.path} onclose={() => artifactImagePreviewTarget.set(null)} />
+  {#if $filePreviewTarget && $filePreviewTarget.sessionId === $presentationStore.displayedSession?.id}
+    {#if $filePreviewTarget.kind === "image"}
+      {#key $filePreviewTarget}
+        {#await import("./features/conversation/ArtifactImagePreview.svelte") then { default: ArtifactImagePreview }}
+          <ArtifactImagePreview path={$filePreviewTarget.path} onclose={() => filePreviewTarget.set(null)} />
+        {/await}
+      {/key}
+    {:else}
+      {#await import("./features/conversation/SourceFileDialog.svelte") then { default: SourceFileDialog }}
+        <SourceFileDialog target={$filePreviewTarget} onclose={() => filePreviewTarget.set(null)} />
       {/await}
-    {/key}
+    {/if}
   {/if}
 
   <div class="toast-stack" aria-live="polite">
