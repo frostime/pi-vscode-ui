@@ -300,7 +300,7 @@ describe("Session Tab Host authorization", () => {
     expect(posted).toMatchObject([{ type: "toast", level: "info" }]);
   });
 
-  it("preserves sidebar selection policy for panel Fork and opens the distinct result tab", async () => {
+  it("preserves sidebar selection policy for panel Fork and opens the result tab in the source tab's group", async () => {
     const { dispatcher, registry, openPanel, posted, connection } = setup();
     await dispatcher.dispatch({
       type: "forkMessage",
@@ -311,8 +311,22 @@ describe("Session Tab Host authorization", () => {
     } as never, connection);
 
     expect(registry.forkMessage).toHaveBeenCalledWith("source", "entry", "preserve-sidebar-selection");
-    expect(openPanel).toHaveBeenCalledWith("fork");
+    expect(openPanel).toHaveBeenCalledWith("fork", undefined, { sameGroupAs: "source" });
     expect(posted).toContainEqual(expect.objectContaining({ type: "forkResult", ok: true, forkSessionId: "fork" }));
+  });
+
+  it("selects a sidebar Fork result without opening a tab", async () => {
+    const { dispatcher, registry, openPanel, sidebarConnection } = setup();
+    await dispatcher.dispatch({
+      type: "forkMessage",
+      bridgeVersion: BRIDGE_VERSION,
+      requestId: "request",
+      sessionId: "source",
+      entryId: "entry",
+    }, sidebarConnection);
+
+    expect(registry.forkMessage).toHaveBeenCalledWith("source", "entry", "select-result");
+    expect(openPanel).not.toHaveBeenCalled();
   });
 
   it("reports logical Fork success when opening the result panel fails", async () => {
