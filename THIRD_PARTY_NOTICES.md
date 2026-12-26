@@ -123,7 +123,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | dequal | 2.0.3 | MIT | <https://github.com/lukeed/dequal#readme> |
 | devalue | 5.8.1 | MIT | <https://github.com/sveltejs/devalue#readme> |
 | dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) | <https://github.com/cure53/DOMPurify> |
-| entities | 4.5.0, 6.0.1 | BSD-2-Clause | <https://github.com/fb55/entities#readme> |
+| entities | 4.5.0, 9.0.0 | BSD-2-Clause | <https://github.com/fb55/entities#readme> |
 | es-toolkit | 1.49.0 | MIT | <https://es-toolkit.dev> |
 | esm-env | 1.2.2 | MIT | <https://github.com/benmccann/esm-env> |
 | esrap | 2.2.13 | MIT | <https://github.com/sveltejs/esrap#readme> |
@@ -148,7 +148,7 @@ FrostPi bundles the following production dependencies. Copyright remains with th
 | mermaid | 11.16.1 | MIT | <https://github.com/mermaid-js/mermaid#readme> |
 | minimatch | 10.2.5 | BlueOak-1.0.0 | <https://github.com/isaacs/minimatch#readme> |
 | package-manager-detector | 1.7.0 | MIT | <https://github.com/antfu-collective/package-manager-detector#readme> |
-| parse5 | 7.3.0 | MIT | <https://parse5.js.org> |
+| parse5 | 8.1.1 | MIT | <https://parse5.js.org> |
 | path-data-parser | 0.1.0 | MIT | <https://github.com/pshihn/path-data-parser#readme> |
 | points-on-curve | 0.2.0 | MIT | <https://github.com/pshihn/bezier-points#readme> |
 | points-on-path | 0.2.1 | MIT | <https://github.com/pshihn/points-on-path#readme> |
