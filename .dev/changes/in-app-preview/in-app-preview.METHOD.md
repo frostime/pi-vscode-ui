@@ -8,9 +8,9 @@
 
 1. **共享层（`apps/pi-client`）**
    - 统一预览意图与触发入口：文件链接右键菜单（Desktop 扩展现有 `apps/pi-client/src/ui/features/conversation/markdown/transcriptLinkMenu.ts`；VS Code 通过 `webview/context` 菜单命令透传）以及可选的左键路由，统一指向显式预览动作。
-   - 通过 `apps/pi-client/src/shared/model/clientUiCapabilities.ts` 声明宿主支持的预览能力（区分“窗内 HTML 模态预览”与“宿主独立面板预览”），不在共享 UI 中按产品名写条件分支。
+   - 通过 `apps/pi-client/src/shared/model/clientUiCapabilities.ts` 声明宿主支持的预览能力（区分“窗内文件预览”与“宿主独立面板预览”），不在共享 UI 中按产品名写条件分支。
    - 文件预览在 `ClientApp` 顶层按需挂载。图片与静态 SVG 复用 `ImageLightbox`、Host 字节加载与 `sanitizeMarkdownSvg`。代码预览复用 Composer 已依赖的 CodeMirror 6，不复用输入框的编辑状态、补全和提交快捷键。只在查看源码时加载查看器和查找功能。高亮复用 Markdown 代码块的语法库，原文只作为文本显示。
-   - 预览按链接指定的路径读取，不做模糊文件搜索。Host 按当前 Session 授权，限制文件类型、体积与编码；文本不进入会话、日志或持久化。Desktop 仅加载白名单内的普通 UTF-8 文本（上限 1 MiB，不含点文件、PDF 或二进制），超过 64 Ki 字符只显示原文和行号。
+   - 预览按链接指定的路径读取，不做模糊文件搜索。Host 按当前 Session 授权，限制文件类型、体积与编码；文本不进入会话、日志或持久化。Desktop 仅加载白名单内的普通 UTF-8 文本（上限 1 MiB，不含点文件、PDF 或二进制），超过 65,536 个字符时跳过语法高亮。
 2. **Desktop 端（`apps/desktop`）**
    - 代码与图片共用居中模态窗。下述 HTML 方案尚未接入：必须先满足 §2.3，才能在窗口内启用沙盒 `<iframe>`。
    - 预览 HTML 内容通过 Rust 自定义协议提供（见第 2 节），避免走 32 MiB JSON IPC 传输大文本，同时获得与主窗口彻底分离的响应头 CSP。
