@@ -1,7 +1,7 @@
 ---
 title: Safe Parallel Fork｜PR #38 对外沟通与维护者整合交接
 created: 2026-12-26T02:35:29+08:00
-consumed: false # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
+consumed: true # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
 ---
 
 ## Assume Reader

@@ -32,7 +32,7 @@
   4. **仅在 `T` 的首行改写两个字段**：`id` 改为新 `randomUUID()`（隔离按 `sessionId` 管理外部状态的扩展）；`cwd` 对齐为 A 的规范 `spawnCwd`。其余所有 entry 字节原样流式复制，FrostPi 不解析、不重建 Pi 的树/label/compaction。
   5. 任意读取失败、格式不兼容、首行不匹配或源已更换立即中止并清理，**绝不回退到 `--session S`**。
 - **启动、提交边界与清理规则**：
-  1. `P` 经 `#startQueue` 启动 `--session T`；队列轮到时先复查 `cancelRequested || #disposed`，命中直接退出不拉起子进程。注意防止启动阶段带交互 UI 的扩展长期卡住共享 `#startQueue`（须保证启动阶段扩展 UI 同样可路由与取消，或将等待扩展答复与启动队列解耦）。启动后核验 `P` 实际打开的是 `T` 与预期临时 `sessionId`。
+  1. `P` 经 `#startQueue` 启动 `--session T`；队列轮到时先复查 `cancelRequested || #disposed`，命中直接退出不拉起子进程。首次启动期间保留取消入口和有限的启动期限（当前 `SessionRuntime` 为 45 秒）。若收到阻塞式提问，提示 Pi 可能尚不能读取答复，不得把写入 stdin 视为用户选择已生效。取消或启动失败时停止 `P`、释放队列并清理 `T`（见 §2.3）。启动后核验 `P` 实际打开的是 `T` 与预期临时 `sessionId`。
   2. **第一阶段保留 `P` 现有的 `loadHistory(true)` 与 `SessionRuntime.executeFork(entryId)` 预检**（确保选中 entry 在活动路径内且草稿图片取自权威投影，不在止血补丁中重写历史和附件逻辑；后续视大文件性能证据再单独优化）。
   3. **精确提交判定**：Pi 的 `fork` RPC 即使返回 `success: true`，结果仍可能带 `cancelled: true`（见 [SessionRuntime.ts](../../../apps/pi-client/src/core/sessions/SessionRuntime.ts#L654-L661)）。**只有明确返回 `cancelled: false` 才算已提交**；明确返回 `cancelled: true` 走未提交清理。若发出 `fork` 后失联、超时或被停止，无法证明磁盘没有产物，绝不擅删任何目标文件。一旦已提交，提交结果优先于迟到的取消请求；即便尚未登记入列表也要做好收尾。
   4. **先 `getState()` 核验目标，再 `reconcileFork`**：提交后必须先向 `P` 调 `getState()` 核验新的 `sessionFile` 与 `sessionId` 均已独立于 `S` 和 `T`、且 `B_file` 不在待删临时目录内，**严禁使用缓存的 `T` 身份或先调用 `set_session_name` 再核验**（当前 `reconcileFork` 第一步就是 `api.setSessionName`，必须前置校验）。注意首条消息 U1 分叉时 `B_file` 仅有独立路径、磁盘可能尚无实体文件，不能以 `existsSync(B_file)` 作为通用成功条件。
@@ -43,7 +43,7 @@
   6. **注册与焦点保护**：只有 `reconcileFork` 成功且结果可用时才将 B 以 Provisional 登记入 `#runtimes`/`#records` 并调用 `onSessionOpened(forkId, sourceId)`（Desktop 保留原 Project 归属）。若用户期间已切走，**不仅 Registry 不切换 `#activeSessionId`，`WebviewActionDispatcher`（[WebviewActionDispatcher.ts](../../../apps/pi-client/src/host/bridge/WebviewActionDispatcher.ts#L288-L319)）也须检查焦点/来源上下文，避免无条件打开新标签页抢焦点**（Phase 1 负责焦点策略，原 PR `#40` 同组开页仅负责新开结果标签页的列位置）。提交后若 `reconcileFork` 失败，不删 `B_file`，明确告知“分叉已创建但未能打开”，不报作“已取消”。
 
 #### (c) 复用现有 Webview 卡片、独立 `pendingFork` 模型与 Phase 1 桥接更新
-- 辅助进程 `P` 继续由自身的 `ExtensionUiCoordinator` 持有待答请求与 `timeout` 定时器（覆盖 `session_start`、`session_before_fork` 及提交后初始化期间的交互）。
+- 辅助进程 `P` 继续由自身的 `ExtensionUiCoordinator` 持有待答请求与 `timeout` 定时器。就绪后，`session_before_fork` 和 `session_start(reason: "fork")` 的提问都走同一条回答路径。后者发生在 Pi 切换会话后、`fork` RPC 返回前，此时 `P` 仍未登记为正式会话。
 - `SessionViewModel` 新增独立的只读字段 `pendingFork?: PendingProcessForkView`（含 `operationId`、`phase`、`targetKey`、`pendingExtensionUi: PendingExtensionUiView[]`），**不把 `P` 的请求混入 A 自身的 `pendingExtensionUi`**；但 `SessionSummaryView.requiresUserInput`（`SessionRegistry.snapshot()`，驱动侧栏提示红点、后台通知及 Desktop `waitingSessionIds`）应计算为 `view.pendingExtensionUi.length > 0 || (pendingFork?.pendingExtensionUi.length ?? 0) > 0`，确保用户切走时仍能收到后台 Fork 待答提醒。
 - `SessionInteraction.svelte`（**包括常规视图与 `{#if review}` 批注审查分支**，保持“批注审查绝不隐藏阻塞式宿主扩展 UI”的既有契约）与 `ExtensionUiHost.svelte` 复用现有 `ExtensionUiRequestCard.svelte` 渲染 `session.pendingFork.pendingExtensionUi`（标注“并行 Fork”，并支持透传 `operationId` 以区别于普通请求），同时在操作区提供绑定到 `operationId` 的 **Cancel Fork** 入口（页面/标签页重建后自动从 Host 视图恢复，不含宿主重启恢复）。
 - **Phase 1 即更新 `webviewToHost` 协议、`bridgeVersion` 与 `webview-bridge.SPEC.md`**（不等 Phase 2）：
@@ -83,6 +83,12 @@
 
 ---
 
+### 2.3 Pi 1.11.0 首次启动与 Fork 后重新绑定的区别
+
+- **调用顺序**：`dist/modes/rpc/rpc-mode.js` 的 `runRpcMode` 先 `await rebindSession()`，再用 `attachJsonlLineReader` 监听 stdin。`dist/core/agent-session.js` 的 `bindExtensions` 会等待 `session_start` 处理器返回。首次启动时若处理器等待用户答复，Pi 能发出问题，却无法在等待期间读取答复。Fork 后重新绑定时监听器已经就绪。
+- **最小对照**：Windows 上运行真实 `runRpcMode`，用模拟 Session 在首次绑定和 Fork 重新绑定时分别调用 `uiContext.confirm`（超时 1 秒）。客户端两次都立即回复 `confirmed: true`。首次约 1007 ms 后返回默认值 `false`，重新绑定约 1 ms 后返回 `true`。只验证了 RPC 收发顺序，未覆盖真实扩展、Registry 或 GUI。
+- **适用范围**：维护者接受首次启动受阻时本次 Fork 可失败。不能仅凭收到早期请求就断言扩展一定在等待；保留正常启动机会，不自动作答、不无限延长启动期限。若上游改为先监听 stdin，再复核该例外。
+
 ## 3. 已排除路线与继续有效的因果记录
 
 | 被排除方案 | 排除原因（防止后续重复踩坑） |
@@ -102,7 +108,8 @@
 1. **生产级流式快照拷贝**：大文件、并发追加末尾半行截断、首行改写与 Windows 文件访问表现。
 2. **首条消息 U1 + 图片附件**：在 Phase 1 保留预加载与 Phase 2 实时定位下的端到端验证。
 3. **归属校验与崩溃清理**：活窗口与存活 `P` 绝不被清扫；崩溃遗留（宿主与子进程均退出）下次安全启动可回收；删除失败日志不含路径。
-4. **完整 `pendingFork` UI 与并发控制**：启动期/提交前/提交后初始化期扩展 UI 的回答/否决/`timeout`/多行 `editor`；`(sourceId, operationId)` 乱序取消；A 在 U2 等待期间 settle 后再次点击 A 防重入；`New`/`Resume` 切走后再完成不抢焦点；关闭/重开标签页恢复 Cancel Fork；共享启动队列不被启动期扩展 UI 长期卡死。
+4. **完整 `pendingFork` UI 与并发控制**：用真实扩展分别验证首次启动受阻时的提示、取消与启动超时清理，以及就绪后分叉确认和重新绑定时的回答/否决/`timeout`/多行 `editor`；`(sourceId, operationId)` 乱序取消；A 在 U2 等待期间 settle 后再次点击 A 防重入；`New`/`Resume` 切走后再完成不抢焦点；关闭/重开标签页恢复 Cancel Fork；共享启动队列不被启动期扩展 UI 长期卡死。
 5. **合成 `sessionId` 隔离测试**：用合成扩展分别记录 A 与辅助实例的 `sessionId`，验证二者隔离且辅助退出不触发 A 身份清理。
 6. **Phase 2 `#36` 竞态验证**：同时间戳 `[e1, e2]`、被拒输入、steer、扩展插入未对齐用户消息、点击与 `agent_settled` 对账竞态。
-7. **实机双端验收**：真实 VS Code（侧栏 + Session Tab）与 Desktop（Project 归属 + 切换视图）手动回归。
+7. **目标文件提前可见（待验证）**：若分叉前缀已有对话，Pi 的 `createBranchedSession` 可在 `fork` RPC 返回前写出 B。用扩展在 `session_start(reason: "fork")` 暂停，检查 `SessionCatalog.discoverPiSessions` 能否发现 B，以及 `SessionRegistry.#openSession` 能否在 B 登记前再次打开它。若能复现，防止同一目标被两个进程同时打开，不阻塞无关会话的 Resume。
+8. **实机双端验收**：真实 VS Code（侧栏 + Session Tab）与 Desktop（Project 归属 + 切换视图）手动回归。

@@ -23,7 +23,9 @@ We confirmed the difference using Pi’s `confirm-destructive.ts` example. The o
 
 - Keep idle Fork in the original Pi process so its extensions can participate as they do today.
 - For busy sessions, run the helper on a private temporary copy with a separate session ID. Let Pi create the fork. The helper no longer needs to open the live source file for writing.
-- Show the helper’s questions and cancellation control in the source view, clearly labelled and separate from the running agent’s own requests. Keep them available across view reloads, and let users create other sessions while Fork waits.
+- Once the helper is running, show its questions separately from the original agent’s requests. Keep pending questions and the Cancel Fork button available across view reloads, and let users create other sessions while Fork waits.
+
+Pi 1.11.0 only starts reading replies after its initial `session_start` handlers finish. If an extension waits for an answer before the helper can start, we’ll explain the limitation and let users cancel. Fork may fail in this case, but the original session should keep running. This limitation doesn’t affect `session_before_fork` prompts.
 
 The temporary copy includes the full local history, including images and other branches. We plan to remove it after use, recover leftovers safely after a crash, and document this in `PRIVACY.md`. On Pi 1.11.0, the fork records the temporary path as its parent. In our tests we could reopen and continue the fork after deleting the copy, but Pi’s `/resume` tree won’t nest it under the original session. Extensions that rely on the parent path may also be affected. For now, we plan to decline busy Fork for sessions started with one-off custom arguments rather than silently omit or replay them.
 

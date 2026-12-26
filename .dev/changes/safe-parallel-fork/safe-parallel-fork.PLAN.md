@@ -16,7 +16,7 @@
 - **Phase 1 — 忙碌 Fork 隔离止血（在 `feat/safe-parallel-fork` 或独立分支实施，待维护者授权启动；发版节奏由维护者另行决定）**
   - 解决：`[I2]`（隔离快照 `T` 与归属清理）、`[I3]`（独立 `pendingFork` Webview UI 投影、路由与 Phase 1 桥接协议更新）、`[I4]`（按源防重、移出全局新建锁、`(sourceId, operationId)` 取消、冲突操作与焦点/Project 保护）、`[I5]`（`PRIVACY.md` 与 `session-lifecycle.SPEC.md` / `webview-bridge.SPEC.md` 更新）。
   - *分支基线约定*：因 Phase 0.5 与 Phase 1 均会改动 `SessionRuntime.reconcileFork`、`SessionRegistry.forkMessage/#forkInNewProcess` 与 `WebviewActionDispatcher.ts`，建议待 Phase 0.5 合入 `quasi-main` 后再以更新后的 `quasi-main` 同步/变基 `feat/safe-parallel-fork` 推进 Phase 1（若提前并行编码，则以 `quasi-main` 合入 Phase 0.5 后执行一次 rebase 再合回）。
-  - 退出门禁：四项底线验收全绿（`P` 不写 `S` 且重开 A 见回答 2；启动期及提交前后扩展确认/否决/超时/多行；取消/崩溃清理及不阻塞其他会话 `New`/`Resume`；同源转空闲防重入、乱序取消与不抢焦点），VS Code 与 Desktop 构建及实机核心路径验收通过。
+  - 退出门禁：四项底线验收全绿（`P` 不写 `S` 且重开 A 见回答 2；辅助进程首次启动受阻时提示并安全退出，就绪后支持扩展确认/否决/超时/多行；取消/崩溃清理及不阻塞其他会话 `New`/`Resume`；同源转空闲防重入、乱序取消与不抢焦点），VS Code 与 Desktop 构建及实机核心路径验收通过。
   - *分支预案*：若某项实测暴露快照复制或 UI 边界无法可靠收口，先收窄或禁用对应忙碌入口，**绝不回退为同文件双开**。
 - **Phase 2 — 进行中消息 U2 安全 Fork（`#36`，独立分支/PR）**
   - 解决：`[I6]`（点击时只读 FIFO 定位与防误选门禁）。
@@ -37,7 +37,7 @@
   2. 获授权后：先发布 GitHub Issue 拿到真实编号，再填入 PR #38 告知文案发布；
   3. 获授权后：从 `quasi-main` 切独立整合分支完成 Phase 0.5（整合模型继承与同组开页并保持 `quasi-main` 始终可构建、无回归），同时并行推进 Phase 1（隔离快照 + `pendingFork` UI + 生命周期加固）。
 - **退出门禁**：维护者确认草稿并分别给出“对外发布”与“启动整合/实现”的明确指令。
-- **Now:** 已完成独立审查并修订收口，准备提交至独立分支 `feat/safe-parallel-fork`，等待维护者下达对外发布与代码实施指令。
+- **Now:** change 与草稿已在 `feat/safe-parallel-fork` 提交。维护者已确认辅助进程首次启动受阻时的兼容性边界（[TARGET-SPEC §1.4](safe-parallel-fork.TARGET-SPEC.md)）。仍待确认对外草稿，并分别授权发布与代码工作。
 
 ---
 
@@ -58,13 +58,13 @@
 - **Status**: `ready`（待维护者授权启动 Phase 1）
 - **Causal context**: 辅助进程 `P` 不在 `#runtimes` 中且 `onChange` 被丢弃，导致启动期与 `session_before_fork` 的阻塞式扩展请求无处展示；且 `cancelFork` 当前桥接仅传 `sessionId`，缺少 `operationId` 易引发旧页面迟到取消误杀下一次 Fork（详见 [METHOD.md §1.2(c)](safe-parallel-fork.METHOD.md)）。
 - **Blocked by**: 仅等待维护者授权启动 Phase 1。
-- **Resolution**: 在源会话 `SessionViewModel` 上增加独立 `pendingFork` 字段（不混入 A 的 `pendingExtensionUi`），复用 `ExtensionUiHost.svelte` 渲染并按 `(sourceId, operationId, requestId)` 路由，Phase 1 同步更新 `webviewToHost`、`bridgeVersion` 与 `webview-bridge.SPEC.md`，覆盖确认/否决/`timeout`/多行 `editor` 及提交前后扩展交互。
+- **Resolution**: 在源会话 `SessionViewModel` 上增加独立 `pendingFork` 字段（不混入 A 的 `pendingExtensionUi`），复用 `ExtensionUiHost.svelte` 渲染并按 `(sourceId, operationId, requestId)` 路由，Phase 1 同步更新 `webviewToHost`、`bridgeVersion` 与 `webview-bridge.SPEC.md`，覆盖就绪后的确认/否决/`timeout`/多行 `editor`。首次启动被扩展提问阻塞时，验证提示、取消及启动超时清理，不以展示卡片作为答复成功的证据（[METHOD §2.3](safe-parallel-fork.METHOD.md)）。
 
 ### I4 · 忙碌 Fork 防重入、锁解耦、冲突操作与焦点/Project 保护
 - **Status**: `ready`（待维护者授权启动 Phase 1）
 - **Causal context**: 移出 `#withSessionCreation` 后，若 A 在后台 Fork 期间转空闲，须防止再次点击 A 滑入空闲路径；此外 `#startQueue` 排队后取消仍可能启动 Pi，关闭/删除/停止进程/重启/`/new`/切分支存在竞态，且 `WebviewActionDispatcher` 当前无条件打开结果标签页可能抢焦点（详见 [METHOD.md §1.2](safe-parallel-fork.METHOD.md)）。
 - **Blocked by**: `[I2]`、`[I3]`（共享操作登记与视图模型）。
-- **Resolution**: 所有 Fork 入口先按源防重再分流、移出 `#withSessionCreation`、`#startQueue` 复查取消、保护 `closeSession`/`deleteSession`/`stopSession`/`retrySession`/`restartAllSessions`/`/new`/切分支及确认框后竞态、区分 `abort` 与 `stopSession`、切走后不抢焦点且保留 Desktop Project 归属；覆盖乱序取消与转空闲重入单测。
+- **Resolution**: 所有 Fork 入口先按源防重再分流、移出 `#withSessionCreation`、`#startQueue` 复查取消、保护 `closeSession`/`deleteSession`/`stopSession`/`retrySession`/`restartAllSessions`/`/new`/切分支及确认框后竞态、区分 `abort` 与 `stopSession`、切走后不抢焦点且保留 Desktop Project 归属；覆盖乱序取消与转空闲重入单测。另验证 Pi 已生成目标文件但 FrostPi 尚未登记时，`Resume` 是否可能重复打开该文件（[METHOD §4](safe-parallel-fork.METHOD.md)，尚未复现）。
 
 ### I5 · 隐私声明与模块 SPEC 同步
 - **Status**: `ready`（待维护者授权启动 Phase 1）
