@@ -129,11 +129,20 @@ export class ParallelFork {
 
   async #resolveLiveEntry(messageId: string): Promise<string> {
     const { signal } = this.#abort;
+    signal.throwIfAborted();
     const lookup = this.source.runtime.resolveLiveForkEntry(messageId);
+    // Avoid an unhandled rejection if cancellation settles the race before lookup rejects.
+    void lookup.catch(() => undefined);
+    let onAbort!: () => void;
     const cancelled = new Promise<never>((_, reject) => {
-      signal.addEventListener("abort", () => reject(new Error("Fork cancelled during lookup.")), { once: true });
+      onAbort = () => reject(new Error("Fork cancelled during lookup."));
+      signal.addEventListener("abort", onAbort, { once: true });
     });
-    return Promise.race([lookup, cancelled]);
+    try {
+      return await Promise.race([lookup, cancelled]);
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
   }
 
   async #queued(queue: "start" | "history", work: () => Promise<void>): Promise<void> {
@@ -147,7 +156,12 @@ export class ParallelFork {
       signal.removeEventListener("abort", release);
       if (!signal.aborted) await work();
     });
-    await Promise.race([job, cancelled]);
+    void job.catch(() => undefined);
+    try {
+      await Promise.race([job, cancelled]);
+    } finally {
+      signal.removeEventListener("abort", release);
+    }
     signal.throwIfAborted();
   }
 }
