@@ -6,7 +6,7 @@
 
 ## 1. Git 基线、PR 与历史提交锚点
 
-- **当前仓库基线**：`main` 与 `quasi-main`（发布前整合分支，发版时同步至 `main`）均在 `b3c3de6`（FrostPi `0.19.1`）。
+- **开发前基线**：`main` 与 `quasi-main`（发布前整合分支，发版时同步至 `main`）均在 `b3c3de6`（FrostPi `0.19.1`）。
 - **外部 PR `#38`**（原基线 `6a88072`，提交 `a8cc40b`、`4a021b8`）：
   - 合并了四项诉求：进行中消息 Fork（原已关闭 PR `#36`）、空闲也走辅助进程（`#38`）、源模型/思考等级继承（原已关闭 PR `#39`，远端提交 `69dab97` 不在本地对象库，其改动已合并进本地 `4a021b8`）、同组打开分叉标签页（原已关闭 PR `#40`，独立提交 `8c27b34` 本地可见）。
   - 与 `b3c3de6` 自动合并时的已知冲突：5 处文本冲突（`CHANGELOG.md`、`README.md`、`session-lifecycle.SPEC.md`、`webview-bridge.SPEC.md`、`bridgeVersion.ts`）+ 1 处无文本冲突的编译回退（`SessionRegistry.inspectContext` 仍调用被 PR `#38` 删除的 `#assertSessionOutsideFork`）。
@@ -17,45 +17,13 @@
 
 ## 2. FrostPi 受影响代码与关键符号
 
-### Phase 0.5（独立整合分支：模型/思考等级继承 + 同组开页）
-- `apps/pi-client/src/core/sessions/SessionRuntime.ts`：
-  - `reconcileFork`（当前约 L670–L685）：接收可选源 `{ model, thinkingLevel }` 并在 `setModel` 失败时不修改兜底模型的思考等级；
-  - `#loadNewConversation`（约 L590–L598）：注意 `/new` 既有逻辑在 `setModel` 失败时仍可能应用 `thinkingLevel`，若共享 helper 严禁静默改变 `/new` 行为。
-- `apps/pi-client/src/host/SessionRegistry.ts`：
-  - `forkMessage`（空闲路径，约 L652–L734）与 `#forkInNewProcess`（忙碌路径，约 L749–L796）：在切换 Runtime 前捕获源模型与思考等级并传入 `reconcileFork`；保留空闲路径与 `#assertSessionOutsideFork`。
-- `apps/pi-client/src/host/bridge/WebviewActionDispatcher.ts`（`case "forkMessage"` 约 L288–L319）与 `apps/vscode/src/extension/webview-host/SessionWebviewCoordinator.ts`（`openPanel` 约 L111–L131，内部调用已支持 `viewColumn` 的 `apps/vscode/src/extension/webview-host/SessionPanelManager.ts` L104–L114）：
-  - 适配引入原 PR `#40` 的 `PanelPlacement`（`sameGroupAs`）与 `openPanel(sessionId, draft, placement)`（`b3c3de6` 当前尚无此参数），保留原有侧栏选择与焦点策略。
+路径以 `apps/pi-client/src/` 为根，除非另行说明。当前分支及验证结果见 [PLAN](safe-parallel-fork.PLAN.md)。
 
-### Phase 1（忙碌 Fork 隔离快照、`pendingFork` UI、锁与取消加固）
-- `apps/pi-client/src/host/forkSnapshot.ts`（新建）：独占私有目录创建、写入归属元信息（Host PID + 辅助 Pi PID）、按打开时观测字节上限流式复制至最后完整 `\n`、仅改写受支持 v3 首行 `id`（新 UUID）与 `cwd`、脱敏错误日志、已退出 PID 遗留清扫。
-- `apps/pi-client/src/host/SessionRegistry.ts`：
-  - `forkMessage`（所有入口先按源防重再分流空闲/忙碌，同步前置登记）、`#forkInNewProcess`（移出 `#withSessionCreation`，接入快照 `T`，`#startQueue` 复查取消，先 `getState()` 核验目标独立于 `S`/`T` 再进 `reconcileFork`，提交前后均清理 `T`）；
-  - `sessionView` / `snapshot`（挂独立 `pendingFork` 视图，不混入 A 的 `pendingExtensionUi`；`SessionSummaryView.requiresUserInput` 需纳入 `pendingFork.pendingExtensionUi.length > 0`）；
-  - `cancelFork`（按 `(sessionId, operationId)` 校验，空闲与忙碌统一）、`respondExtensionUi`（按 `(sessionId, operationId, requestId)` 严格路由；`respondQuestion` 不受影响，因辅助进程 `P` 不执行 Agent 轮次）；
-  - 冲突操作门禁：`closeSession`、`deleteSession`、`stopSession`、`retrySession`、`restartAllSessions`、`startNewConversation`、`branchHere`、`switchBranch`（含确认对话框返回后复查；区分 `abort` 与 `stopSession`）。
-- `apps/pi-client/src/core/sessions/SessionRuntime.ts`：
-  - `executeFork`（约 L627–L668，注意 RPC `success: true` 仍可能返回 `cancelled: true`）；
-  - `reconcileFork`（当前先调 `setSessionName`，核验目标身份须前置到 `getState()`）；
-  - `customLaunchArguments`（约 L132、L970，存在时忙碌 Fork 显式拒绝）。
-- `apps/pi-client/src/core/extension-ui/ExtensionUiCoordinator.ts`（`handle`、`respond`、`cancelAll`、`timeout` 定时器）。
-- `apps/pi-client/src/shared/model/sessionViewModel.ts`、`apps/pi-client/src/shared/bridge/webviewToHost.ts`（当前 `cancelFork` 约 L131 仅含 `sessionId`，Phase 1 须加 `operationId` 并扩展 `pendingFork` 回答消息）、`apps/pi-client/src/shared/bridge/bridgeVersion.ts`。
-- `apps/pi-client/src/host/bridge/WebviewActionDispatcher.ts`（`case "forkMessage"` 约 L288–L319：防止用户切走后结果标签页无条件打开抢焦点）。
-- `apps/pi-client/src/ui/shell/SessionInteraction.svelte`（常规分支与 `{#if review}` 批注审查分支均须展示 `pendingFork` 待答卡片）、`apps/pi-client/src/ui/features/extension-ui/ExtensionUiHost.svelte`、`apps/pi-client/src/ui/features/extension-ui/ExtensionUiRequestCard.svelte`（需支持携带 `operationId` 路由辅助进程扩展回答）、`apps/pi-client/src/ui/features/composer/Composer.svelte`（约 L255 空闲 Cancel Fork 同步携带 `operationId`）、`apps/pi-client/src/ui/features/conversation/UserMessage.svelte`、`apps/pi-client/src/ui/features/conversation/forkMessageClient.ts`。
-- `apps/desktop/src/main/createDesktopBackend.ts`（`onSessionOpened: (id, sourceId) => navigation.sessionOpened(id, sourceId)`：确保后台 Fork 完成时保留源会话原 Project 归属）。
-
-### Phase 2（进行中消息 U2 安全定位，`#36`）
-- `apps/pi-client/src/core/sessions/SessionEntryState.ts`：`continuedActivePath`（约 L126–L144）、`buildActivePath`（约 L105–L124）、`leafId`、`cursor`。
-- `apps/pi-client/src/core/conversation/ConversationProjection.ts`：`#markLiveTurnEligible` / `#eligibleLiveTurnIds` / `#eligibleLiveTurnIdSet`（约 L806–L907）、`userMessage`、`reconcileEntries`。
-- `apps/pi-client/src/shared/model/conversationModel.ts`（`ConversationMessageView` 增 `forkEligible?: true`）。
-- `apps/pi-client/src/shared/bridge/webviewToHost.ts`（`forkMessage` 支持 `{ entryId } | { messageId }`）。
-
-### 须同步更新的持久化文档与模块 SPEC
-- `PRIVACY.md`（说明忙碌 Fork 短暂私有临时副本及异常退出暂留边界）
-- `apps/pi-client/src/host/session-lifecycle.SPEC.md`
-- `apps/pi-client/src/shared/bridge/webview-bridge.SPEC.md`
-- `apps/pi-client/src/core/conversation/conversation-projection.SPEC.md`
-
----
+- Phase 0.5：`core/sessions/SessionRuntime.ts` 的 `keepForkModelChoice` 与 `reconcileFork`；`host/bridge/WebviewActionDispatcher.ts` 的 `PanelPlacement`；`apps/vscode/src/extension/webview-host/SessionWebviewCoordinator.ts` 的 `openPanel`。
+- Phase 1：`host/SessionRegistry.ts` 的 `forkMessage` 同步登记操作并区分两条路径；`host/ParallelFork.ts` 管理辅助进程生命周期，`host/forkSnapshot.ts` 管理文件与回收。提前 Resume 的保护在 `SessionRegistry.#openSession` 与 `host/catalog/SessionCatalog.ts`。Desktop 通过 `apps/desktop/src/main/DesktopProjectNavigation.ts` 的 `sessionOpened` 继承 Project。
+- 交互：`shared/model/sessionViewModel.ts`、`shared/bridge/webviewToHost.ts`、`core/extension-ui/ExtensionUiCoordinator.ts`、`ui/shell/SessionInteraction.svelte`、`ui/features/extension-ui/` 和 `ui/features/composer/Composer.svelte`。跨页恢复以 Registry 投影为准。
+- Phase 2：`core/conversation/ConversationProjection.ts` 的 `liveForkTarget`、`core/sessions/SessionRuntime.ts` 的 `resolveLiveForkEntry`、`core/sessions/SessionEntryState.ts` 的 `liveForkUserEntries`。入口为 `ui/features/conversation/UserMessage.svelte` 与 `forkMessageClient.ts`。
+- 契约：`host/session-lifecycle.SPEC.md`、`shared/bridge/webview-bridge.SPEC.md`、`core/conversation/conversation-projection.SPEC.md`、根目录 `PRIVACY.md`。
 
 ## 3. Pi `1.11.0` 外部运行时关键事实（核对入口）
 
@@ -81,14 +49,6 @@
 ## 4. 关键规范与验证入口
 
 - 必读仓库规范：`AGENTS.md`、`.agents/skills/pi-parity-check/SKILL.md`、`.agents/skills/dual-maintenance/SKILL.md`、`.agents/skills/contribution-preflight/SKILL.md`。
-- 关键单测与集成测试位置：
-  - `apps/pi-client/test/host/SessionRegistry.test.ts`
-  - `apps/pi-client/test/unit/SessionRuntime.test.ts`
-  - `apps/pi-client/test/unit/ExtensionUiCoordinator.test.ts`
-  - `apps/pi-client/test/host/WebviewActionDispatcher.test.ts`
-  - `apps/vscode/test/unit/SessionWebviewCoordinator.test.ts`
-  - `apps/vscode/test/unit/webviewBridgeSchema.test.ts`
-  - `apps/vscode/test/unit/busyForkCancel.dom.test.ts`（Phase 1 更新 `cancelFork` / `pendingFork` 时须同步适配）
-  - `apps/vscode/test/unit/extensionUiRequestCard.dom.test.ts`（Phase 1 复用卡片与 `operationId` 路由回归）
-  - `apps/vscode/test/unit/userMessageFork.dom.test.ts`（PR `#38` 新增，当前 `b3c3de6` 尚不存在；Phase 2 新建参考）
-- 注意：修改 `apps/pi-client` 桥接协议或共享模型时，按 `dual-maintenance` 同步检查 VS Code 与 Desktop 的类型检查与适配。
+- 真实 Pi：`apps/pi-client/test/host/parallelFork.real.test.ts`，按 `.dev/docs/testing.md` 的 `FROSTPI_REAL_PI_CLI` 说明单独启用。
+- 受控测试：`apps/pi-client/test/host/` 中的 `sessionCommands`、`forkSnapshot`、`SessionRegistry`、`WebviewActionDispatcher`，及 `apps/pi-client/test/unit/` 的 `SessionRuntime`、`SessionEntryState`、`ConversationProjection`。
+- GUI 相关：`apps/vscode/test/unit/` 的 `busyForkCancel.dom`、`extensionUiRequestCard.dom`、`webviewBridgeSchema`、`SessionWebviewCoordinator` 和 `apps/desktop/test/desktopProjectNavigation.test.ts`。
