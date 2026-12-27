@@ -131,6 +131,28 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
     expect(await readFile(sourceFile, "utf8")).not.toContain("fork-probe-shutdown");
   }, 25_000);
 
+  it("forks the very prompt Pi is answering, without copying the partial reply", async () => {
+    const source = view(sourceId);
+    const turn = source.conversationItems.at(-1);
+    if (turn?.type !== "turn" || !turn.userMessage) throw new Error("Missing live prompt.");
+    expect(turn.userMessage.sourceEntryId).toBeUndefined();
+    expect(turn.userMessage.forkEligible).toBe(true);
+    fork = registry.forkMessage(sourceId, { messageId: turn.userMessage.id });
+    const before = await waitForForkDialog("Confirm offline fork", "forking");
+    await registry.respondExtensionUi(sourceId, before.requestId, { confirmed: true }, before.operationId);
+    const rebound = await waitForForkDialog("Continue into fork", "forking");
+    await registry.respondExtensionUi(sourceId, rebound.requestId, { confirmed: true }, rebound.operationId);
+    const result = await fork;
+    const target = view(result.forkSessionId!);
+    expect(target.composerSeed?.text).toBe(sourcePrompt);
+    expect(userPrompts(target)).toEqual(["Earlier prompt", "Fork this prompt"]);
+    expect(JSON.stringify(target.conversationItems)).not.toContain(sourceReply);
+    await registry.sendPrompt(target.id, forkPrompt, []);
+    await expectReply(target.id, forkReply);
+    expect(view(sourceId).isStreaming).toBe(true);
+    await finishSource();
+  }, 30_000);
+
   it("honors an extension veto without interrupting or rewriting A", async () => {
     const { operationId, requestId, helper } = await beginFork();
     const before = await readFile(sourceFile);

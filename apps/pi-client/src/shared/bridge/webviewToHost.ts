@@ -146,8 +146,10 @@ const payloadSchema = z.discriminatedUnion("type", [
     type: z.literal("forkMessage"),
     requestId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128),
-    entryId: z.string().min(1).max(128),
-  }),
+    entryId: z.string().min(1).max(128).optional(),
+    messageId: z.string().min(1).max(128).optional(),
+  }).refine(({ entryId, messageId }) => (entryId === undefined) !== (messageId === undefined),
+    "Fork needs exactly one of entryId and messageId"),
   z.object({
     type: z.literal("setModel"),
     sessionId: z.string().min(1).max(128),

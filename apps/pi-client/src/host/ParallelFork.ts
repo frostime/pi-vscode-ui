@@ -6,8 +6,11 @@ import type { ModelChoice, SessionRuntime } from "../core/sessions/SessionRuntim
 import type { PendingProcessForkView } from "../shared/model/sessionViewModel.js";
 import { createForkSnapshot, type ForkSnapshot } from "./forkSnapshot.js";
 
+/** An established Pi entry id, or the view id of a finalized live delivery. */
+export type ForkTarget = string | { messageId: string };
+
 interface ForkSource {
-  id: string;
+  runtime: SessionRuntime;
   sessionId: string;
   sessionFile: string;
   modelChoice: ModelChoice;
@@ -30,14 +33,14 @@ export class ParallelFork {
   constructor(
     readonly source: ForkSource,
     readonly runtime: SessionRuntime,
-    readonly targetKey: string,
+    readonly target: ForkTarget,
     readonly host: ForkHost,
   ) {}
 
   get view(): PendingProcessForkView {
     return {
       operationId: this.runtime.id,
-      targetKey: this.targetKey,
+      targetKey: typeof this.target === "string" ? this.target : this.target.messageId,
       phase: this.#phase,
       pendingExtensionUi: this.runtime.view.pendingExtensionUi,
     };
@@ -60,11 +63,15 @@ export class ParallelFork {
   }
 
   /** An absent result means Pi vetoed or the user cancelled before a confirmed commit. */
-  async run(name: string, entryId: string): Promise<string | undefined> {
+  async run(name: string): Promise<string | undefined> {
     const { signal } = this.#abort;
     const { runtime, source } = this;
     let ready = false;
     try {
+      // Only the source knows which live bubble was delivered. A cancelled lookup must
+      // never stop its RPC connection or let the late result launch a helper.
+      const entryId = typeof this.target === "string" ? this.target : await this.#resolveLiveEntry(this.target.messageId);
+      signal.throwIfAborted();
       const snapshot = await createForkSnapshot({
         sourceFile: source.sessionFile, sourceSessionId: source.sessionId, cwd: await canonicalPath(runtime.cwd), signal,
       });
@@ -118,6 +125,15 @@ export class ParallelFork {
       }
       await this.#snapshot?.dispose().catch(() => this.host.logger.error("Failed to remove a private Fork snapshot."));
     }
+  }
+
+  async #resolveLiveEntry(messageId: string): Promise<string> {
+    const { signal } = this.#abort;
+    const lookup = this.source.runtime.resolveLiveForkEntry(messageId);
+    const cancelled = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("Fork cancelled during lookup.")), { once: true });
+    });
+    return Promise.race([lookup, cancelled]);
   }
 
   async #queued(queue: "start" | "history", work: () => Promise<void>): Promise<void> {

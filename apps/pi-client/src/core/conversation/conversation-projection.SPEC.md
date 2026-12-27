@@ -5,7 +5,7 @@ scope:
   - apps/pi-client/src/core/conversation/**
   - apps/pi-client/src/core/sessions/SessionEntryState.ts
   - apps/pi-client/src/shared/model/conversationModel.ts
-updated: 2026-12-10
+updated: 2026-12-27
 ---
 
 # Conversation Projection

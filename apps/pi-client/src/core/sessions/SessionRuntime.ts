@@ -647,11 +647,13 @@ export class SessionRuntime {
     if (!target) throw new Error(unavailable);
     const api = this.#requireApi();
     const lifecycle = this.#lifecycleVersion;
+    const { sessionFile, sessionId } = this.view;
     // The index identity covers both the base leaf and the incremental cursor, even on replacement.
     const checkpoint = this.#entries.index;
     const { entries, leafId } = await api.getEntries(this.#entries.cursor ?? undefined);
     const current = this.#conversation.liveForkTarget(messageId);
     if (!this.#canResolveLiveFork() || api !== this.#api || lifecycle !== this.#lifecycleVersion
+      || sessionId !== this.view.sessionId || sessionFile !== this.view.sessionFile
       || checkpoint !== this.#entries.index || current?.version !== target.version
       || current.slot !== target.slot || current.count !== target.count) throw new Error(unavailable);
 

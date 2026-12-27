@@ -299,7 +299,8 @@ export class WebviewActionDispatcher {
         let result: Awaited<ReturnType<SessionRegistry["forkMessage"]>>;
         try {
           const selection = connection.surface.kind === "sidebar" ? "select-result" : "preserve-sidebar-selection";
-          result = await this.#registry.forkMessage(message.sessionId, message.entryId, selection);
+          const target = message.entryId ?? { messageId: message.messageId! };
+          result = await this.#registry.forkMessage(message.sessionId, target, selection);
         } catch (error) {
           connection.post({
             type: "forkResult",

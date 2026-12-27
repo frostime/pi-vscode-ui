@@ -55,6 +55,13 @@ describe("Webview bridge validation", () => {
     }).success).toBe(true);
   });
 
+  it("accepts exactly one saved entry or delivered message for Fork", () => {
+    const base = { bridgeVersion: BRIDGE_VERSION, type: "forkMessage", sessionId: "s", requestId: "fork" };
+    expect(webviewToHostSchema.safeParse(base).success).toBe(false);
+    expect(webviewToHostSchema.parse({ ...base, messageId: "live" })).toMatchObject({ messageId: "live" });
+    expect(webviewToHostSchema.safeParse({ ...base, messageId: "live", entryId: "saved" }).success).toBe(false);
+  });
+
   it("requires fork cancellation to carry a bounded operation id", () => {
     const cancel = { bridgeVersion: BRIDGE_VERSION, type: "cancelFork", sessionId: "session-1" };
     expect(webviewToHostSchema.safeParse(cancel).success).toBe(false);

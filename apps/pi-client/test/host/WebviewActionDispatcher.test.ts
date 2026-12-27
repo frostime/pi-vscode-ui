@@ -315,6 +315,14 @@ describe("Session Tab Host authorization", () => {
     expect(posted).toContainEqual(expect.objectContaining({ type: "forkResult", ok: true, forkSessionId: "fork" }));
   });
 
+  it("lets the Registry reserve the source before resolving a live Fork", async () => {
+    const { dispatcher, registry, sidebarConnection } = setup();
+    await dispatcher.dispatch({
+      type: "forkMessage", bridgeVersion: BRIDGE_VERSION, requestId: "request", sessionId: "source", messageId: "live",
+    }, sidebarConnection);
+    expect(registry.forkMessage).toHaveBeenCalledWith("source", { messageId: "live" }, "select-result");
+  });
+
   it("selects a sidebar Fork result without opening a tab", async () => {
     const { dispatcher, registry, openPanel, sidebarConnection } = setup();
     await dispatcher.dispatch({
