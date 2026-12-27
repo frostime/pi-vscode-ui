@@ -73,6 +73,21 @@ export function prioritizeSessionRoots(
   return [...linkedExclusive, ...currentExclusive, ...shared].map((root) => root.path);
 }
 
+/** A pending Fork may already appear on disk, before the Registry can claim it.
+ * Read its parent at admission only; private snapshot paths never enter the catalog. */
+export async function readSessionParent(path: string): Promise<string | undefined> {
+  const handle = await open(path, "r");
+  try {
+    const head = Buffer.alloc(SESSION_HEADER_BYTES);
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    const header = firstJsonLine(head.toString("utf8", 0, bytesRead));
+    if (!header || header.type !== "session") throw new Error("Unable to verify the session header while a Fork is in progress.");
+    return typeof header.parentSession === "string" ? header.parentSession : undefined;
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function readPiSessionMetadata(path: string): Promise<PiSessionCatalogEntry | undefined> {
   let fileStat;
   try {

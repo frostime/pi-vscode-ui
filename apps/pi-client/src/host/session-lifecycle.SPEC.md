@@ -5,7 +5,7 @@ scope:
   - apps/pi-client/src/core/sessions/**
   - apps/pi-client/src/host/**
   - apps/vscode/src/extension/webview-host/**
-updated: 2026-12-15
+updated: 2026-12-27
 ---
 
 # Pi Session Lifecycle
@@ -29,11 +29,13 @@ updated: 2026-12-15
 ## Commit boundaries (Fork, Tree, `/new`, `/reload`, Stop, Delete)
 
 - **Fork (`SessionRegistry.forkMessage`, `#forkInNewProcess`, `#replaceRuntimeWithFork`, `#restoreOriginalAfterFork`):**
-  - Always creates a **new Provisional** FrostPi identity targeting stable Pi entry ids (never text or browser-supplied history). Pi's successful Fork response is the commit boundary; pre-commit failure/cancellation preserves logical identity, history, and drafts.
+  - Always creates a **new Provisional** FrostPi identity targeting stable Pi entry ids (never text or browser-supplied history). Only an explicit `cancelled: false` commits a Fork; RPC success alone can also mean veto. Pre-commit failure/cancellation preserves source identity, history, and drafts. Never delete a Pi-created target, even when the RPC outcome is unknown.
   - Both paths capture the source's model and thinking level before Pi switches sessions, which can restore the fork-point choice or defaults. Apply the source thinking level only on its matching or successfully restored model; explicit model rejection leaves Pi's fallback choice untouched, while an ambiguous timeout fails reconciliation rather than publishing unconfirmed state.
   - Idle Fork requires an idle, fully loaded Session with no pending extension UI or queued prompts; the live Runtime follows the fork while the original id gets a stopped Runtime for its original history.
-  - Busy Fork runs in a second Pi child opened on the same session file so the source child is untouched. Until Pi writes the Fork's own file and loads full history, keep that helper child **outside** the Runtime map, records, and persistence so no list/command/delete can touch it or confuse the source file with the Fork's; block deleting the source meanwhile.
-  - Cancel Fork stops that child and restarts the original so late responses cannot overwrite recovery. If post-commit reconciliation fails, remove the unfinished fork entry, recover the original, and leave Pi-created files on disk. Rekeying maps/identity must never publish a mismatched intermediate view.
+  - Idle cancellation stops the switching process and restores the original from its file. Post-commit reconciliation failure removes the unfinished entry and recovers the original. Rekeying must never expose a mismatched intermediate view.
+  - Busy Fork (`ParallelFork.ts`) must not open the live file in another Pi: an extension writing on shutdown could make a stale branch current. Open only a private snapshot with a distinct Pi id, never replay or silently omit per-launch arguments, and leave Pi in charge of branching. Verify the new path and Pi id before renaming; a first-message Fork may not have a file yet.
+  - Keep the helper outside the collection until reconciliation succeeds. Pi can write the target **before** its Fork response, so Resume must not open that file concurrently. Reserve the source before asynchronous work, protect it against replacement/removal even after its turn ends, and let unrelated New/Resume proceed. Cancel stops only the helper; source Abort does not stop it. Preserve the source Project and never override a later selection.
+  - Snapshot bytes and paths stay out of FrostPi metadata, diagnostics and logs. Clean up after a confirmed switch or helper termination; sweep only verified abandoned copies (`forkSnapshot.ts`). Pi records the temporary parent path; never repair that link by rewriting Pi's target.
 - **Tree navigation:** Requires an idle, fully loaded Session with no pending extension UI or queued prompts. Mutates Pi's active path under the **same** Runtime, application id, and JSONL; post-commit load/projection failure is a retryable history error—never auto-reverse-navigate.
 - **`/new` commit boundary:** Requires an idle Session with no pending extension UI or queued prompts. Keeps FrostPi id, presentation, process, `cwd`, model, and thinking level (Runtime restores model/thinking because Pi resets to defaults). Disables request deadline (extension hooks may prompt) and blocks concurrent conversation operations while pending (Close/Restart remain allowed). From Pi's commit response onward, clear the prior transcript, mark the entry retained Provisional, and **drop its prior `sessionFile` immediately** so restart or reload failure can never reopen the left conversation; leave the old JSONL untouched on disk. Ephemeral `/new` containing a user prompt requires irreversible-loss confirmation.
 - **`/reload`:** Runs through the bundled `session-tree` adapter on an idle Session without pending extension UI (Pi RPC exposes reload only to extension commands), then refreshes commands and models.

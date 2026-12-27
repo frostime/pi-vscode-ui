@@ -726,7 +726,7 @@ process.on("SIGTERM", () => process.exit(0));
     const pendingFork = registry.forkMessage(activeId, "wait-entry");
     await waitFor(() => registry.snapshot().activeSession?.isForking === true && registry.snapshot().activeSession?.pendingExtensionUi.length === 1);
     await expect(registry.createSession()).rejects.toThrow("cancel it first");
-    await registry.cancelFork(activeId);
+    await registry.cancelFork(activeId, registry.sessionView(activeId)!.forkOperationId!);
     await expect(pendingFork).resolves.toEqual({ cancelled: true });
     await waitForForkableHistory(registry, "preserve-entry");
 

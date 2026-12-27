@@ -75,6 +75,9 @@ export interface SessionRuntimeHooks {
   onExtensionCommandCompletionUnconfirmed?(runtime: SessionRuntime, message: string): void;
 }
 
+/** Only failures after dispatch may have switched the process to another session. */
+export class ForkOutcomeUnknown extends Error {}
+
 export type ForkExecutionResult =
   | { cancelled: true }
   | { cancelled: false; text: string; images: ImageAttachmentView[] };
@@ -186,7 +189,7 @@ export class SessionRuntime {
     this.#notifyChange();
   }
 
-  async start(sessionFile?: string, inheritedModel?: SessionModelReference): Promise<void> {
+  async start(sessionFile?: string, inheritedModel?: SessionModelReference, recordForkChild?: (pid: number) => Promise<void>): Promise<void> {
     if (this.#disposed) throw new Error("Session runtime is disposed");
     if (this.#starting) return this.#starting;
     if (this.#connection?.started) return;
@@ -195,7 +198,7 @@ export class SessionRuntime {
     this.#viewState.setHistoryStatus(sessionFile ? "queued" : "loaded");
     if (sessionFile) this.#entries.reset();
     else this.#entries.replace([], null);
-    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel).finally(() => {
+    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel, recordForkChild).finally(() => {
       this.#starting = null;
     });
     return this.#starting;
@@ -279,6 +282,7 @@ export class SessionRuntime {
     let requestId: string | undefined;
     const extensionCommand = await this.#resolveImmediateExtensionCommand(message);
     if (api !== this.#api || this.#disposed) throw new Error("The session process changed before submission.");
+    if (this.view.isForking) throw new Error("Wait for the session fork to finish before sending a prompt.");
     const streamingBehavior = options.streamingBehavior ?? configuration.streamingBehavior;
 
     // Pi refuses prompts during a manual compaction, so FrostPi holds them locally until
@@ -633,13 +637,27 @@ export class SessionRuntime {
     return answersHostCommand(name, this.#hostCommandSupport());
   }
 
-  async executeFork(entryId: string): Promise<ForkExecutionResult> {
+  assertForkSource(): void {
     if (!this.#runtimeCapabilities().fork) throw new Error("Fork is not supported by the selected runtime.");
     this.#assertNotStartingNewConversation();
-    if (this.view.status !== "ready" || this.view.isStreaming || this.view.isCompacting) {
+    const view = this.view;
+    if ((view.status !== "ready" && view.status !== "running") || view.isCompacting || view.isNavigatingTree) {
       throw new Error("Wait for the current Pi operation to finish before forking.");
     }
-    if (this.view.historyStatus !== "loaded") throw new Error("Load conversation history before forking a message.");
+    if (view.historyStatus !== "loaded") throw new Error("Load conversation history before forking a message.");
+  }
+
+  /** The cached view still identifies the snapshot until reconciliation. Never rename it. */
+  async readForkTarget() {
+    const { sessionFile, sessionId } = await this.#requireApi().getState();
+    return { sessionFile, sessionId };
+  }
+
+  async executeFork(entryId: string): Promise<ForkExecutionResult> {
+    this.assertForkSource();
+    if (this.view.status !== "ready" || this.view.isStreaming) {
+      throw new Error("Wait for the current Pi operation to finish before forking.");
+    }
     if (this.view.pendingExtensionUi.length > 0) throw new Error("Answer the pending Pi request before forking.");
     if (this.view.queuedSteers.length > 0 || this.view.queuedFollowUps.length > 0) throw new Error("Wait for queued prompts to settle before forking.");
     const selectedMessage = this.#conversation.userMessage(entryId);
@@ -657,6 +675,7 @@ export class SessionRuntime {
     this.#notifyChange();
     try {
       const result = await this.#requireApi().fork(entryId);
+      if (typeof result?.cancelled !== "boolean") throw new Error("Pi did not confirm the Fork outcome.");
       if (result.cancelled) {
         if (previousExtensionUi) this.#restoreForkDecorations(previousExtensionUi);
         this.#viewState.setForking(false);
@@ -668,7 +687,7 @@ export class SessionRuntime {
       if (previousExtensionUi) this.#restoreForkDecorations(previousExtensionUi);
       this.#viewState.setForking(false);
       this.#notifyChange();
-      throw error;
+      throw new ForkOutcomeUnknown(errorMessage(error), { cause: error });
     }
   }
 
@@ -681,6 +700,7 @@ export class SessionRuntime {
       api.getSessionStats().catch(() => undefined),
       api.getCommands().catch(() => undefined),
     ]);
+    this.#viewState.resetForNewConversation(name);
     this.#viewState.applyState(state);
     this.#replacePersistedEntries(entryData.entries, entryData.leafId);
     if (stats) this.#viewState.updateStats(stats);
@@ -869,7 +889,8 @@ export class SessionRuntime {
   }
 
   async respondExtensionUi(requestId: string, response: RpcExtensionUiResponse): Promise<void> {
-    await this.#extensionUi?.respond(requestId, response);
+    if (!this.#extensionUi) throw new Error("The extension UI request is no longer pending.");
+    await this.#extensionUi.respond(requestId, response);
   }
 
   async respondQuestion(requestId: string, response: QuestionDraftSubmission | { cancelled: true }): Promise<void> {
@@ -948,6 +969,7 @@ export class SessionRuntime {
     sessionFile: string | undefined,
     lifecycleVersion: number,
     inheritedModel?: SessionModelReference,
+    recordForkChild?: (pid: number) => Promise<void>,
   ): Promise<void> {
     this.#resetCompactionState();
     this.#abortRequested = false;
@@ -956,6 +978,10 @@ export class SessionRuntime {
 
     const configuration = this.#configurationProvider();
     const compatibilityProfile = runtimeCompatibilityProfile(configuration.runtimeCompatibility);
+    if (recordForkChild && (!compatibilityProfile.capabilities.fork || configuration.piArguments.some((arg) =>
+      /^(?:--(?:session|session-id|fork|continue|resume|no-session)|-[cr])(?:=|$)/.test(arg)))) {
+      throw new Error("Parallel Fork requires Pi without session-selection arguments.");
+    }
     const invocation = configuredPiInvocation(configuration.piExecutable, compatibilityProfile.id);
     this.#adaptersDiscovered = false;
     if (compatibilityProfile.capabilities.sessionTree) {
@@ -1063,7 +1089,11 @@ export class SessionRuntime {
     });
 
     try {
-      let state = await connection.start();
+      // start() spawns synchronously. Record snapshot ownership before waiting for startup hooks.
+      const startup = connection.start();
+      const pid = connection.pid;
+      let [state] = await Promise.all([startup, recordForkChild && pid ? recordForkChild(pid) : undefined]);
+      if (recordForkChild && !pid) throw new Error("Unable to identify the Fork process.");
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) {
         await connection.stop();
         return;
@@ -1090,7 +1120,14 @@ export class SessionRuntime {
       this.#conversation.setCacheModels(state.model ? [state.model] : []);
       this.#logger.info(`Started Pi session ${this.id} in ${this.cwd}`);
       this.#notifyChange();
-      void this.#loadSessionInformation(api);
+      // Never let an asynchronous stats/history refresh from the snapshot race
+      // reconciliation of the real Fork or publish the snapshot's temporary path.
+      if (recordForkChild) {
+        const models = await this.refreshModels().catch(() => []);
+        this.#conversation.setCacheModels(models.length ? models : state.model ? [state.model] : []);
+      } else {
+        void this.#loadSessionInformation(api);
+      }
     } catch (error) {
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
       await connection.stop();
