@@ -85,6 +85,22 @@ describe("Fork from a busy session", () => {
     expect(forkButton().disabled).toBe(false);
   });
 
+  it("offers only Fork, not Branch here, after Pi confirms a live user delivery", async () => {
+    const live = { ...message };
+    delete live.sourceEntryId;
+    const view = render(UserMessage, { message: live, session: session() });
+    expect(view.queryByRole("button", { name: "Fork session from this message" })).toBeNull();
+    await view.rerender({ message: { ...live, forkEligible: true } });
+    expect(view.queryByRole("button", { name: /Branch from/ })).toBeNull();
+    const button = view.getByRole("button", { name: "Fork session from this message" });
+    expect(button.textContent).not.toContain("Forking");
+    await fireEvent.click(button);
+    const request = posted().find((item) => item.type === "forkMessage")!;
+    expect(request).toMatchObject({ messageId: live.id, sessionId: "session" });
+    expect(request).not.toHaveProperty("entryId");
+    resolveForkResult({ type: "forkResult", bridgeVersion: BRIDGE_VERSION, requestId: request.requestId, ok: true, cancelled: true });
+  });
+
   it("restores Cancel Fork on remount without replacing Stop response or locking Composer", async () => {
     const active = session({ pendingFork: pendingFork() });
     mountInteraction(active).unmount();

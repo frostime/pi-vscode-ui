@@ -5,7 +5,7 @@ scope:
   - apps/pi-client/src/core/conversation/**
   - apps/pi-client/src/core/sessions/SessionEntryState.ts
   - apps/pi-client/src/shared/model/conversationModel.ts
-updated: 2026-12-10
+updated: 2026-12-27
 ---
 
 # Conversation Projection
@@ -25,6 +25,7 @@ Bridge delivery ordering and tool-image byte transport live in `apps/pi-client/s
 ## Live-to-persisted reconciliation
 
 - **FIFO user-turn & custom-message pairing:** A live turn becomes eligible for persisted user identity only after Pi emits its user message event (rejected prompts and immediate extension commands stay ineligible). Eligible turns pair with newly appended user entries in protocol **FIFO** order—never match by text or timestamp equality.
+- **Live Fork is stricter than display:** Native Pi emits the user `message_end` immediately before synchronous append. A provisional bubble needs that finalized delivery in a known FIFO slot with matching displayed content. Gaps and ambiguous promotions disarm the cohort until a quiet history checkpoint. Resolve against an unchanged cursor and an uninterrupted append-ordered active path matching every finalized slot; a lookup never advances the cursor, changes projection, or guesses across a reconciliation race.
 - **Bulk recovery mode:** Once bulk queue recovery runs, delivered user content for the rest of that run comes from Pi's actual user event, not queued bubbles (only an initial unconfirmed optimistic turn may adopt its first user event), and `agent_start` must not pre-promote queued turns. Do not add text/timestamp matching, a shadow remote queue, or count-based repair.
 - **Custom delivery vs `entry_appended`:** Live `message_end` (`message.role: "custom"`) never consumes queued user prompts, alters turn status, or resets assistant delta assembly; hidden custom messages still reserve an invisible FIFO reconciliation slot. Boundary `entry_appended` custom entries adopt strictly by **entry ID** and never consume `message_end` FIFO slots; repeated `entry_appended` after adoption are ignored.
 - **Assistant delta assembly (`PiAssistantMessageAdapter.ts`):** One adapter per projection owns active stream state; clearing it never removes already-displayed interrupted content. Complete `event.message` wins over its accompanying delta; the first indexed part start resets its opening `message_start` fragment so replayed opening text is not duplicated; the first valid part end closes that part and ignores later deltas/ends; a delayed `message_end` with a conflicting identity is ignored. Adjacent thinking blocks merge only at projection time, never inside the adapter.

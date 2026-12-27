@@ -6,6 +6,26 @@ import type { AgentTurnView, SessionNoticeView } from "../../src/shared/model/co
 import type { BoundToolCallView } from "../../src/shared/model/toolCallModel.js";
 
 describe("ConversationProjection", () => {
+  it.each(["unaligned extension delivery", "optimistic queue mismatch"])("withholds Fork after an %s without changing the transcript", (scenario) => {
+    const projection = new ConversationProjection();
+    projection.appendUserPrompt("initial", [], 1);
+    const initial = { role: "user", content: "initial", timestamp: 1 };
+    projection.applyEvent({ type: "message_start", message: initial });
+    projection.applyEvent({ type: "message_end", message: initial });
+    const before = turns(projection.read().items)[0]!.userMessage!;
+    expect(before.forkEligible).toBe(true);
+
+    if (scenario === "optimistic queue mismatch") projection.enqueueSteer("queued", [], 1);
+    const injected = { role: "user", content: "injected", timestamp: 1 };
+    projection.applyEvent({ type: "message_start", message: injected });
+    projection.applyEvent({ type: "message_end", message: injected });
+
+    const visible = turns(projection.read().items);
+    expect(visible.map(userText)).toEqual(scenario === "optimistic queue mismatch" ? ["initial", "queued"] : ["initial"]);
+    expect(visible.every((turn) => turn.userMessage?.forkEligible === undefined)).toBe(true);
+    expect(projection.liveForkTarget(before.id)).toBeUndefined();
+  });
+
   it("shows Pi’s persisted AbortError as stopped and preserves other errors", () => {
     const projection = new ConversationProjection();
     const message = { role: "assistant", timestamp: 2, content: [], stopReason: "error", errorMessage: "This operation was aborted" };

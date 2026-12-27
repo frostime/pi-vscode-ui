@@ -9,17 +9,18 @@ import { showToast } from "../../state/sessionViewStore.svelte";
 import { createId } from "../../utils/createId";
 
 // Only correlates requests from this Webview. Fork progress and cancellation come from the Host view.
-const requests = writable<ReadonlyMap<string, { requestId: string; entryId: string }>>(new Map());
+const requests = writable<ReadonlyMap<string, { requestId: string; targetKey: string }>>(new Map());
 export const forkMessageRequests = readonly(requests);
 
 export function requestMessageFork(session: SessionViewModel, message: ConversationMessageView): void {
   const entryId = message.sourceEntryId;
   const current = get(requests);
-  if (!entryId || current.has(session.id)) return;
+  if ((!entryId && !message.forkEligible) || current.has(session.id)) return;
 
   const requestId = createId("fork");
-  requests.set(new Map(current).set(session.id, { requestId, entryId }));
-  postToHost({ type: "forkMessage", requestId, sessionId: session.id, entryId });
+  requests.set(new Map(current).set(session.id, { requestId, targetKey: entryId ?? message.id }));
+  const target = entryId ? { entryId } : { messageId: message.id };
+  postToHost({ type: "forkMessage", requestId, sessionId: session.id, ...target });
 }
 
 export function resolveForkResult(message: Extract<HostToWebviewMessage, { type: "forkResult" }>): void {

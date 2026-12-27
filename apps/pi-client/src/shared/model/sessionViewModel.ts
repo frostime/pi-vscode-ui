@@ -59,7 +59,7 @@ export interface ResponseMetricsView {
 export interface PendingProcessForkView {
   operationId: string;
   phase: "preparing" | "starting" | "loading" | "forking" | "finishing";
-  /** Saved entry id of the selected prompt. */
+  /** Pi entry id or live message id supplied by the initiating view. */
   targetKey: string;
   pendingExtensionUi: PendingExtensionUiView[];
 }

@@ -181,7 +181,9 @@ FrostPi provides a graphical interface for Pi's session-tree workflow:
 
 - **Branch here** navigates to an earlier user prompt, restores it in the Composer, and lets you continue as another path in the same Pi session and session file.
 - **Switch branch** opens a searchable native VS Code picker for existing paths. Path rows expose message count, last update, and ending context. Leaving the current path may use no summary, Pi's default branch summary, or custom summary-focus instructions.
-- **Fork** creates a separate Pi session and FrostPi session.
+- **Fork** opens a separate session with the history **before** the selected prompt and puts that prompt back in the Composer. It keeps the source model and thinking level when available.
+
+You can fork while Pi is replying, even from the current prompt once FrostPi can identify it. The original reply continues. Answer any **Parallel Fork** questions or cancel the fork in the source session. Busy Fork uses a [private temporary copy](PRIVACY.md) of the saved history. If you started Pi with one-off arguments, wait until it is idle.
 
 ### Question tool
 

@@ -14,7 +14,7 @@ import { ForkOutcomeUnknown, SessionRuntime, type ModelChoice, type SessionModel
 import type { RuntimeLogger } from "../core/diagnostics/RuntimeLogger.js";
 import { readConfiguration, readHostProxy } from "./readConfiguration.js";
 import type { ClientHost, HostEventEmitter, HostQuickPickItem } from "./clientHost.js";
-import { ParallelFork } from "./ParallelFork.js";
+import { ParallelFork, type ForkTarget } from "./ParallelFork.js";
 import { isForkSnapshotPath, sweepForkSnapshots } from "./forkSnapshot.js";
 import { readPiSessionMetadata, readSessionParent, type PiSessionCatalogEntry } from "./catalog/SessionCatalog.js";
 import { pickPiSession } from "./catalog/SessionCatalogPicker.js";
@@ -649,7 +649,7 @@ export class SessionRegistry {
 
   async forkMessage(
     sessionId: string,
-    entryId: string,
+    target: ForkTarget,
     resultSelection: ForkResultSelection = "select-result",
   ): Promise<{ cancelled: boolean; forkSessionId?: string }> {
     this.#assertNoForkOperation();
@@ -667,8 +667,9 @@ export class SessionRegistry {
     const { model, thinkingLevel } = runtime.view;
     const modelChoice = { model, thinkingLevel };
     if (forkNeedsOwnProcess(runtime)) {
-      return this.#forkInNewProcess(runtime, original.sessionFile, entryId, resultSelection, modelChoice);
+      return this.#forkInNewProcess(runtime, original.sessionFile, target, resultSelection, modelChoice);
     }
+    if (typeof target !== "string") throw new Error("The live turn has finished. Retry Fork on the saved message.");
     const operation: ForkOperation = {
       phase: "waiting-for-pi",
       sourceId: sessionId,
@@ -694,7 +695,7 @@ export class SessionRegistry {
     try {
       // A prompt already admitted before the file check may now be starting.
       if (forkNeedsOwnProcess(runtime)) throw new Error("The session became busy. Try Fork again.");
-      result = await runtime.executeFork(entryId);
+      result = await runtime.executeFork(target);
     } catch (error) {
       if (!(error instanceof ForkOutcomeUnknown) && !operation.cancelRequested) {
         this.#finishForkOperation(operation);
@@ -749,7 +750,7 @@ export class SessionRegistry {
   async #forkInNewProcess(
     source: SessionRuntime,
     sessionFile: string,
-    entryId: string,
+    target: ForkTarget,
     resultSelection: ForkResultSelection,
     modelChoice: ModelChoice,
   ): Promise<{ cancelled: boolean; forkSessionId?: string }> {
@@ -759,7 +760,7 @@ export class SessionRegistry {
     const id = randomUUID();
     const title = forkSessionName(source.view.title);
     const runtime = this.#createRuntime({ id, title, cwd: source.cwd, updatedAt: Date.now() });
-    const fork = new ParallelFork({ id: source.id, sessionId, sessionFile, modelChoice }, runtime, entryId, {
+    const fork = new ParallelFork({ runtime: source, sessionId, sessionFile, modelChoice }, runtime, target, {
       logger: this.#logger,
       changed: () => {
         if (this.#disposed || this.#parallelFork !== fork) return;
@@ -774,7 +775,7 @@ export class SessionRegistry {
       },
     });
     this.#parallelFork = fork;
-    this.#parallelJob = fork.run(title, entryId);
+    this.#parallelJob = fork.run(title);
     this.#emitChange();
     let file: string | undefined;
     try {
@@ -804,7 +805,7 @@ export class SessionRegistry {
   }
 
   #parallelForkOf(sourceId: string): ParallelFork | undefined {
-    return this.#parallelFork?.source.id === sourceId ? this.#parallelFork : undefined;
+    return this.#parallelFork?.source.runtime.id === sourceId ? this.#parallelFork : undefined;
   }
 
   async branchHere(sessionId: string, entryId: string, hasDraft: boolean): Promise<{ cancelled: boolean }> {

@@ -6,64 +6,22 @@
 
 ## 1. 选定技术路线：非对称双路径 + 点击时只读 FIFO 定位
 
-### 1.1 空闲路径（保持原生进程内 Fork）
+### 1.1 空闲原生 Fork
 
-- 沿用 `main@b3c3de6` 的 `SessionRegistry.forkMessage` 空闲分支（[SessionRegistry.ts](../../../apps/pi-client/src/host/SessionRegistry.ts#L652-L734)）：继续在源会话 A 的当前 Pi 进程内执行 `runtime.executeFork(entryId)`，保留 `#forkOperation` 与 `#assertSessionOutsideFork`（保证 `main` 上的 `inspectContext` 等调用方继续受保护）。
-- Pi 提交后热进程随 B 走，A 保留为 `stopped` Runtime 并在选回或发送时按需重启；不增加后台自动预热。空闲路径下原有扩展钩子由原实例处理，但不承诺 B 继承任意进程内存。
-- 并行接口衔接：与原 PR `#39`（模型/思考等级继承，已并入 PR `#38`）对接时，源模型与思考等级必须在 Fork 切换 Runtime 前捕获并在 `reconcileFork` 阶段应用。
+在原实例执行 `executeFork`，保留原生扩展状态与否决能力。成功后热进程跟随 B，A 以 stopped 身份保留并按需恢复。两路径均在切换前捕获源模型；恢复被拒时不改兜底模型的思考等级。
 
-### 1.2 忙碌路径（Phase 1：隔离快照 `T` + 独立 `pendingFork` 视图）
+### 1.2 忙碌 Fork
 
-#### (a) 入口防重、操作登记与前置门禁
-- **所有 Fork 入口先按源会话防重，再分流空闲/忙碌**：移除全局 `#withSessionCreation` 锁后，A 可能在辅助进程 `P` 执行期间转为空闲；若此时用户再次点击 A，绝不能滑入空闲路径与进行中的 `P` 并发。因此必须在分流 `forkNeedsOwnProcess(runtime)` 之前先检查该 `sourceId` 是否已有活跃 `#forkOperation` 或 `#processForks`（以及已开始的 `/new` 或切树交互）。
-- **第一个 `await` 之前同步登记操作**：记录 `operationId`、`sourceId`、`forkId`、`target`、`resultSelection`、`phase`、`cancelRequested` 等元数据，并立即推送视图变更。一旦进入忙碌路径，即使 A 随后转为空闲，本次操作也绝不中途切换策略。
-- **显式拒绝不支持的前置条件**（首版收窄范围，不静默降级）：
-  - `runtime.customLaunchArguments.length > 0`（不复制任意自定义参数，也不无声跳过 `-e` 扩展）；
-  - Ephemeral 会话、`oh-my-pi`（OMP）兼容模式不满足能力、历史未 `loaded`、源正在 `isCompacting` 或 `isNavigatingTree`；
-  - 已有未完成忙碌 Fork（第一阶段先维持一次只允许一个后台忙碌 Fork，但移出 `#withSessionCreation`，不阻塞其他会话的 `New`/`Resume`，同时诚实保留现有 `#startQueue`/`#historyQueue` 排队语义）。
+- Registry 在异步工作前登记操作，不长期持有新建锁。源会话仍可对话、停止回复、回答自身的扩展请求；禁止会导致源被替换或移除的操作。避免在等待中再次进入空闲 Fork。
+- `forkSnapshot.ts` 固定打开时的源长度，流式复制到最后完整换行，只重写 v3 首行的 id 与 cwd。私有副本 T 不使用 `.jsonl` 后缀，防止会话扫描误收。Windows 用受保护的 LocalAppData 目录，POSIX 用按 UID 隔离的临时目录。先登记归属再复制，启动前记录 PID 未知状态，启动后记录子 PID。仅清扫可证明已退出的归属；PID 登记窗口崩溃等无法判定的情况保留副本。
+- `ParallelFork` 在独立 Runtime 上打开 T，验证身份、加载完整历史并调用 Pi 原生 Fork。仅 `cancelled: false` 为确认提交，随后先读实时状态验证 B 的路径与身份，再命名和恢复模型。第一条消息分叉时 B 可能只有路径。失败不删除 Pi 的目标文件。B 未登记前用 `parentSession` 拒绝提前 Resume；T 删除后 Pi 写入的父路径不回填。
+- `pendingFork` 与 A 的待答请求分开显示，按源、操作与请求 ID 回答。取消基于源和操作 ID。首次启动限制见 §2.3；分叉前和重新绑定时的提问均由辅助实例接收答复。切走后不夺焦点。
 
-#### (b) 隔离临时快照 `T`（`apps/pi-client/src/host/forkSnapshot.ts`）
-- **为什么只用 `--session T`**：
-  - `SessionManager.open(T, customSessionDir)`（Pi `session-manager.js:664-674, 1388-1405`）按 `header.cwd` 或 `customSessionDir` 计算 `this.sessionDir`，因此 `T` 放在私有临时目录时，`createBranchedSession` 仍直接把目标 `B_file` 写进 A 的真实 `sessionDir`，且辅助进程 `P` 从始至终不打开 `S`。
-- **构造规则**：
-  1. 在运行 Pi 的 Host 私有目录下独占创建本次操作目录与文件 `T`（路径仅含随机操作 ID，**不含源会话标题或项目名**）；POSIX 使用 `0o700` 校验目录归属与权限，Windows 不得仅凭 `%TEMP%` 名称断言私有，须核验当前用户目录/独占创建边界。
-  2. **先写入归属元信息，再写入任何对话字节**：记录当前 Host `pid`（并在辅助 Pi 启动后补充其 `childPid`）与操作 ID，绝不写入 FrostPi 会话索引、日志或诊断导出。
-  3. 只读打开真实源文件 `S`，校验首行是受支持的 Pi 会话头（`type === "session"`、`version === 3`）且与预期源会话身份一致；固定本次打开时观测到的文件字节长度，流式复制到最后一条完整换行符 `\n` 之前（若末尾存在 A 并发追加中的不足一行残片，直接截断丢弃，绝不把残行当作已保存目标）。
-  4. **仅在 `T` 的首行改写两个字段**：`id` 改为新 `randomUUID()`（隔离按 `sessionId` 管理外部状态的扩展）；`cwd` 对齐为 A 的规范 `spawnCwd`。其余所有 entry 字节原样流式复制，FrostPi 不解析、不重建 Pi 的树/label/compaction。
-  5. 任意读取失败、格式不兼容、首行不匹配或源已更换立即中止并清理，**绝不回退到 `--session S`**。
-- **启动、提交边界与清理规则**：
-  1. `P` 经 `#startQueue` 启动 `--session T`；队列轮到时先复查 `cancelRequested || #disposed`，命中直接退出不拉起子进程。首次启动期间保留取消入口和有限的启动期限（当前 `SessionRuntime` 为 45 秒）。若收到阻塞式提问，提示 Pi 可能尚不能读取答复，不得把写入 stdin 视为用户选择已生效。取消或启动失败时停止 `P`、释放队列并清理 `T`（见 §2.3）。启动后核验 `P` 实际打开的是 `T` 与预期临时 `sessionId`。
-  2. **第一阶段保留 `P` 现有的 `loadHistory(true)` 与 `SessionRuntime.executeFork(entryId)` 预检**（确保选中 entry 在活动路径内且草稿图片取自权威投影，不在止血补丁中重写历史和附件逻辑；后续视大文件性能证据再单独优化）。
-  3. **精确提交判定**：Pi 的 `fork` RPC 即使返回 `success: true`，结果仍可能带 `cancelled: true`（见 [SessionRuntime.ts](../../../apps/pi-client/src/core/sessions/SessionRuntime.ts#L654-L661)）。**只有明确返回 `cancelled: false` 才算已提交**；明确返回 `cancelled: true` 走未提交清理。若发出 `fork` 后失联、超时或被停止，无法证明磁盘没有产物，绝不擅删任何目标文件。一旦已提交，提交结果优先于迟到的取消请求；即便尚未登记入列表也要做好收尾。
-  4. **先 `getState()` 核验目标，再 `reconcileFork`**：提交后必须先向 `P` 调 `getState()` 核验新的 `sessionFile` 与 `sessionId` 均已独立于 `S` 和 `T`、且 `B_file` 不在待删临时目录内，**严禁使用缓存的 `T` 身份或先调用 `set_session_name` 再核验**（当前 `reconcileFork` 第一步就是 `api.setSessionName`，必须前置校验）。注意首条消息 U1 分叉时 `B_file` 仅有独立路径、磁盘可能尚无实体文件，不能以 `existsSync(B_file)` 作为通用成功条件。
-  5. **全路径清理与异常退出回收**：
-     - 清理必须覆盖所有分支：快照写到一半失败、排队取消、启动失败、历史加载失败、预检失败、扩展否决、目标核验失败、`reconcileFork` 失败、用户取消以及 `Registry.dispose()`。
-     - 成功提交并经 `getState()` 确认 `P` 已离开 `T` 后立即释放本次临时目录；未提交分支则先 `P.stop()` 再删 `T`。删除失败仅记脱敏错误类别（不输出含路径的原始 `fs` 异常文本），且不得把已成功 Fork 伪装成失败。
-     - 异常退出遗留回收：仅在下次安全启动时清扫本应用私有父目录下带合法归属元信息、且**确认 Host PID 与辅助 Pi PID（若有）均已退出**的目录；权限不足或状态不确定时一律按“可能存活”跳过，绝不盲扫公共临时目录或仅凭 mtime 删除；不承诺崩溃瞬间零残件。
-  6. **注册与焦点保护**：只有 `reconcileFork` 成功且结果可用时才将 B 以 Provisional 登记入 `#runtimes`/`#records` 并调用 `onSessionOpened(forkId, sourceId)`（Desktop 保留原 Project 归属）。若用户期间已切走，**不仅 Registry 不切换 `#activeSessionId`，`WebviewActionDispatcher`（[WebviewActionDispatcher.ts](../../../apps/pi-client/src/host/bridge/WebviewActionDispatcher.ts#L288-L319)）也须检查焦点/来源上下文，避免无条件打开新标签页抢焦点**（Phase 1 负责焦点策略，原 PR `#40` 同组开页仅负责新开结果标签页的列位置）。提交后若 `reconcileFork` 失败，不删 `B_file`，明确告知“分叉已创建但未能打开”，不报作“已取消”。
+### 1.3 进行中消息定位
 
-#### (c) 复用现有 Webview 卡片、独立 `pendingFork` 模型与 Phase 1 桥接更新
-- 辅助进程 `P` 继续由自身的 `ExtensionUiCoordinator` 持有待答请求与 `timeout` 定时器。就绪后，`session_before_fork` 和 `session_start(reason: "fork")` 的提问都走同一条回答路径。后者发生在 Pi 切换会话后、`fork` RPC 返回前，此时 `P` 仍未登记为正式会话。
-- `SessionViewModel` 新增独立的只读字段 `pendingFork?: PendingProcessForkView`（含 `operationId`、`phase`、`targetKey`、`pendingExtensionUi: PendingExtensionUiView[]`），**不把 `P` 的请求混入 A 自身的 `pendingExtensionUi`**；但 `SessionSummaryView.requiresUserInput`（`SessionRegistry.snapshot()`，驱动侧栏提示红点、后台通知及 Desktop `waitingSessionIds`）应计算为 `view.pendingExtensionUi.length > 0 || (pendingFork?.pendingExtensionUi.length ?? 0) > 0`，确保用户切走时仍能收到后台 Fork 待答提醒。
-- `SessionInteraction.svelte`（**包括常规视图与 `{#if review}` 批注审查分支**，保持“批注审查绝不隐藏阻塞式宿主扩展 UI”的既有契约）与 `ExtensionUiHost.svelte` 复用现有 `ExtensionUiRequestCard.svelte` 渲染 `session.pendingFork.pendingExtensionUi`（标注“并行 Fork”，并支持透传 `operationId` 以区别于普通请求），同时在操作区提供绑定到 `operationId` 的 **Cancel Fork** 入口（页面/标签页重建后自动从 Host 视图恢复，不含宿主重启恢复）。
-- **Phase 1 即更新 `webviewToHost` 协议、`bridgeVersion` 与 `webview-bridge.SPEC.md`**（不等 Phase 2）：
-  - `cancelFork` 须统一携带 `(sessionId, operationId)`（当前 [webviewToHost.ts](../../../apps/pi-client/src/shared/bridge/webviewToHost.ts#L131) 仅有 `sessionId`）：空闲 `#forkOperation` 同样分配 `operationId` 并暴露给 `Composer.svelte`（L255 空闲 Cancel Fork），忙碌 `#processForks` 经 `session.pendingFork.operationId` 传出，防止旧页面迟到的取消停掉下一次 Fork；
-  - 辅助进程扩展 UI 回答显式携带 `(sessionId, operationId, requestId, response)`（不靠字符串前缀猜测），Host 严格校验三者匹配且请求仍在 `P` 待答队列中（`respondQuestion` 不受影响，因辅助进程 `P` 永不执行 Agent 轮次）。
-- **冲突操作保护**：
-  - 区分 A 的 `abort`（Stop response，不取消 `P`）与 `stopSession`（Stop Pi process，忙碌 Fork 期间阻塞）；取消 Fork 不中断 A。
-  - 忙碌 Fork 进行中，对 A 的 `closeSession`、`deleteSession`、`stopSession`、`retrySession`、`restartAllSessions`、`/new`、切分支均阻塞提示先取消或等待，且在确认对话框返回后再次校验并发状态。
+仅收到 `message_start` 不够。Pi 发出用户 `message_end` 后同步追加 entry，FrostPi 仅在交付顺序完整、对应气泡与交付内容一致时标记 `forkEligible`。内容仅用于拒绝不一致，不用于选取目标。缺口、队列恢复或无法对齐的用户事件会暂停实时定位，等待下一次可靠对账。
 
-### 1.3 进行中消息定位（Phase 2：交付 `#36`，点击时只读 FIFO 定位）
-
-- **不改变常规流式刷新节奏，不推进 `#entries.cursor`，不触发流式期全量替换**。
-- `ConversationProjection` 仅在 `#markLiveTurnEligible`（Pi 已发出该用户消息事件；注意**资格表示 Pi 已发出 user 事件，不等于已确认落盘**）时给该 `userMessage` 标记 `forkEligible: true`；对账采纳真实 `sourceEntryId` 后清除。
-- `webviewToHost.ts` 的 `forkMessage` 在 Phase 2 扩展为 `{ entryId: string } | { messageId: string }`（与 `#39`/`#40` 解耦）。
-- 点击 `messageId` 时，先在 `SessionRegistry.forkMessage` 同步防重并登记操作，再执行只读定位：
-  1. 同步捕获源实例引用、投影代次、`baseLeafId = #entries.leafId`、`cursor = #entries.cursor`、目标在 `#eligibleLiveTurnIds` 有效序列中的 0-based 下标 `k` 及序列快照；若此时已因对账拥有 `sourceEntryId`，直接采用。
-  2. 只读调用 `api.getEntries(cursor)`，用 `SessionEntryState` 的活动路径接续校验提取新增 `user` entry，取下标 `k` 对应的候选 entry。
-  3. 异步返回后**复核源实例、投影代次、游标与合格队列未发生漂移**；若中途已发生正常对账，允许按原 view id 重新读取已采纳的 `sourceEntryId`；若 `k` 尚未落盘、分支跳转、路径无法接续、新增持久化用户数与合格队列不一致或检测到未对齐的外部扩展注入用户消息，**一律拒绝**（同时间戳本身不必拒绝，由 FIFO 区分；数量相等本身亦不作为唯一性证明，绝不按时间戳或文本猜）。Phase 2 若未通过全部竞态验证则暂不放开无 ID 气泡入口，不阻塞 Phase 1。
-
----
+点击时在源 Runtime 只读查询 `get_entries(cursor)`，要求全部增量组成接续原叶的单一有序路径，按交付序号选取用户 entry。进程、会话、历史索引或交付队列漂移时拒绝，请用户重试。查找不推进游标、不改变常规流式刷新频率。
 
 ## 2. 已验证的证据边界（锚定版本与范围）
 
@@ -89,6 +47,12 @@
 - **最小对照**：Windows 上运行真实 `runRpcMode`，用模拟 Session 在首次绑定和 Fork 重新绑定时分别调用 `uiContext.confirm`（超时 1 秒）。客户端两次都立即回复 `confirmed: true`。首次约 1007 ms 后返回默认值 `false`，重新绑定约 1 ms 后返回 `true`。只验证了 RPC 收发顺序，未覆盖真实扩展、Registry 或 GUI。
 - **适用范围**：维护者接受首次启动受阻时本次 Fork 可失败。不能仅凭收到早期请求就断言扩展一定在等待；保留正常启动机会，不自动作答、不无限延长启动期限。若上游改为先监听 stdin，再复核该例外。
 
+### 2.4 已接入产品代码的验证
+
+Windows、Pi 1.11.0、`feat/live-message-fork@73b2bb2`：`parallelFork.real.test.ts` 通过 6 项。使用真实 Registry、Runtime、RPC 和合成扩展，替换网络模型与原生界面。验证 B 在 A 仍流式输出时完成回答、旧叶退出写入不改变 A、删副本后重开、扩展否决、启动阻塞取消、首次提问带图片且 B 尚无实体文件、从正在回复的提问直接分叉。重新绑定时确认目标已出现并拒绝重复 Resume。
+
+受控子进程另验证同内容同时间戳、steer、未落盘、额外用户 entry、分支偏移与对账竞态。真实 Pi 下的 GUI 体验和跨平台回收不能由这些结果推断。
+
 ## 3. 已排除路线与继续有效的因果记录
 
 | 被排除方案 | 排除原因（防止后续重复踩坑） |
@@ -103,13 +67,8 @@
 
 ---
 
-## 4. 实现与合入前待补验项
+## 4. 合入前待补验项
 
-1. **生产级流式快照拷贝**：大文件、并发追加末尾半行截断、首行改写与 Windows 文件访问表现。
-2. **首条消息 U1 + 图片附件**：在 Phase 1 保留预加载与 Phase 2 实时定位下的端到端验证。
-3. **归属校验与崩溃清理**：活窗口与存活 `P` 绝不被清扫；崩溃遗留（宿主与子进程均退出）下次安全启动可回收；删除失败日志不含路径。
-4. **完整 `pendingFork` UI 与并发控制**：用真实扩展分别验证首次启动受阻时的提示、取消与启动超时清理，以及就绪后分叉确认和重新绑定时的回答/否决/`timeout`/多行 `editor`；`(sourceId, operationId)` 乱序取消；A 在 U2 等待期间 settle 后再次点击 A 防重入；`New`/`Resume` 切走后再完成不抢焦点；关闭/重开标签页恢复 Cancel Fork；共享启动队列不被启动期扩展 UI 长期卡死。
-5. **合成 `sessionId` 隔离测试**：用合成扩展分别记录 A 与辅助实例的 `sessionId`，验证二者隔离且辅助退出不触发 A 身份清理。
-6. **Phase 2 `#36` 竞态验证**：同时间戳 `[e1, e2]`、被拒输入、steer、扩展插入未对齐用户消息、点击与 `agent_settled` 对账竞态。
-7. **目标文件提前可见（待验证）**：若分叉前缀已有对话，Pi 的 `createBranchedSession` 可在 `fork` RPC 返回前写出 B。用扩展在 `session_start(reason: "fork")` 暂停，检查 `SessionCatalog.discoverPiSessions` 能否发现 B，以及 `SessionRegistry.#openSession` 能否在 B 登记前再次打开它。若能复现，防止同一目标被两个进程同时打开，不阻塞无关会话的 Resume。
-8. **实机双端验收**：真实 VS Code（侧栏 + Session Tab）与 Desktop（Project 归属 + 切换视图）手动回归。
+1. VS Code 侧栏与 Session Tab、Desktop 真实窗口：切换、焦点、Project 归属、重建页面后取消及扩展交互。
+2. Windows 已测实际 ACL 与受控 PID 回收；POSIX 权限及完整宿主崩溃重启、排队取消和初始化故障的组合仍需补验。
+3. 真实 Pi 已测确认、否决与启动阻塞取消。真实扩展的多行编辑、自动超时与运行中 steer 等交叉场景尚未逐一实测。

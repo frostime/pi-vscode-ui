@@ -21,7 +21,7 @@
     !["ready", "running"].includes(session.status) || session.isCompacting || forkInProgress || session.isNavigatingTree
     || session.historyStatus !== "loaded",
   );
-  const forkTarget = $derived(session.pendingFork?.targetKey ?? (session.isForking ? forkRequest?.entryId : undefined));
+  const forkTarget = $derived(session.pendingFork?.targetKey ?? (session.isForking ? forkRequest?.targetKey : undefined));
   const copyText = $derived(rawMessageText(message.blocks));
   const sentAtLabel = $derived(formatMessageTimestamp(message.timestamp));
 </script>
@@ -35,7 +35,7 @@
         {#if block.type === "error"}<div class="inline-error">{block.text}</div>{/if}
       {/each}
     </div>
-    {#if copyText || message.sourceEntryId}
+    {#if copyText || message.sourceEntryId || message.forkEligible}
       <div class="message-actions">
         {#if sentAtLabel}
           <time
@@ -63,6 +63,8 @@
             <span class="codicon codicon-source-control" aria-hidden="true"></span>
             <span>Branch here</span>
           </button>
+        {/if}
+        {#if message.sourceEntryId || message.forkEligible}
           <button
             type="button"
             aria-label="Fork session from this message"
@@ -71,7 +73,7 @@
             onclick={() => requestMessageFork(session, message)}
           >
             <span class="codicon codicon-git-branch" aria-hidden="true"></span>
-            <span>{forkTarget === message.sourceEntryId ? "Forking…" : "Fork"}</span>
+            <span>{forkTarget && (forkTarget === message.sourceEntryId || forkTarget === message.id) ? "Forking…" : "Fork"}</span>
           </button>
         {/if}
       </div>
