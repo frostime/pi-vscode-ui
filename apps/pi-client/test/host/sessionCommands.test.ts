@@ -523,6 +523,74 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(view(sessionId).isStreaming).toBe(true);
       await registry.abort(sessionId);
     });
+
+    it("publishes session-tree availability on a busy Fork result and supports branching and switching immediately", async () => {
+      const fixture = await host();
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      await fixture.converse(source, "third");
+      const entryOf = (sessionId: string, text: string) => view(sessionId).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === text) ? [item.userMessage.sourceEntryId] : [])[0];
+      const third = entryOf(source, "third")!;
+      await registry.sendPrompt(source, "hold", []);
+      await fixture.waitFor(() => view(source).isStreaming);
+
+      const result = await registry.forkMessage(source, third, "preserve-sidebar-selection");
+      const forkId = result.forkSessionId!;
+
+      expect(view(forkId).sessionTreeAvailable).toBe(true);
+      expect(view(forkId).commands.map((command) => command.name)).toContain("reload");
+      expect(view(forkId).commands.map((command) => command.name)).not.toContain("frostpi.session-tree");
+
+      // Branch from an existing prompt in B without restarting, /reload, or Check Pi Integration.
+      const secondInFork = entryOf(forkId, "second")!;
+      fixture.quickPicks.push((items) => items.find((item) => item.label.includes("No summary")));
+      await expect(registry.branchHere(forkId, secondInFork, false)).resolves.toEqual({ cancelled: false });
+      expect(userPrompts(view(forkId))).toEqual(["first"]);
+      expect(view(forkId).composerSeed).toMatchObject({ text: "second" });
+
+      // Continue on the alternate branch, then switch back to the earlier branch in B.
+      await fixture.converse(forkId, "alternate second");
+      const branchControl = view(forkId).conversationItems.find((item) => item.type === "branchControl");
+      expect(branchControl).toMatchObject({ type: "branchControl", pathCount: 2 });
+      fixture.quickPicks.push(
+        (items) => items.find((item) => item.label.includes("$(git-branch)")),
+        (items) => items.find((item) => item.label.includes("No summary")),
+      );
+      await expect(registry.switchBranch(forkId, branchControl!.type === "branchControl" ? branchControl.branchPointId : null, false))
+        .resolves.toEqual({ cancelled: false });
+      expect(userPrompts(view(forkId))).toEqual(["first", "second"]);
+
+      await registry.abort(source);
+    });
+
+    it.each([
+      { label: "without bundled adapter", args: [] as string[], options: { adapters: false } },
+      { label: "when bundled adapter fails to load", args: ["--adapters-not-loaded"], options: undefined },
+    ])("does not report session-tree availability on a busy Fork $label", async ({ args, options }) => {
+      const fixture = await host(args, options);
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      const second = view(source).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === "second") ? [item.userMessage.sourceEntryId] : [])[0]!;
+      await registry.sendPrompt(source, "hold", []);
+      await fixture.waitFor(() => view(source).isStreaming);
+
+      const result = await registry.forkMessage(source, second, "preserve-sidebar-selection");
+      const forkId = result.forkSessionId!;
+      const firstInFork = view(forkId).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.sourceEntryId ? [item.userMessage.sourceEntryId] : [])[0]!;
+
+      expect(view(forkId).sessionTreeAvailable).toBe(false);
+      fixture.quickPicks.push((items) => items.find((item) => item.label.includes("No summary")));
+      await expect(registry.branchHere(forkId, firstInFork, false)).rejects.toThrow("Session tree navigation is unavailable");
+
+      await registry.abort(source);
+    });
   });
 
   describe("close, stop and delete", () => {

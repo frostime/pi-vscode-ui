@@ -735,13 +735,14 @@ export class SessionRuntime {
     const [entryData, stats, commands] = await Promise.all([
       api.getEntries(),
       api.getSessionStats().catch(() => undefined),
-      api.getCommands().catch(() => undefined),
+      this.#runtimeCapabilities().slashCommands ? api.getCommands().catch(() => undefined) : Promise.resolve(undefined),
     ]);
     this.#viewState.resetForNewConversation(name);
     this.#viewState.applyState(state);
+    // Discover bundled adapters before #replacePersistedEntries publishes sessionTreeAvailable.
+    if (commands) this.#viewState.setCommands(this.#visibleCommands(commands));
     this.#replacePersistedEntries(entryData.entries, entryData.leafId, forkCheckpoint);
     if (stats) this.#viewState.updateStats(stats);
-    if (commands) this.#viewState.setCommands(this.#visibleCommands(commands));
     this.#viewState.setComposerSeed(composerSeed);
     this.#viewState.setForking(false);
     this.#notifyChange();
