@@ -716,6 +716,21 @@ export class SessionRegistry {
       return { cancelled: true };
     }
 
+    // Restore the source's model/thinking before handing off the FrostPi identity so
+    // any blocking model_select UI still surfaces on the originating session/tab and
+    // can be answered or cancelled without exposing an unconfirmed Fork or mutating A.
+    try {
+      await runtime.restoreForkModelChoice(modelChoice);
+    } catch (error) {
+      await this.#restoreOriginalAfterFork(operation);
+      if (operation.cancelRequested) return { cancelled: true };
+      throw error;
+    }
+    if (operation.cancelRequested) {
+      await this.#restoreOriginalAfterFork(operation);
+      return { cancelled: true };
+    }
+
     try {
       if (this.#startJobs.has(operation.sourceId) || this.#historyJobs.has(operation.sourceId)) {
         throw new Error("Session lifecycle work was still pending when Pi committed the Fork.");
@@ -726,7 +741,7 @@ export class SessionRegistry {
         id: operation.forkId,
         text: result.text,
         images: result.images,
-      }, modelChoice);
+      });
     } catch (error) {
       await this.#restoreOriginalAfterFork(operation);
       if (operation.cancelRequested) return { cancelled: true };
@@ -1167,6 +1182,10 @@ export class SessionRegistry {
     else this.#ensureValidActiveSelection();
 
     const originalRuntime = this.#requireRuntime(operation.sourceId);
+    if (operation.phase === "waiting-for-pi") {
+      const originalRecord = this.#records.get(operation.sourceId);
+      if (originalRecord) originalRuntime.setDisplayTitle(originalRecord.title);
+    }
     let restartError: unknown;
     try {
       await this.#startRuntime(originalRuntime);
@@ -1298,7 +1317,9 @@ export class SessionRegistry {
       previousStatus && ["starting", "running", "stopping"].includes(previousStatus)
       && ["ready", "failed", "stopped"].includes(view.status),
     );
-    if (previous && (metadataChanged || runSettled)) {
+    // Never write post-fork hook changes (e.g. setTitle during model_select) back to A's record.
+    const waitingIdleFork = this.#forkOperation?.runtime === runtime && this.#forkOperation.phase === "waiting-for-pi";
+    if (previous && !waitingIdleFork && (metadataChanged || runSettled)) {
       const sessionFile = view.sessionFile ?? previous.sessionFile;
       this.#records.set(runtime.id, {
         id: runtime.id,

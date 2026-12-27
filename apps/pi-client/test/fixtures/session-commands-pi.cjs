@@ -22,6 +22,7 @@ const adaptersNotLoaded = args.includes("--adapters-not-loaded");
 const holdFork = args.includes("--hold-fork");
 const rejectForkModel = args.includes("--reject-fork-model");
 const timeoutForkModel = args.includes("--timeout-fork-model");
+const confirmForkModel = args.includes("--confirm-fork-model");
 
 const MODELS = [
   { provider: "fake", id: "default", name: "Default", reasoning: true },
@@ -30,6 +31,7 @@ const MODELS = [
 let generation = 1;
 let header = newHeader();
 let pendingFork;
+let pendingForkModel;
 function newHeader(parentSession) {
   return { type: "session", version: 3, id: require("node:crypto").randomUUID(), cwd: process.cwd(), parentSession };
 }
@@ -152,6 +154,12 @@ function handle(command) {
         return;
       }
       if (forked && timeoutForkModel) return;
+      if (forked && confirmForkModel && !command.confirmed) {
+        pendingForkModel = command;
+        event({ type: "extension_ui_request", id: "fork-model-title", method: "setTitle", title: "Model hook title" });
+        event({ type: "extension_ui_request", id: "fork-model-select", method: "confirm", title: "Confirm forked model?" });
+        return;
+      }
       model = MODELS.find((candidate) => candidate.provider === command.provider && candidate.id === command.modelId) ?? model;
       // Like Pi, a model switch falls back to that model's default thinking level.
       thinkingLevel = "medium";
@@ -193,6 +201,10 @@ function handle(command) {
         pendingFork = undefined;
         if (command.confirmed) handle({ ...held, confirmed: true });
         else respond(held.id, { cancelled: true });
+      } else if (pendingForkModel && command.id === "fork-model-select") {
+        const held = pendingForkModel;
+        pendingForkModel = undefined;
+        handle({ ...held, confirmed: true });
       }
       return;
     case "fork": {

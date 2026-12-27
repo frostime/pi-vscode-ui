@@ -344,6 +344,84 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source]);
       expect(view(source)).toMatchObject({ status: "ready", sessionFile: sourceFile });
     });
+
+    it("surfaces a blocking model_select prompt on the originating idle Session Tab without exposing B or mutating A", async () => {
+      const fixture = await host(["--confirm-fork-model"]);
+      const { registry, view, waitFor } = fixture;
+      const source = await fixture.startSession();
+      await registry.rename(source, "Source tab");
+      await fixture.converse(source, "retry this");
+      await registry.setModel(source, "fake", "other");
+      await registry.setThinkingLevel(source, "high");
+      const sourceFile = view(source).sessionFile!;
+      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
+      expect(entry).toBeDefined();
+      const sidebarSession = await fixture.startSession();
+      expect(registry.activeSessionId).toBe(sidebarSession);
+
+      const fork = registry.forkMessage(source, entry!, "preserve-sidebar-selection");
+      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "fork-model-select"));
+
+      // While model_select waits, the prompt is answerable on the originating tab (source),
+      // B is not yet registered, A's persisted record stays untouched, and prompts stay blocked.
+      expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source, sidebarSession]);
+      expect(view(source).isForking).toBe(true);
+      expect(view(source).forkOperationId).toEqual(expect.any(String));
+      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
+        title: "Source tab",
+        sessionFile: sourceFile,
+      });
+      await expect(registry.sendPrompt(source, "too early", [])).rejects.toThrow("Wait for the current session Fork");
+
+      await registry.respondExtensionUi(source, "fork-model-select", { confirmed: true });
+      const result = await fork;
+      expect(result).toEqual({ cancelled: false, forkSessionId: expect.any(String) as string });
+      expect(registry.activeSessionId).toBe(sidebarSession);
+      expect(view(result.forkSessionId!)).toMatchObject({
+        title: "Fork: Source tab",
+        status: "ready",
+        isForking: false,
+        model: { provider: "fake", id: "other" },
+        thinkingLevel: "high",
+        composerSeed: { text: "retry this" },
+      });
+      expect(view(result.forkSessionId!).sessionFile).not.toBe(sourceFile);
+      expect(view(source)).toMatchObject({ status: "stopped", title: "Source tab" });
+      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
+        title: "Source tab",
+        sessionFile: sourceFile,
+      });
+    });
+
+    it("cancels cleanly and restores A when cancelled during a blocking idle Fork model_select prompt", async () => {
+      const fixture = await host(["--confirm-fork-model"]);
+      const { registry, view, waitFor } = fixture;
+      const source = await fixture.startSession();
+      await registry.rename(source, "Keep title");
+      await fixture.converse(source, "retry this");
+      await registry.setModel(source, "fake", "other");
+      const sourceFile = view(source).sessionFile!;
+      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
+      expect(entry).toBeDefined();
+
+      const fork = registry.forkMessage(source, entry!, "preserve-sidebar-selection");
+      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "fork-model-select"));
+
+      await registry.cancelFork(source, view(source).forkOperationId!);
+      await expect(fork).resolves.toEqual({ cancelled: true });
+
+      expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source]);
+      expect(view(source)).toMatchObject({
+        status: "ready",
+        title: "Keep title",
+        sessionFile: sourceFile,
+        pendingExtensionUi: [],
+      });
+      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
+        title: "Keep title",
+        sessionFile: sourceFile,
+      });
+    });
   });
 
   describe("Fork during a reply", () => {
@@ -554,12 +632,13 @@ describe("Host slash commands through the real Registry and child-process path",
       // Continue on the alternate branch, then switch back to the earlier branch in B.
       await fixture.converse(forkId, "alternate second");
       const branchControl = view(forkId).conversationItems.find((item) => item.type === "branchControl");
-      expect(branchControl).toMatchObject({ type: "branchControl", pathCount: 2 });
+      if (branchControl?.type !== "branchControl") throw new Error("Expected a branch control");
+      expect(branchControl.pathCount).toBe(2);
       fixture.quickPicks.push(
         (items) => items.find((item) => item.label.includes("$(git-branch)")),
         (items) => items.find((item) => item.label.includes("No summary")),
       );
-      await expect(registry.switchBranch(forkId, branchControl!.type === "branchControl" ? branchControl.branchPointId : null, false))
+      await expect(registry.switchBranch(forkId, branchControl.branchPointId, false))
         .resolves.toEqual({ cancelled: false });
       expect(userPrompts(view(forkId))).toEqual(["first", "second"]);
 

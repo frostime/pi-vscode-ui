@@ -727,6 +727,11 @@ export class SessionRuntime {
     }
   }
 
+  /** Restores the source's model and thinking choice on the forked Pi session without mutating the view. */
+  async restoreForkModelChoice(modelChoice: ModelChoice): Promise<void> {
+    await keepForkModelChoice(this.#requireApi(), modelChoice);
+  }
+
   async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice?: ModelChoice): Promise<void> {
     const api = this.#requireApi();
     await api.setSessionName(name);
