@@ -252,9 +252,12 @@
       <div class="composer-toolbar-right">
         <span class="send-hint">{session.composerSendOnEnter ? "↵" : "Ctrl ↵"}</span>
         {#if session.isForking}
-          <button class="send-button stop-button" type="button" aria-label="Cancel Fork" title="Cancel Fork and restore the original session" onclick={() => postToHost({ type: "cancelFork", sessionId: session.id })}>
-            <span class="codicon codicon-debug-stop"></span>
-          </button>
+          {@const operationId = session.forkOperationId}
+          {#if operationId}
+            <button class="send-button stop-button" type="button" aria-label="Cancel Fork" title="Cancel Fork and restore the original session" onclick={() => postToHost({ type: "cancelFork", sessionId: session.id, operationId })}>
+              <span class="codicon codicon-debug-stop"></span>
+            </button>
+          {/if}
         {:else if session.isStreaming || session.isCompacting}
           {#if canSend}
             <StreamingSendButton

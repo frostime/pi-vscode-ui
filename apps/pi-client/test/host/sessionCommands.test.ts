@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { PiRpcConnection } from "@frostime/pi-rpc";
@@ -383,6 +383,44 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(userPrompts(view(sessionId))).toEqual(["first", "second", "hold"]);
     });
 
+    it("isolates a helper's questions, identity and file even after the source settles and the user switches away", async () => {
+      const fixture = await host(["--confirm-fork"]);
+      const { registry, view, waitFor } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      const last = view(source).conversationItems.at(-1)!;
+      if (last.type !== "turn") throw new Error("Expected a second turn");
+      const entryId = last.userMessage!.sourceEntryId!;
+      await registry.sendPrompt(source, "hold", []);
+      await waitFor(() => view(source).isStreaming);
+      const fork = registry.forkMessage(source, entryId);
+      const op = view(source).pendingFork!.operationId;
+      await waitFor(() => view(source).pendingFork?.pendingExtensionUi.length === 1);
+      expect(view(source).pendingExtensionUi).toEqual([]);
+      expect(registry.snapshot().sessions[0]!.requiresUserInput).toBe(true);
+      await expect(registry.cancelFork(source, "stale")).rejects.toThrow();
+      await expect(registry.respondExtensionUi(source, "before-fork", { confirmed: true }, "stale")).rejects.toThrow();
+      await registry.abort(source);
+      await waitFor(() => !view(source).isStreaming);
+      await expect(registry.forkMessage(source, entryId)).rejects.toThrow();
+      await expect(registry.closeSession(source)).rejects.toThrow();
+      await expect(registry.startNewConversation(source)).rejects.toThrow();
+      await expect(registry.stopSession(source)).rejects.toThrow();
+      const other = await fixture.startSession();
+      const originalBytes = await readFile(view(source).sessionFile!);
+      await registry.respondExtensionUi(source, "before-fork", { confirmed: true }, op);
+      const result = await fork;
+      const target = view(result.forkSessionId!);
+      expect(registry.activeSessionId).toBe(other);
+      expect(view(source).pendingFork).toBeUndefined();
+      expect(target.sessionId).not.toBe(view(source).sessionId);
+      expect(await readFile(view(source).sessionFile!)).toEqual(originalBytes);
+      const header = JSON.parse((await readFile(target.sessionFile!, "utf8")).split("\n")[0]!) as { parentSession: string };
+      expect(header.parentSession).not.toBe(view(source).sessionFile);
+      expect(existsSync(header.parentSession)).toBe(false);
+    }, 20_000);
+
     it("loads a large session's full history in the second process before forking", async () => {
       const fixture = await host();
       const { registry, view } = fixture;
@@ -457,14 +495,15 @@ describe("Host slash commands through the real Registry and child-process path",
       const { registry, view } = fixture;
       const { sessionId, sourceFile, trashed, fork } = await heldFork(fixture);
 
-      await registry.cancelFork(sessionId);
+      const { operationId } = view(sessionId).pendingFork!;
+      await registry.cancelFork(sessionId, operationId);
 
       await expect(fork).resolves.toEqual({ cancelled: true });
       expect(registry.snapshot().sessions.map((session) => session.id)).toEqual([sessionId]);
       expect(trashed).toEqual([]);
       expect(existsSync(sourceFile)).toBe(true);
       expect(view(sessionId).isStreaming).toBe(true);
-      await expect(registry.cancelFork(sessionId)).rejects.toThrow("No Fork operation is active for this session.");
+      await expect(registry.cancelFork(sessionId, operationId)).rejects.toThrow("No Fork operation is active for this session.");
       await registry.abort(sessionId);
       await fixture.waitFor(() => !view(sessionId).isStreaming);
       expect(userPrompts(view(sessionId))).toEqual(["first", "second", "hold"]);

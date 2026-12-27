@@ -4,7 +4,7 @@ description: Product features, owning code, and nearest contracts.
 scope:
   - apps/**
   - packages/**
-updated: 2026-12-14
+updated: 2026-12-27
 ---
 
 # Feature → Code Map
@@ -22,7 +22,7 @@ Use this map to locate a feature's source and nearest contract. Paths are worksp
 
 - Shared Git worktree discovery: `apps/pi-client/src/host/sessions/SessionWorkingDirectories.ts`; history scan/picker: `apps/pi-client/src/host/catalog/`.
 - Tree interaction: `apps/pi-client/src/host/pickers/SessionTreePicker.ts`; tree projection/private bridge: `apps/pi-client/src/core/sessions/tree/`.
-- Fork of a busy session in a second Pi process: `SessionRegistry.#forkInNewProcess`.
+- Busy Fork: `SessionRegistry.#forkInNewProcess` admits and publishes the result; `apps/pi-client/src/host/ParallelFork.ts` owns the helper lifecycle, `forkSnapshot.ts` the private copy and recovery.
 - Model-selection flags dropped on resume: `apps/pi-client/src/core/configuration/resumeLaunchArguments.ts`.
 - Closing a session with its editor tab: `SessionPanelManager.onDidCloseTab` and `SessionWebviewCoordinator`.
 - Stopping a session while keeping it listed, and deleting it with Pi's file: `SessionRegistry.stopSession` and `deleteSession`; the trash is `ClientHost.moveToTrash`.

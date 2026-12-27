@@ -322,7 +322,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const requiresExitConfirmation = (): boolean => registry.snapshot().sessions.some((session) => {
     const view = registry.sessionView(session.id);
     return session.requiresUserInput || ["queued", "starting", "running", "stopping"].includes(session.status)
-      || Boolean(view?.isStreaming || view?.isCompacting || view?.isForking || view?.isNavigatingTree);
+      || Boolean(view?.isStreaming || view?.isCompacting || view?.isForking || view?.pendingFork || view?.isNavigatingTree);
   });
 
   let disposal: Promise<void> | undefined;
