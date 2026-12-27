@@ -8,6 +8,7 @@
 
 ## 目录内容
 
+- [R3 交接](handover/R3-ready-for-gui-acceptance.HANDOVER.md)：当前停点、已验证范围及双端实机验收入口。
 - [R1 修订记录](revisions/R1-snapshot-scope-and-fork-regressions.md)：追溯为何收缩快照管理范围、复审发现的回退及验证证据。
 - [R2 交接](handover/R2-fork-improvements-consolidation.HANDOVER.md)：已消费，仅追溯开发分支收拢和原始会话。
 - [safe-parallel-fork.TARGET-SPEC.md](safe-parallel-fork.TARGET-SPEC.md)：目标契约——用户问题、预期行为、范围红线、已确认的产品取舍、架构与 Pi 兼容约束、验收归属。
