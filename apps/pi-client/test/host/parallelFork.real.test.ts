@@ -13,6 +13,7 @@ import { userPrompts } from "../fixtures/sessionCommandsHost.js";
 // Opt in with an absolute path to the installed Pi dist/cli.js (exercised with Pi 1.11.0).
 const piCli = process.env.FROSTPI_REAL_PI_CLI;
 const forkEntryId = "00000003";
+const firstImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const sourcePrompt = "Hold the source reply";
 const sourceReply = "Source reply finished";
 const forkPrompt = "Answer in the fork";
@@ -130,6 +131,24 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
     await expectReply(sourceId, sourceReply);
     expect(await readFile(sourceFile, "utf8")).not.toContain("fork-probe-shutdown");
   }, 25_000);
+
+  it("restores the first prompt and its image before the new session has a file", async () => {
+    fork = registry.forkMessage(sourceId, "00000001");
+    const before = await waitForForkDialog("Confirm offline fork", "forking");
+    await registry.respondExtensionUi(sourceId, before.requestId, { confirmed: true }, before.operationId);
+    const rebound = await waitForForkDialog("Continue into fork", "forking");
+    expect(existsSync((await probeEvent("fork-start")).file)).toBe(false);
+    await registry.respondExtensionUi(sourceId, rebound.requestId, { confirmed: true }, rebound.operationId);
+    const target = view((await fork).forkSessionId!);
+    expect(userPrompts(target)).toEqual([]);
+    expect(target.composerSeed).toMatchObject({
+      text: "Earlier prompt", images: [{ dataUrl: `data:image/png;base64,${firstImage}` }],
+    });
+    await registry.sendPrompt(target.id, forkPrompt, []);
+    await expectReply(target.id, forkReply);
+    expect(existsSync(target.sessionFile!)).toBe(true);
+    await finishSource();
+  }, 30_000);
 
   it("forks the very prompt Pi is answering, without copying the partial reply", async () => {
     const source = view(sourceId);
@@ -314,7 +333,8 @@ function seedHistory(cwd: string, id: string): string {
     type: "message", id: `0000000${index + 1}`, parentId: index === 0 ? "0000000a" : `0000000${index}`, timestamp,
     message: {
       ...(index % 2 === 0 ? { role: "user" } : { role: "assistant", ...model, usage, stopReason: "stop" }),
-      content: [{ type: "text", text }], timestamp: time + index,
+      content: [{ type: "text", text }, ...(index === 0 ? [{ type: "image", mimeType: "image/png", data: firstImage }] : [])],
+      timestamp: time + index,
     },
   });
   return [
@@ -341,7 +361,7 @@ function record(event, ctx) {
 export default function (pi) {
   pi.registerProvider(model.provider, {
     baseUrl: "http://127.0.0.1:1", apiKey: "offline-only", api: model.api,
-    models: [{ id: model.model, name: "Offline Fork", reasoning: false, input: ["text"], cost: usage.cost, contextWindow: 64000, maxTokens: 512 }],
+    models: [{ id: model.model, name: "Offline Fork", reasoning: false, input: ["text", "image"], cost: usage.cost, contextWindow: 64000, maxTokens: 512 }],
     streamSimple(_model, context, options) {
       const stream = createAssistantMessageEventStream();
       void (async () => {
