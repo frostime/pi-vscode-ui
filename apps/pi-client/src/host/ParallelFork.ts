@@ -77,10 +77,9 @@ export class ParallelFork {
       });
       this.#snapshot = snapshot;
       await this.#queued("start", async () => {
-        await snapshot.markChildLaunching();
         signal.throwIfAborted();
         this.#phase = "starting";
-        await runtime.start(snapshot.file, undefined, (pid) => snapshot.recordChild(pid));
+        await runtime.start(snapshot.file, undefined, { parallelForkHelper: true });
       });
       const opened = runtime.view;
       if (opened.status !== "ready" || opened.sessionId !== snapshot.sessionId || !opened.sessionFile || !sameCanonicalPath(opened.sessionFile, snapshot.file)) {

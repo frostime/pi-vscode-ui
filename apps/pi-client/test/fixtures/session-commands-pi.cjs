@@ -75,6 +75,13 @@ function save() {
   if (file) fs.writeFileSync(file, [header, ...entries].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
 }
 
+function appendToFile(entry) {
+  const file = sessionFile();
+  if (!file) return;
+  if (fs.existsSync(file)) fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  else save();
+}
+
 if (resumedFile && fs.existsSync(resumedFile)) {
   // Pi initializes a new session at an explicitly opened empty path.
   const saved = fs.readFileSync(resumedFile, "utf8");
@@ -84,9 +91,10 @@ if (resumedFile && fs.existsSync(resumedFile)) {
 
 function append(message) {
   const id = `entry-${process.pid}-${generation}-${++sequence}`;
-  entries.push({ type: "message", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), message });
+  const entry = { type: "message", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), message };
+  entries.push(entry);
   leafId = id;
-  save();
+  appendToFile(entry);
   return id;
 }
 
@@ -228,9 +236,10 @@ function handle(command) {
     case "compact": {
       // Pi records a compaction as an entry on the active path.
       const id = `entry-${process.pid}-${generation}-${++sequence}`;
-      entries.push({ type: "compaction", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 });
+      const entry = { type: "compaction", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 };
+      entries.push(entry);
       leafId = id;
-      save();
+      appendToFile(entry);
       respond(id === undefined ? command.id : command.id, { summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 });
       return;
     }

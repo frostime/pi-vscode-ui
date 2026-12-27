@@ -189,7 +189,11 @@ export class SessionRuntime {
     this.#notifyChange();
   }
 
-  async start(sessionFile?: string, inheritedModel?: SessionModelReference, recordForkChild?: (pid: number) => Promise<void>): Promise<void> {
+  async start(
+    sessionFile?: string,
+    inheritedModel?: SessionModelReference,
+    options?: { parallelForkHelper?: boolean },
+  ): Promise<void> {
     if (this.#disposed) throw new Error("Session runtime is disposed");
     if (this.#starting) return this.#starting;
     if (this.#connection?.started) return;
@@ -198,7 +202,7 @@ export class SessionRuntime {
     this.#viewState.setHistoryStatus(sessionFile ? "queued" : "loaded");
     if (sessionFile) this.#entries.reset();
     else this.#entries.replace([], null);
-    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel, recordForkChild).finally(() => {
+    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel, options?.parallelForkHelper === true).finally(() => {
       this.#starting = null;
     });
     return this.#starting;
@@ -1002,7 +1006,7 @@ export class SessionRuntime {
     sessionFile: string | undefined,
     lifecycleVersion: number,
     inheritedModel?: SessionModelReference,
-    recordForkChild?: (pid: number) => Promise<void>,
+    parallelForkHelper = false,
   ): Promise<void> {
     this.#resetCompactionState();
     this.#abortRequested = false;
@@ -1011,7 +1015,7 @@ export class SessionRuntime {
 
     const configuration = this.#configurationProvider();
     const compatibilityProfile = runtimeCompatibilityProfile(configuration.runtimeCompatibility);
-    if (recordForkChild && (!compatibilityProfile.capabilities.fork || configuration.piArguments.some((arg) =>
+    if (parallelForkHelper && (!compatibilityProfile.capabilities.fork || configuration.piArguments.some((arg) =>
       /^(?:--(?:session|session-id|fork|continue|resume|no-session)|-[cr])(?:=|$)/.test(arg)))) {
       throw new Error("Parallel Fork requires Pi without session-selection arguments.");
     }
@@ -1122,11 +1126,7 @@ export class SessionRuntime {
     });
 
     try {
-      // start() spawns synchronously. Record snapshot ownership before waiting for startup hooks.
-      const startup = connection.start();
-      const pid = connection.pid;
-      let [state] = await Promise.all([startup, recordForkChild && pid ? recordForkChild(pid) : undefined]);
-      if (recordForkChild && !pid) throw new Error("Unable to identify the Fork process.");
+      let state = await connection.start();
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) {
         await connection.stop();
         return;
@@ -1155,7 +1155,7 @@ export class SessionRuntime {
       this.#notifyChange();
       // Never let an asynchronous stats/history refresh from the snapshot race
       // reconciliation of the real Fork or publish the snapshot's temporary path.
-      if (recordForkChild) {
+      if (parallelForkHelper) {
         const models = await this.refreshModels().catch(() => []);
         this.#conversation.setCacheModels(models.length ? models : state.model ? [state.model] : []);
       } else {

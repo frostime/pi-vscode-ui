@@ -13,23 +13,22 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 
 const sourceSessionId = "source-session";
 const onWindows = process.platform === "win32";
+const STALE_OFFSET_MS = 25 * 60 * 60 * 1000;
 let temp: string;
 let root: string;
 let sourceFile: string;
 let cwd: string;
 const header = { type: "session", version: 3, id: sourceSessionId, cwd: "old-workspace", timestamp: "2026-01-10", parentSession: "older-session.jsonl" };
-// Windows starts a real PowerShell child for each ACL check.
-const timeout = onWindows ? 30_000 : 5_000;
 
 beforeEach(async () => {
   temp = await fs.mkdtemp(join(tmpdir(), "frostpi-snapshot-test-"));
   sourceFile = join(temp, "private-project-session.jsonl");
   cwd = join(temp, "canonical-project");
-  const testRootName = `FrostPi-ForkSnapshots-test-${randomUUID()}`;
-  root = join(onWindows ? process.env.LOCALAPPDATA! : temp, testRootName);
+  root = join(temp, `FrostPi-ForkSnapshots-test-${randomUUID()}`);
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   vi.mocked(fs.open).mockReset();
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(temp, { recursive: true, force: true });
@@ -60,6 +59,12 @@ async function replaceOwner(file: string, update: Record<string, unknown>): Prom
   const ownerFile = join(dirname(file), "owner.json");
   const owner = JSON.parse(await fs.readFile(ownerFile, "utf8")) as Record<string, unknown>;
   await fs.writeFile(ownerFile, JSON.stringify({ ...owner, ...update }));
+}
+
+async function ageSnapshot(file: string, ageMs: number): Promise<void> {
+  const timestamp = new Date(Date.now() - ageMs);
+  await fs.utimes(join(dirname(file), "owner.json"), timestamp, timestamp);
+  await fs.utimes(file, timestamp, timestamp);
 }
 
 async function expectRemoved(file: string): Promise<void> {
@@ -99,7 +104,7 @@ describe("private Fork snapshot", () => {
     await snapshot.dispose();
     await snapshot.dispose();
     await expectRemoved(snapshot.file);
-  }, timeout);
+  });
 
   it.each([
     { version: 2, error: /supported Pi session header/ },
@@ -108,7 +113,7 @@ describe("private Fork snapshot", () => {
     await fs.writeFile(sourceFile, `${JSON.stringify({ ...header, ...mismatch })}\n`);
     await expect(create()).rejects.toThrow(error);
     expect(await fs.readdir(root)).toEqual([]);
-  }, timeout);
+  });
 
   it("rejects source replacement without returning a usable snapshot", async () => {
     const saved = `${JSON.stringify(header)}\n{"type":"original"}\n`;
@@ -121,7 +126,7 @@ describe("private Fork snapshot", () => {
     await expect(create()).rejects.toThrow(/session changed/);
     expect(await fs.readFile(old, "utf8")).toBe(saved);
     expect(await fs.readdir(root)).toEqual([]);
-  }, timeout);
+  });
 
   it("cancels an in-progress copy and never surfaces the supplied abort reason", async () => {
     await fs.writeFile(sourceFile, `${JSON.stringify(header)}\n`);
@@ -129,7 +134,7 @@ describe("private Fork snapshot", () => {
     await duringSourceRead(() => controller.abort(new Error(sourceFile)));
     await expect(create(controller.signal)).rejects.toMatchObject({ name: "AbortError", message: "Fork snapshot creation was cancelled." });
     expect(await fs.readdir(root)).toEqual([]);
-  }, timeout);
+  });
 
   it("rejects a non-file source and redacts filesystem failures", async () => {
     await fs.mkdir(sourceFile);
@@ -137,41 +142,100 @@ describe("private Fork snapshot", () => {
     await fs.rmdir(sourceFile);
     await expect(create()).rejects.toMatchObject({ message: "Unable to read the source session for Fork or write its private snapshot." });
     expect(await fs.readdir(root)).toEqual([]);
-  }, timeout);
+  });
 
-  it("refuses an existing root that does not prove privacy", async () => {
-    await fs.mkdir(root);
-    if (!onWindows) await fs.chmod(root, 0o755);
+  it("refuses a linked root or operation directory without following it, and enforces POSIX privacy", async () => {
     await fs.writeFile(sourceFile, `${JSON.stringify(header)}\n`);
+    const linkTarget = join(temp, "real-target");
+    await fs.mkdir(linkTarget);
+    await fs.writeFile(join(linkTarget, "keep.txt"), "keep");
+    await fs.symlink(linkTarget, root, onWindows ? "junction" : "dir");
     await expect(create()).rejects.toMatchObject({ message: "Unable to create a private Fork snapshot." });
-    expect(await fs.readdir(root)).toEqual([]);
-  }, timeout);
+    await expect(sweepForkSnapshots(root)).rejects.toMatchObject({ message: "Unable to inspect private Fork snapshots for cleanup." });
+    expect(await fs.readFile(join(linkTarget, "keep.txt"), "utf8")).toBe("keep");
+    await fs.rm(root, { recursive: true, force: true });
 
-  it("only sweeps verified ownership after both recorded processes exit", async () => {
+    if (!onWindows) {
+      await fs.mkdir(root, { mode: 0o755 });
+      await fs.chmod(root, 0o755);
+      await expect(create()).rejects.toMatchObject({ message: "Unable to create a private Fork snapshot." });
+      expect(await fs.readdir(root)).toEqual([]);
+    }
+  });
+
+  it.runIf(onWindows)("uses LOCALAPPDATA on Windows and rejects missing or relative values", async () => {
     await fs.writeFile(sourceFile, `${JSON.stringify(header)}\n`);
-    const snapshot = await create();
-    const pid = Number(execFileSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" }).trim());
+    const fakeLocalAppData = join(temp, "local-app-data");
+    await fs.mkdir(fakeLocalAppData);
+    const createDefault = () => createForkSnapshot({ sourceFile, sourceSessionId, cwd, signal: new AbortController().signal });
+
+    vi.stubEnv("LOCALAPPDATA", "");
+    await expect(createDefault()).rejects.toThrow(/LOCALAPPDATA/);
+    await expect(sweepForkSnapshots()).rejects.toThrow(/LOCALAPPDATA/);
+
+    vi.stubEnv("LOCALAPPDATA", "relative\\local");
+    await expect(createDefault()).rejects.toThrow(/LOCALAPPDATA/);
+
+    vi.stubEnv("LOCALAPPDATA", fakeLocalAppData);
+    const snapshot = await createDefault();
+    expect(dirname(dirname(snapshot.file))).toBe(join(fakeLocalAppData, "FrostPi-ForkSnapshots"));
+    await snapshot.dispose();
+    await expectRemoved(snapshot.file);
+  });
+
+  it("sweeps only verified stale copies whose host exited, respecting live and legacy PIDs", async () => {
+    await fs.writeFile(sourceFile, `${JSON.stringify(header)}\n`);
+    const deadPid = Number(execFileSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" }).trim());
+
+    const liveStale = await create();
+    await ageSnapshot(liveStale.file, STALE_OFFSET_MS);
+
+    const exitedFresh = await create();
+    await replaceOwner(exitedFresh.file, { hostPid: deadPid });
+
+    const exitedStale = await create();
+    await replaceOwner(exitedStale.file, { hostPid: deadPid });
+    await ageSnapshot(exitedStale.file, STALE_OFFSET_MS);
+
+    const wrongScope = await create();
+    await replaceOwner(wrongScope.file, { hostPid: deadPid, hostScope: "other-host" });
+    await ageSnapshot(wrongScope.file, STALE_OFFSET_MS);
+
+    const legacyLiveChild = await create();
+    await replaceOwner(legacyLiveChild.file, { hostPid: deadPid, childPid: process.pid });
+    await ageSnapshot(legacyLiveChild.file, STALE_OFFSET_MS);
+
+    const legacyUncertainChild = await create();
+    await replaceOwner(legacyUncertainChild.file, { hostPid: deadPid, childPid: null });
+    await fs.writeFile(join(dirname(legacyUncertainChild.file), "owner.next"), "{}");
+    await ageSnapshot(legacyUncertainChild.file, STALE_OFFSET_MS);
+
     const unrelated = join(root, randomUUID());
     await fs.mkdir(unrelated, { mode: 0o700 });
     await fs.writeFile(join(unrelated, "session.jsonl"), "unowned");
 
-    await sweepForkSnapshots(root);
-    expect(await fs.readFile(snapshot.file, "utf8")).toContain(snapshot.sessionId);
+    const linkedOpTarget = join(temp, "linked-op-target");
+    await fs.mkdir(linkedOpTarget);
+    await fs.writeFile(join(linkedOpTarget, "keep.txt"), "keep");
+    await fs.symlink(linkedOpTarget, join(root, randomUUID()), onWindows ? "junction" : "dir");
 
-    await snapshot.markChildLaunching();
-    await replaceOwner(snapshot.file, { hostPid: pid });
     await sweepForkSnapshots(root);
-    expect(await fs.readFile(snapshot.file, "utf8")).toContain(snapshot.sessionId);
 
-    await snapshot.recordChild(process.pid);
-    // A live helper protects its snapshot even after the Host has exited.
-    await replaceOwner(snapshot.file, { hostPid: pid });
-    await sweepForkSnapshots(root);
-    expect(await fs.readFile(snapshot.file, "utf8")).toContain(snapshot.sessionId);
-
-    await replaceOwner(snapshot.file, { childPid: pid });
-    await sweepForkSnapshots(root);
-    await expectRemoved(snapshot.file);
+    // Live host (even > 24h), fresh exited host (< 24h), wrong host scope, live legacy child, and unowned dirs stay.
+    expect(await fs.readFile(liveStale.file, "utf8")).toContain(liveStale.sessionId);
+    expect(await fs.readFile(exitedFresh.file, "utf8")).toContain(exitedFresh.sessionId);
+    expect(await fs.readFile(wrongScope.file, "utf8")).toContain(wrongScope.sessionId);
+    expect(await fs.readFile(legacyLiveChild.file, "utf8")).toContain(legacyLiveChild.sessionId);
     expect(await fs.readFile(join(unrelated, "session.jsonl"), "utf8")).toBe("unowned");
-  }, timeout);
+    expect(await fs.readFile(join(linkedOpTarget, "keep.txt"), "utf8")).toBe("keep");
+
+    // Exited host + stale (> 24h) is swept, including legacy childPid: null with owner.next.
+    await expectRemoved(exitedStale.file);
+    await expectRemoved(legacyUncertainChild.file);
+
+    await liveStale.dispose();
+    await exitedFresh.dispose();
+    await wrongScope.dispose();
+    await legacyLiveChild.dispose();
+  });
 });
