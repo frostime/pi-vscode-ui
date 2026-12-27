@@ -1,7 +1,7 @@
 ---
 title: Safe Parallel Fork｜双会话收口与 feat/fork-improvements 核查交接
 created: 2026-12-27T17:52:54+08:00
-consumed: false # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
+consumed: true
 ---
 
 ## Assume Reader

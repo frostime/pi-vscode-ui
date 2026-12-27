@@ -1,23 +1,33 @@
 # Safe Parallel Fork — Execution Plan
 
-关联文档：[safe-parallel-fork.TARGET-SPEC.md](safe-parallel-fork.TARGET-SPEC.md) | [safe-parallel-fork.METHOD.md](safe-parallel-fork.METHOD.md) | [Issue 草稿](drafts/github-issue-fork-hardening.md) | [PR #38 告知草稿](drafts/pr38-feedback.md)。
+[目标与验收](safe-parallel-fork.TARGET-SPEC.md) · [方案与验证边界](safe-parallel-fork.METHOD.md) · [代码入口](safe-parallel-fork.MAP.md)
 
----
+## Mainline
+
+1. **开发版已收拢**：已发 [Issue #62](https://github.com/frostime/pi-vscode-ui/issues/62)。Phase 0.5（`10afbd8`，模型与同组开页）已入本地 `quasi-main@93096bd`。Phase 1（隔离辅助进程）与 Phase 2（进行中消息）及复审修复分别经 `9cd14a7`、`a0eb839` 汇入 `feat/fork-improvements`。`0c0c333` 与合并点同树，已过 lint、类型检查、双端单测及构建；不代表 GUI 验收通过。
+2. **R1 · 简化快照、修复新会话回退** `<< CURRENT`：解决 [I8]、[I9]，验证 [I10] 能否局部修复。此前的测试不能替代修改后复验。
+3. **集成前验收**：按 TARGET-SPEC §1.5 和 METHOD §4 补验双端及跨平台行为，区分通过、失败和未测。
+4. **维护者授权后整合**：计划在 `quasi-main` 执行 `git merge --no-ff feat/fork-improvements`。不直接合 [PR #38](https://github.com/frostime/pi-vscode-ui/pull/38)，保留贡献署名。核对 PR 最新状态，合入后再将[旧草稿](drafts/pr38-feedback.md)改为三项落地、空闲原进程保活未采用。未经明确授权不合入、不改 `main`、不推送、不对外回复或关闭 PR。
 
 ## Current Phase
 
-**2026-12-27 · 已收拢至 `feat/fork-improvements`，待新会话核查与双端实机验收。** 完整开发版与复审修复已通过 `--no-ff` 收拢至 `feat/fork-improvements`（代码基线 `a0eb839`），详见 [R2 交接文档](handover/R2-fork-improvements-consolidation.HANDOVER.md)。本轮按维护者授权走 Fast Pass，交付开发版不代表已通过发布验收。已确认不直接 `git merge` PR #38，而是采纳我们自己的更优实现并保留作者 `Co-authored-by` 署名；暂缓向 PR #38 留言；未获授权推送、合入 `quasi-main` 或修改 `main`。
+**Now:** `fc69e9f` 独立复审完成；本次仅修订 change，尚未实施以下改动。详见 [R1 证据与取舍](revisions/R1-snapshot-scope-and-fork-regressions.md)。
 
-| 阶段 | 当前结果 |
-|---|---|
-| Phase 0 · I1 | 已发布 [Issue #62](https://github.com/frostime/pi-vscode-ui/issues/62)。[PR 回复](drafts/pr38-feedback.md)仍为旧阶段草稿，发言前须重写为“3 项诉求已落地、仅空闲走辅助进程未采用”并复核 GitHub 最新状态。 |
-| Phase 0.5 · I7 | `10afbd8` 吸收模型/思考等级继承和同组开页，保留原作者署名；本地 `quasi-main@93096bd` 已整合。空闲 Fork 仍在原进程执行，未改变 `/new`。 |
-| Phase 1 · I2–I5 | `feat/safe-parallel-fork@83e802f` 包含私有快照、扩展 UI、取消和并发保护、隐私说明、焦点保护、UTF-8 扩展包体积优化及离线集成测试；已通过 `9cd14a7`（`--no-ff`）合入 `feat/fork-improvements`。 |
-| Phase 2 · I6 & 复审修复 | `feat/live-message-fork@0c0c333` 实现只读 FIFO 实时定位、首条消息附件回归，并追加 `044f66f`（源 Tab 仍打开时保持同组自动切入，关闭后仅留列表）与 `0c0c333`（取消时消除潜在未捕获 Promise rejection）；已通过 `a0eb839`（`--no-ff`）合入 `feat/fork-improvements`。 |
+1. [I8] 先移除 Windows PowerShell 依赖，保留正常清理，复测等待提问的用例。再判断能否简化异常回收；分别验证，避免将性能收益归给未测的方案。
+2. [I9] 在真实 Pi 离线用例中加载随包适配器，复现后修正 B 的能力状态。与快照改动分开提交。
+3. [I10] 用两个模型和阻塞式 `model_select` 确认重现；若需改变首条发送时机或新建交互协议，先报告取舍，不自行放宽目标。
+4. **退出条件**：快照及树操作回归通过；模型交互有可验证修复或维护者明确处置；实际变更同步模块 SPEC、`PRIVACY.md` 和本次 revision 的实现提交。复跑相关单测、`parallelFork.real.test.ts` 与 `pnpm check`，记录仍未验证的项。
 
-## 验证与剩余工作
+## Issues
 
-- 合并前基线 `0c0c333`（与 `feat/fork-improvements@a0eb839` 代码树字节级一致）已完成全仓 Lint、Typecheck、`apps/vscode` 与 `apps/desktop` 全量单测、聚焦 `ParallelFork.test.ts` / `SessionWebviewCoordinator.test.ts` / `sessionCommands.test.ts`（39/39；注：`sessionCommands.test.ts` L399 在 Windows 全量并发下偶发 4s 超时抖动，单跑通过），以及 `pnpm build:vscode` 和 `pnpm build:desktop`（含 `frostpi-desktop.exe`）。真实本机 Pi 1.11.0 离线集成测试 6/6 已在 `73b2bb2` 通过（覆盖范围见 [METHOD §2.4](safe-parallel-fork.METHOD.md)）。这些检查不包含原生 GUI。
-- 下一步由新会话先核查 `feat/fork-improvements` 一致性（并按需在最新代码上复跑一次真实 Pi 集成测试），再按 [TARGET-SPEC §1.5](safe-parallel-fork.TARGET-SPEC.md) 验收 VS Code 侧栏、Session Tab 与 Desktop Project，同时核对 [METHOD §4](safe-parallel-fork.METHOD.md) 的剩余验证项。不要将未验证项改写成通过。
-- 获准整合后，在 `quasi-main` 执行一次 `git merge --no-ff feat/fork-improvements`（保留其内部 Phase 1 / Phase 2 的 `--no-ff` 边界）。不直接合 PR #38。若发现消息身份不可靠，收窄实时入口，不能按时间戳或文本猜测；若快照不可用，不能回退到同文件双开。
-- 长期可向 Pi 提议不切换源实例的指定节点分叉 RPC。仅允许指定 `parentSession` 不能取代隔离快照。
+### I8 · Windows 快照准备慢，异常回收责任过重（权限简化 ready；回收方案待验证）
+
+现有 `snapshotRoot` 为检查目录权限单独启动 PowerShell；双 PID 登记还把快照归属带入 Runtime 启动。验收：Windows 启动清扫和忙碌 Fork 不再调用 PowerShell；成功、取消、失败后清理，跨窗口不误扫，宿主崩溃遗留可在后续启动回收。兼顾已存在的旧目录；不得删除不明文件。若不能区分存活窗口和废弃副本，保留现有必要判断，不用单一过期时间代替归属。
+
+### I9 · 忙碌 Fork 后 B 的树操作被禁用（ready）
+
+辅助启动跳过普通命令发现，`reconcileFork` 在发现扩展前读取可用性。随包适配器已加载时，无须重启、`/reload` 或点 Check Pi Integration，B 即可从已有提问 Branch here；有分支时能切换。扩展缺失时不能假报可用。
+
+### I10 · 空闲 Session Tab Fork 恢复模型时可能看不到提问（需验证局部修法）
+
+B 尚未开页，A 已换成 stopped Runtime。恢复模型触发扩展确认时，局部修复应让用户在可见界面答复；源组开页、侧栏选择、模型明确拒绝与超时的区别不能丢失。`session_before_fork` 和 `session_start(reason: "fork")` 的现有确认能力不能回退。
