@@ -76,7 +76,9 @@ function save() {
 }
 
 if (resumedFile && fs.existsSync(resumedFile)) {
-  [header, ...entries] = fs.readFileSync(resumedFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  // Pi initializes a new session at an explicitly opened empty path.
+  const saved = fs.readFileSync(resumedFile, "utf8");
+  if (saved.length) [header, ...entries] = saved.trimEnd().split("\n").map((line) => JSON.parse(line));
   leafId = entries.at(-1)?.id ?? null;
 }
 
