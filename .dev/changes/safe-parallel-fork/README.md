@@ -1,7 +1,7 @@
 # Safe Parallel Fork（忙碌 Fork 隔离、扩展交互修复与进行中消息定位）
 
 - Skill：`change-based-development`
-- 状态：`ongoing`。R2 交接后已完成复审。R1 修订中的快照简化、功能修复和双端验收待实施，下一步见 [PLAN](safe-parallel-fork.PLAN.md)。
+- 状态：`ongoing`。R1 已实施并通过 Windows 自动化与真实 Pi 离线复验，待双端 GUI 和跨平台验收。下一步见 [PLAN](safe-parallel-fork.PLAN.md)。
 - 创建 / 更新：2026-12-26 / 2026-12-27
 - 基线：`main@b3c3de6` / `origin/quasi-main@b3c3de6`（`0.19.1`）、外部 PR `#38@4a021b8`、Pi `1.11.0`
 - 分支：`feat/fork-improvements` 已通过 `--no-ff` 收拢 `feat/safe-parallel-fork`（Phase 1）与 `feat/live-message-fork`（Phase 2 + 复审修复），作为当前唯一主工作分支；本地 `quasi-main@93096bd` 仍仅含 Phase 0.5；`feat/safe-parallel-fork` 与 `feat/live-message-fork` 保留为历史指针。未改 `main`，未推送。

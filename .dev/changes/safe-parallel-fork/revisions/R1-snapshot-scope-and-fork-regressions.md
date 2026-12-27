@@ -1,6 +1,6 @@
 # R1 · 缩小快照管理范围，补验 Fork 后的新会话
 
-2026-12-27 · 审查基线 `feat/fork-improvements@fc69e9f`（产品代码同 `a0eb839`）。这是 [R2 交接](../handover/R2-fork-improvements-consolidation.HANDOVER.md) 后的第一次 revision，两个序号独立。**本次提交修订目标、方案与验收计划，未修改产品；实现状态见 [PLAN](../safe-parallel-fork.PLAN.md)。** 本地追溯：Pi `01a2b70b-f4d9-7710-8a54-a7e9a82472f8`，Neon High 独立审查 `8396b9bd-03b5-4110-9384-abf63941ab1c`。
+2026-12-27 · 审查基线 `feat/fork-improvements@fc69e9f`（产品代码同 `a0eb839`）。这是 [R2 交接](../handover/R2-fork-improvements-consolidation.HANDOVER.md) 后的第一次 revision，两个序号独立。**目标修订 `df46989`，实现完成于 `c679279`；后续验收见 [PLAN](../safe-parallel-fork.PLAN.md)。** 本地追溯：Pi `01a2b70b-f4d9-7710-8a54-a7e9a82472f8`，Neon High 独立审查 `8396b9bd-03b5-4110-9384-abf63941ab1c`。
 
 ## 为什么修订
 
@@ -20,4 +20,9 @@
 
 Windows + Pi 1.11.0，`fc69e9f`：真实离线 6/6，VS Code 聚焦 31/31；pi-client 聚焦 211/212，`sessionCommands.test.ts:399` 等待辅助提问超过 4 秒，单跑约 2.7 秒通过。未证明超时完全由 PowerShell 导致。上述额外实验为一次性探针，非已入库回归。双端 GUI、POSIX 未验收。
 
-修订 checkpoint 由本文件的新增提交定位：`git log -1 --diff-filter=A --oneline -- .dev/changes/safe-parallel-fork/revisions/R1-snapshot-scope-and-fork-regressions.md`。产品修复提交待实施后回填。
+## 实现与复验（2026-12-27）
+
+- **I8 · `8e1436a`**：移除 PowerShell 和子 PID 登记，保留环境归属、宿主退出检查、24 小时宽限期及旧记录中已知存活子 PID 的保护。Windows 两个独立 Node 进程、调整文件时间模拟年龄：宿主存活 26h 的副本保留，宿主退出后 1h 的副本保留、26h 的回收，源文件不变。同机 1 MiB 合成会话创建快照三次，修改前 1663/1734/1665 ms，修改后 13/7/8 ms，不含 Pi 启动和加载。测试桩改为按 Pi 的方式追加消息，避免缩短准备时间后读到测试桩截断重写的大文件。
+- **I9 · `3e0a066`**：发现适配器后再更新树操作。真实 Pi 加载随包适配器的额外探针中，A 仍在输出，B 可执行 Branch here、发送另一条提问并切回原分支。
+- **I10 · `ad7e4de` → `c679279`**：保留 A 的交互通道直至模型恢复，Pi 提交后停止接受取消。额外真实 Pi 探针通过 A 回答阻塞式模型确认，B 发布时模型和草稿正确。入库测试另覆盖迟到取消、侧栏选择和 A 的持久化元数据。
+- **最终代码 `c679279`**：Windows 聚焦 85/85、真实 Pi 1.11.0 离线 6/6、上述两项额外真实 Pi 探针及 `pnpm check` 通过。未放宽原 4 秒等待；Svelte 仍有既有 tabindex 警告。额外探针未入库；尚未覆盖原生 GUI 或 POSIX。
