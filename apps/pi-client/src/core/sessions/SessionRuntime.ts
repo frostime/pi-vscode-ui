@@ -727,21 +727,24 @@ export class SessionRuntime {
     }
   }
 
-  /** Restores the source's model and thinking choice on the forked Pi session without mutating the view. */
-  async restoreForkModelChoice(modelChoice: ModelChoice): Promise<void> {
-    await keepForkModelChoice(this.#requireApi(), modelChoice);
-  }
-
-  async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice?: ModelChoice): Promise<void> {
+  async reconcileFork(
+    name: string,
+    composerSeed: ComposerSeedView,
+    modelChoice: ModelChoice,
+    beforePublish?: () => void,
+  ): Promise<void> {
     const api = this.#requireApi();
     await api.setSessionName(name);
-    const state = modelChoice ? await keepForkModelChoice(api, modelChoice) : await api.getState();
+    const state = await keepForkModelChoice(api, modelChoice);
     const forkCheckpoint = this.#conversation.liveForkCheckpoint;
     const [entryData, stats, commands] = await Promise.all([
       api.getEntries(),
       api.getSessionStats().catch(() => undefined),
       this.#runtimeCapabilities().slashCommands ? api.getCommands().catch(() => undefined) : Promise.resolve(undefined),
     ]);
+    // Model hooks can ask for input. Keep the source tab connected until all RPCs
+    // finish, then let the Registry rekey the idle Runtime before publishing B.
+    beforePublish?.();
     this.#viewState.resetForNewConversation(name);
     this.#viewState.applyState(state);
     // Discover bundled adapters before #replacePersistedEntries publishes sessionTreeAvailable.

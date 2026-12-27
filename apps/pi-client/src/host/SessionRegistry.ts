@@ -716,35 +716,21 @@ export class SessionRegistry {
       return { cancelled: true };
     }
 
-    // Restore the source's model/thinking before handing off the FrostPi identity so
-    // any blocking model_select UI still surfaces on the originating session/tab and
-    // can be answered or cancelled without exposing an unconfirmed Fork or mutating A.
-    try {
-      await runtime.restoreForkModelChoice(modelChoice);
-    } catch (error) {
-      await this.#restoreOriginalAfterFork(operation);
-      if (operation.cancelRequested) return { cancelled: true };
-      throw error;
-    }
-    if (operation.cancelRequested) {
-      await this.#restoreOriginalAfterFork(operation);
-      return { cancelled: true };
-    }
-
+    // Pi committed B. Stop accepting cancellation, but route extension questions
+    // through the original tab until the new view is ready to publish.
+    operation.phase = "reconciling";
+    this.#scheduleChange();
     try {
       if (this.#startJobs.has(operation.sourceId) || this.#historyJobs.has(operation.sourceId)) {
         throw new Error("Session lifecycle work was still pending when Pi committed the Fork.");
       }
-      operation.phase = "reconciling";
-      this.#replaceRuntimeWithFork(operation, original, forkName);
       await runtime.reconcileFork(forkName, {
         id: operation.forkId,
         text: result.text,
         images: result.images,
-      });
+      }, modelChoice, () => this.#replaceRuntimeWithFork(operation, original, forkName));
     } catch (error) {
       await this.#restoreOriginalAfterFork(operation);
-      if (operation.cancelRequested) return { cancelled: true };
       throw error;
     }
 
@@ -1174,7 +1160,7 @@ export class SessionRegistry {
     operation.stopPromise ??= operation.runtime.stop();
     await operation.stopPromise.catch(() => undefined);
 
-    if (operation.phase === "reconciling") {
+    if (operation.runtime.id === operation.forkId) {
       await operation.runtime.dispose().catch(() => undefined);
       this.#removeSession(operation.forkId);
     }
@@ -1182,7 +1168,7 @@ export class SessionRegistry {
     else this.#ensureValidActiveSelection();
 
     const originalRuntime = this.#requireRuntime(operation.sourceId);
-    if (operation.phase === "waiting-for-pi") {
+    if (originalRuntime === operation.runtime) {
       const originalRecord = this.#records.get(operation.sourceId);
       if (originalRecord) originalRuntime.setDisplayTitle(originalRecord.title);
     }
@@ -1318,8 +1304,8 @@ export class SessionRegistry {
       && ["ready", "failed", "stopped"].includes(view.status),
     );
     // Never write post-fork hook changes (e.g. setTitle during model_select) back to A's record.
-    const waitingIdleFork = this.#forkOperation?.runtime === runtime && this.#forkOperation.phase === "waiting-for-pi";
-    if (previous && !waitingIdleFork && (metadataChanged || runSettled)) {
+    const switchingSource = this.#forkOperation?.sourceId === runtime.id && this.#forkOperation.runtime === runtime;
+    if (previous && !switchingSource && (metadataChanged || runSettled)) {
       const sessionFile = view.sessionFile ?? previous.sessionFile;
       this.#records.set(runtime.id, {
         id: runtime.id,

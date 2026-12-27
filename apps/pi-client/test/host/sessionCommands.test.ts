@@ -346,7 +346,7 @@ describe("Host slash commands through the real Registry and child-process path",
     });
 
     it("surfaces a blocking model_select prompt on the originating idle Session Tab without exposing B or mutating A", async () => {
-      const fixture = await host(["--confirm-fork-model"]);
+      const fixture = await host(["--confirm-fork", "--confirm-fork-model"]);
       const { registry, view, waitFor } = fixture;
       const source = await fixture.startSession();
       await registry.rename(source, "Source tab");
@@ -360,13 +360,19 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(registry.activeSessionId).toBe(sidebarSession);
 
       const fork = registry.forkMessage(source, entry!, "preserve-sidebar-selection");
+      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "before-fork"));
+      const operationId = view(source).forkOperationId!;
+      expect(operationId).toEqual(expect.any(String));
+      await registry.respondExtensionUi(source, "before-fork", { confirmed: true });
       await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "fork-model-select"));
 
       // While model_select waits, the prompt is answerable on the originating tab (source),
       // B is not yet registered, A's persisted record stays untouched, and prompts stay blocked.
       expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source, sidebarSession]);
       expect(view(source).isForking).toBe(true);
-      expect(view(source).forkOperationId).toEqual(expect.any(String));
+      // Pi has now committed B. An old Cancel button must not undo that switch.
+      expect(view(source).forkOperationId).toBeUndefined();
+      await expect(registry.cancelFork(source, operationId)).rejects.toThrow();
       expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
         title: "Source tab",
         sessionFile: sourceFile,
@@ -389,36 +395,6 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(view(source)).toMatchObject({ status: "stopped", title: "Source tab" });
       expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
         title: "Source tab",
-        sessionFile: sourceFile,
-      });
-    });
-
-    it("cancels cleanly and restores A when cancelled during a blocking idle Fork model_select prompt", async () => {
-      const fixture = await host(["--confirm-fork-model"]);
-      const { registry, view, waitFor } = fixture;
-      const source = await fixture.startSession();
-      await registry.rename(source, "Keep title");
-      await fixture.converse(source, "retry this");
-      await registry.setModel(source, "fake", "other");
-      const sourceFile = view(source).sessionFile!;
-      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
-      expect(entry).toBeDefined();
-
-      const fork = registry.forkMessage(source, entry!, "preserve-sidebar-selection");
-      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "fork-model-select"));
-
-      await registry.cancelFork(source, view(source).forkOperationId!);
-      await expect(fork).resolves.toEqual({ cancelled: true });
-
-      expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source]);
-      expect(view(source)).toMatchObject({
-        status: "ready",
-        title: "Keep title",
-        sessionFile: sourceFile,
-        pendingExtensionUi: [],
-      });
-      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
-        title: "Keep title",
         sessionFile: sourceFile,
       });
     });

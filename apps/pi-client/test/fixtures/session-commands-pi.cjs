@@ -80,7 +80,9 @@ function save() {
 function appendToFile(entry) {
   const file = sessionFile();
   if (!file) return;
-  if (fs.existsSync(file)) fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  // As in Pi, initialize an empty file with its header, then append without
+  // truncating the history while a parallel Fork may be reading it.
+  if (fs.statSync(file, { throwIfNoEntry: false })?.size) fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
   else save();
 }
 
