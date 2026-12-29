@@ -1156,11 +1156,14 @@ export class SessionRuntime {
       // otherwise it waits for the user. Loading everything is always the user's choice.
       let since: string | undefined;
       if (!force && (await stat(sessionFile)).size > FULL_HISTORY_LOAD_BYTES) {
-        const cursor = await findPreviewCursor(sessionFile, FULL_HISTORY_LOAD_BYTES).catch((error: unknown) => {
+        let cursor: string | null;
+        try {
+          cursor = await findPreviewCursor(sessionFile, FULL_HISTORY_LOAD_BYTES);
+        } catch (error) {
           this.#logger.error("Failed to read the end of a large session file", error);
-          return null;
-        });
-        if (!cursor) return this.#deferLargeHistory("FrostPi could not read the end of its session file.");
+          return this.#deferLargeHistory("FrostPi could not read the end of its session file.");
+        }
+        if (!cursor) return this.#deferLargeHistory(`No whole entry lies within the last ${PREVIEW_BUDGET} of its session file.`);
         since = cursor;
       }
       this.#viewState.setHistoryStatus("loading");
@@ -1187,7 +1190,7 @@ export class SessionRuntime {
       let window: { since: string; startId: string } | null = null;
       if (since !== undefined) {
         const startId = findPreviewStart(entryData.entries, entryData.leafId);
-        if (!startId) return this.#deferLargeHistory(`No prompt of its current branch lies within the last ${FULL_HISTORY_LOAD_BYTES / 1024 / 1024} MiB of its session file.`);
+        if (!startId) return this.#deferLargeHistory(`No prompt of its current branch lies within the last ${PREVIEW_BUDGET} of its session file.`);
         window = { since, startId };
       }
       const bufferedEvents = this.#takeHistoryEvents();
@@ -1579,6 +1582,7 @@ export class SessionRuntime {
 }
 
 const NEW_SESSION_TITLE = "New session";
+const PREVIEW_BUDGET = `${FULL_HISTORY_LOAD_BYTES / 1024 / 1024} MiB`;
 const LIVE_STATS_REFRESH_INTERVAL_MS = 3_000;
 /** Short multi-delay idle checks after extension commands (aligned with pi-acp). */
 const EXTENSION_COMMAND_IDLE_CHECK_DELAYS_MS = [0, 25, 75] as const;

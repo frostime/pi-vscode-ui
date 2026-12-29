@@ -60,7 +60,8 @@ describe("a session file above the full-load budget", () => {
     await registry.stopSession(sessionId);
     const ids = await appendToSession(file, script);
     await registry.retrySession(sessionId);
-    await fixture.waitFor(() => view(sessionId).status === "ready"
+    // The tree actions are offered only once Pi's command list shows the adapter loaded.
+    await fixture.waitFor(() => view(sessionId).status === "ready" && view(sessionId).sessionTreeAvailable
       && (view(sessionId).historyStatus === "loaded" || view(sessionId).historyStatus === "deferred"), 10_000);
     // Stopping may cut off the reconcile that follows the last turn; only what happens
     // after the reopen matters here.

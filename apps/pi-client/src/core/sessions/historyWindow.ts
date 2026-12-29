@@ -7,11 +7,12 @@ export const FULL_HISTORY_LOAD_BYTES = 8 * 1024 * 1024;
 const READ_CHUNK_BYTES = 1024 * 1024;
 
 /**
- * The `get_entries` cursor whose following entries are the last `FULL_HISTORY_LOAD_BYTES`
- * of Pi's session file, read from its end without loading it. It bounds what a recent
- * preview may ask Pi for; it says nothing about which branch is current, which only Pi's
- * leaf decides (`findPreviewStart`). `null` means the whole file fits, or no entry lies
- * within the budget.
+ * The `get_entries` cursor whose following entries lie in the last `budgetBytes` of Pi's
+ * session file: the first whole entry there, found by reading forward from that point.
+ * Nothing before it is read, so an entry of any size costs at most the budget in reads
+ * and memory. It bounds what a recent preview may ask Pi for; it says nothing about which
+ * branch is current, which only Pi's leaf decides (`findPreviewStart`). `null` means the
+ * whole file fits, or no whole entry lies within the budget.
  *
  * Pi appends entries and never rewrites them, so lines read here keep their ids; a line
  * still being written at the end is skipped.
@@ -20,34 +21,29 @@ export async function findPreviewCursor(sessionFile: string, budgetBytes: number
   const handle = await open(sessionFile, "r");
   try {
     const { size } = await handle.stat();
-    let position = size;
-    let carry: Buffer = Buffer.alloc(0);
-    let bytesFromEnd = 0;
-    /** The oldest entry read so far that still lies inside the budget. */
-    let oldestInside: string | null = null;
+    let position = size - budgetBytes;
+    if (position <= 0) return null;
 
-    while (position > 0) {
-      const length = Math.min(READ_CHUNK_BYTES, position);
-      position -= length;
-      const chunk = Buffer.alloc(length);
-      await handle.read(chunk, 0, length, position);
-      const lines = splitLines(Buffer.concat([chunk, carry]));
-      // The first piece may continue in the previous chunk, unless the file starts here.
-      carry = position > 0 ? lines.shift() ?? Buffer.alloc(0) : Buffer.alloc(0);
+    /** The pieces of the line being read; joined only once it ends. */
+    let line: Buffer[] = [];
+    // The budget almost always starts inside a line, whose beginning is out of reach.
+    let whole = false;
+    while (position < size) {
+      const buffer = Buffer.alloc(Math.min(READ_CHUNK_BYTES, size - position));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+      if (bytesRead === 0) return null;
+      position += bytesRead;
+      const chunk = buffer.subarray(0, bytesRead);
 
-      for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const raw = lines[index]!;
-        bytesFromEnd += raw.length + 1;
-        const id = entryId(raw);
-        if (bytesFromEnd <= budgetBytes) {
-          if (id) oldestInside = id;
-          continue;
-        }
-        // The first line outside the budget ends the part a preview leaves out. If it is no
-        // entry Pi knows, exclude the oldest entry inside instead, to stay within budget.
-        // With no entry inside the budget there is nothing to preview.
-        return oldestInside === null ? null : id ?? oldestInside;
+      let start = 0;
+      for (let end = chunk.indexOf(0x0a); end >= 0; end = chunk.indexOf(0x0a, start)) {
+        const id = whole ? entryId(Buffer.concat([...line, chunk.subarray(start, end)])) : null;
+        if (id) return id;
+        whole = true;
+        line = [];
+        start = end + 1;
       }
+      if (whole) line.push(chunk.subarray(start));
     }
     return null;
   } finally {
@@ -78,17 +74,6 @@ export function findPreviewStart(entries: readonly RpcSessionEntry[], leafId: st
 function isUserMessage(entry: RpcSessionEntry): boolean {
   const message = (entry as { message?: unknown }).message;
   return entry.type === "message" && isRecord(message) && message.role === "user";
-}
-
-function splitLines(data: Buffer): Buffer[] {
-  const lines: Buffer[] = [];
-  let start = 0;
-  for (let index = data.indexOf(0x0a); index >= 0; index = data.indexOf(0x0a, start)) {
-    lines.push(data.subarray(start, index));
-    start = index + 1;
-  }
-  lines.push(data.subarray(start));
-  return lines;
 }
 
 function entryId(raw: Buffer): string | null {
