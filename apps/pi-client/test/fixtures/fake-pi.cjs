@@ -2,12 +2,15 @@
 
 let buffer = "";
 let sessionName = "E2E session";
+let model = { provider: "e2e", id: "model", name: "E2E Model", supportsImages: true, reasoning: true };
 let entries = [];
 let entrySequence = 0;
 let isStreaming = false;
 let cancelStreaming;
 const streamReleaseIndex = process.argv.indexOf("--stream-084-release");
 const streamRelease = streamReleaseIndex >= 0 ? process.argv[streamReleaseIndex + 1] : undefined;
+const inspectorPath = process.argv.find((arg) => /[/\\]inspect-session\.js$/.test(arg));
+const inspectorCommand = "frostpi.inspect-session";
 const startupMailRaceIndex = process.argv.indexOf("--startup-mail-race");
 const startupMailRaceRelease = startupMailRaceIndex >= 0 ? process.argv[startupMailRaceIndex + 1] : undefined;
 let pendingStartupModelsId = null;
@@ -66,7 +69,7 @@ function handle(command) {
     case "negotiate_protocol": respond(id, { protocolVersion: 2 }); break;
     case "get_state":
       respond(id, {
-        model: { provider: "e2e", id: "model", name: "E2E Model", supportsImages: true, reasoning: true },
+        model,
         thinkingLevel: "medium",
         isStreaming,
         isCompacting: false,
@@ -88,9 +91,12 @@ function handle(command) {
       if (startupMailRaceRelease && entries.length === 0) pendingStartupModelsId = id;
       else respondModels(id);
       break;
-    case "get_commands":
-      respond(id, { commands: [{ name: "echo", description: "E2E extension command", source: "extension" }] });
+    case "get_commands": {
+      const commands = [{ name: "echo", description: "E2E extension command", source: "extension" }];
+      if (inspectorPath) commands.push({ name: inspectorCommand, source: "extension", sourceInfo: { path: inspectorPath } });
+      respond(id, { commands });
       break;
+    }
     case "get_session_stats":
       respond(id, {
         sessionFile,
@@ -106,7 +112,12 @@ function handle(command) {
       break;
     case "set_session_name": sessionName = command.name; persistFixtureEntries(); respond(id); break;
     case "set_model":
-      respond(id, { provider: command.provider, id: command.modelId, name: "E2E Model", supportsImages: true, reasoning: true });
+      if (process.argv.includes("--reject-test-model")) {
+        process.stdout.write(JSON.stringify({ type: "response", id, success: false, error: "Model not found" }) + "\n");
+      } else {
+        model = { ...model, provider: command.provider, id: command.modelId };
+        respond(id, model);
+      }
       break;
     case "set_thinking_level": respond(id); break;
     case "abort": cancelStreaming?.(); respond(id); event({ type: "agent_settled" }); break;
@@ -128,6 +139,20 @@ function handle(command) {
       respond(id, { summary: "Compacted context", tokensBefore: 42_000 });
       break;
     case "prompt": {
+      if (inspectorPath && command.message.startsWith(`/${inspectorCommand} `)) {
+        const { requestId } = JSON.parse(Buffer.from(command.message.split(" ")[1], "base64url").toString("utf8"));
+        const resultPath = require("node:path").join(process.env.FROSTPI_INSPECT_SESSION_RESULT_DIR, `${requestId}.json`);
+        require("node:fs").writeFileSync(resultPath, JSON.stringify({
+          version: 1, requestId, status: "committed",
+          snapshot: {
+            capturedAt: Date.now(), systemPrompt: "Test system prompt", systemPromptAvailable: true,
+            promptOrigin: isStreaming ? "effective" : "base",
+            toolsAvailable: true, tools: [], skillsAvailable: true, skills: [],
+          },
+        }));
+        respond(id, { disposition: "handled" });
+        break;
+      }
       const timestamp = ++entrySequence * 10;
       const parentId = entries.at(-1)?.id ?? null;
       const userId = `user-${entrySequence}`;
@@ -185,7 +210,7 @@ function handle(command) {
         const assistantMessage = {
           role: "assistant",
           timestamp: timestamp + 1,
-          stopReason: "stop",
+          stopReason: command.message === "provider-error" ? "error" : "stop",
           content: [{ type: "text", text: command.message === "mermaid" ? "```mermaid\nflowchart LR\nA[Shared] --> B[Desktop]\n```" : command.message === "typography" ? "Typography text\n\n```ts\nconst shared = true;\n```" : "E2E response" }],
         };
         event({ type: "message_start", message: assistantMessage });

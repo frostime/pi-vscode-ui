@@ -9,9 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && svelte-check --tsconfig ./tsconfig.renderer.json",
     "lint": "eslint src test scripts build.mjs --max-warnings 0",
     "test": "vitest run",
-    "package:app": "node scripts/package-app.mjs",
-    "package:msi": "node scripts/package-msi.mjs",
-    "verify:package": "node scripts/verify-package.mjs"
+    "package:msi": "node scripts/package-msi.mjs"
   },
   "dependencies": {
     "@frostime/pi-client": "workspace:*",
@@ -25,7 +23,6 @@
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
     "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^24.1.0",
-    "adm-zip": "^0.6.0",
     "esbuild": "^0.28.0",
     "svelte-check": "^4.3.1",
     "vite": "^8.1.5",

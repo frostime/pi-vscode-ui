@@ -30,28 +30,21 @@ jobs:
       - name: Select Windows MSVC Rust toolchain
         run: rustup default stable-x86_64-pc-windows-msvc
       - run: pnpm install --frozen-lockfile
-      - name: Package portable ZIP
-        run: pnpm package:desktop
       - name: Package signed MSI
         env:
           FROSTPI_UPDATE_PUBLIC_KEY: ${{ vars.FROSTPI_UPDATE_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm package:desktop:msi
-      - name: Check archive integrity and bind release assets to this commit
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: node apps/desktop/scripts/prepare-release.mjs "$env:GITHUB_REF_NAME"
       - name: Check MSI release assets
         if: startsWith(github.ref, 'refs/tags/v')
         run: node apps/desktop/scripts/prepare-msi-release.mjs "$env:GITHUB_REF_NAME"
-      - name: Preserve Desktop packages
+      - name: Preserve Desktop package
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: FrostPi-Desktop-Windows-x64-candidate
           path: |
-            artifacts/FrostPi-*-win32-x64.zip
-            artifacts/FrostPi-*-win32-x64.zip.sha256
             artifacts/FrostPi-*-win32-x64.msi
             artifacts/FrostPi-*-win32-x64.msi.sig
             artifacts/FrostPi-desktop-update.json
@@ -71,10 +64,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: gh run download "$GITHUB_RUN_ID" --name FrostPi-Desktop-Windows-x64-candidate --dir artifacts
-      - name: Recheck transferred ZIP checksum
-        working-directory: artifacts
-        run: |
-          sha256sum --check FrostPi-*-win32-x64.zip.sha256
       - name: Create release if needed, then attach Desktop assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -90,8 +79,6 @@ jobs:
           fi
           # Upload the manifest last, after the signed MSI is available.
           for asset in \
-            artifacts/FrostPi-*-win32-x64.zip \
-            artifacts/FrostPi-*-win32-x64.zip.sha256 \
             artifacts/FrostPi-*-win32-x64.msi \
             artifacts/FrostPi-*-win32-x64.msi.sig \
             artifacts/FrostPi-desktop-update.json; do

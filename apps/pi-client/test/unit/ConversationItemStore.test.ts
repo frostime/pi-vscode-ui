@@ -273,6 +273,36 @@ describe("ConversationItemStore", () => {
     });
   });
 
+  it("preserves recorded images and their persisted authority when moving a tool, then releases a removed tool", () => {
+    const store = storeWithTurns("live", "persisted");
+    const assistant = { source: persistedSource("assistant-entry", "assistant"), buildActivities: assistantParts };
+    store.placeAssistant({ turnId: "live", source: liveSource("assistant"), buildActivities: assistantParts });
+    const update = {
+      toolCallId: "call-1", name: "read", args: {}, status: "complete" as const, isError: false, timestamp: 3,
+      images: [{ id: "pi-image", name: "Capture", size: 1, mimeType: "image/png", dataUrl: "data:image/png;base64,AA==" }],
+    };
+    store.upsertTool({ ...update, source: { kind: "live" } });
+    const live = store.turnItem("live", "tool-call-1");
+    if (live?.type !== "tool" || live.tool.state !== "bound") throw new Error("Missing live tool card");
+    const ref = live.tool.images![0]!;
+    store.placeAssistant({ ...assistant, turnId: "persisted" });
+    expect(itemIds(store, "live")).toEqual([]);
+    expect(store.turnItem("persisted", "tool-call-1")).toMatchObject({ tool: { images: [ref] } });
+    expect(store.toolImage("call-1", ref.id)?.dataUrl).toBe(update.images[0]!.dataUrl);
+
+    store.upsertTool({ ...update, source: { kind: "persisted", entryId: "tool-entry" } });
+    store.placeAssistant({ ...assistant, turnId: "persisted" });
+    store.upsertTool({ ...update, source: { kind: "live" }, images: [] });
+    expect(store.toolImage("call-1", ref.id)?.dataUrl).toBe(update.images[0]!.dataUrl);
+    store.placeAssistant({ ...assistant, turnId: "persisted", buildActivities: () => [] });
+    expect(store.hasTool("call-1")).toBe(false);
+    expect(store.toolImage("call-1", ref.id)).toBeUndefined();
+
+    // Reusing the Pi call ID cannot revive a reference from the removed card.
+    store.upsertTool({ ...update, fallbackTurnId: "persisted", source: { kind: "live" } });
+    expect(store.toolImage("call-1", ref.id)).toBeUndefined();
+  });
+
   it("adopts a live compaction by firstKeptEntryId and ignores replay after persisted takeover", () => {
     const store = storeWithTurns("turn");
     store.placeCompaction({

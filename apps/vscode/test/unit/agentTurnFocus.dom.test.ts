@@ -75,14 +75,81 @@ describe("turn folding", () => {
     expect(replyLine.textContent).toContain("Reply");
     await fireEvent.click(replyLine);
     expect(summary.getAttribute("aria-expanded")).toBe("true");
-    // Opened, the interim reply shows between runs that stay folded.
+    // Opened with collapseRunningTurnTrace off, every step and the interim reply show at once, with no group to open first.
     expect(view.container.textContent).toContain("Interim note");
-    expect(view.getAllByRole("button", { name: /^Expand 2 steps/ })).toHaveLength(2);
-    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
+    expect(view.container.querySelector(".turn-step-group")).toBeNull();
+    expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash", "read", "edit"]);
 
     await fireEvent.click(view.getByRole("button", { name: /^Collapse work trace: 5 steps/ }));
     expect(view.container.textContent).not.toContain("Interim note");
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
   });
+
+  it("groups the runs inside an opened summary when collapseRunningTurnTrace is on, keeping a run opened while the turn ran open", async () => {
+    const interim: AgentTurnItemView = { id: "r0", type: "response", blocks: [{ type: "text", text: "Interim note" }], status: "complete", timestamp: 0 };
+    const done: AgentTurnItemView = { id: "r1", type: "response", blocks: [{ type: "text", text: "Visible reply" }], status: "complete", timestamp: 0 };
+    const steps = [tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), interim, tool("t3", "read", "c.ts")];
+    const view = render(AgentTurn, { turn: turn([...steps, tool("t4", "edit", "c.ts", "running")]), session: session(true, true) });
+    await fireEvent.click(view.getByRole("button", { name: "Expand 2 steps: read, bash" }));
+    expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash"]);
+
+    await view.rerender({ turn: turn([...steps, tool("t4", "edit", "c.ts"), done], "completed"), session: session(true, true) });
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
+    await fireEvent.click(view.getByRole("button", { name: /^Expand work trace: 5 steps/ }));
+
+    // Inside the summary each run is still one row, and the interim reply shows between them.
+    expect(view.container.textContent).toContain("Interim note");
+    expect(view.getByRole("button", { name: "Collapse 2 steps: read, bash" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Expand 2 steps: read, edit" })).toBeTruthy();
+    expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash"]);
+  });
+
+  it("keeps the run after a stopped turn's last reply folded when the turn ends", async () => {
+    const note: AgentTurnItemView = { id: "r0", type: "response", blocks: [{ type: "text", text: "Checking now" }], status: "complete", timestamp: 0 };
+    const before = [tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), note, tool("t3", "read", "c.ts")];
+    const view = render(AgentTurn, { turn: turn([...before, tool("t4", "bash", "sleep 60", "running")]), session: session(true, true) });
+    expect(view.getAllByRole("button", { name: /^Expand 2 steps/ })).toHaveLength(2);
+
+    await view.rerender({ turn: turn([...before, tool("t4", "bash", "sleep 60")], "aborted"), session: session(true, true) });
+    // The work before the reply is the Stopped summary; the run below the reply is still one row, not a list of tools.
+    expect(view.getByRole("button", { name: /^Expand work trace: 2 steps/ })).toBeTruthy();
+    expect(view.container.textContent).toContain("Stopped");
+    expect(view.container.textContent).toContain("Checking now");
+    expect(view.getByRole("button", { name: "Expand 2 steps: read, bash" })).toBeTruthy();
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
+
+    await view.rerender({ turn: turn([...before, tool("t4", "bash", "sleep 60")], "aborted"), session: session(false, true) });
+    expect(view.container.querySelector(".turn-step-group")).toBeNull();
+    expect([...view.container.querySelectorAll(".tool-activity-name")].map((node) => node.textContent)).toEqual(["read", "bash"]);
+  });
+
+  it.each([
+    { collapseRunningTurnTrace: false, collapseTurnTrace: false, summary: false, groups: 0, toolRows: 4 },
+    { collapseRunningTurnTrace: false, collapseTurnTrace: true, summary: true, groups: 0, toolRows: 4 },
+    { collapseRunningTurnTrace: true, collapseTurnTrace: false, summary: false, groups: 2, toolRows: 0 },
+    { collapseRunningTurnTrace: true, collapseTurnTrace: true, summary: true, groups: 2, toolRows: 0 },
+  ])(
+    "shows a finished turn with collapseRunningTurnTrace $collapseRunningTurnTrace and collapseTurnTrace $collapseTurnTrace",
+    async ({ collapseRunningTurnTrace, collapseTurnTrace, summary, groups, toolRows }) => {
+      const interim: AgentTurnItemView = { id: "r0", type: "response", blocks: [{ type: "text", text: "Interim note" }], status: "complete", timestamp: 0 };
+      const done: AgentTurnItemView = { id: "r1", type: "response", blocks: [{ type: "text", text: "Visible reply" }], status: "complete", timestamp: 0 };
+      const view = render(AgentTurn, {
+        turn: turn([tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), interim, tool("t3", "read", "c.ts"), tool("t4", "edit", "c.ts"), done], "completed"),
+        session: session(collapseRunningTurnTrace, collapseTurnTrace),
+      });
+
+      // collapseTurnTrace alone decides whether there is a summary to open.
+      const summaryRow = view.queryByRole("button", { name: /^Expand work trace: 5 steps/ });
+      expect(summaryRow !== null).toBe(summary);
+      if (summaryRow) await fireEvent.click(summaryRow);
+
+      // With the work in view, collapseRunningTurnTrace alone decides whether each run is one row or every step shows.
+      expect(view.container.textContent).toContain("Interim note");
+      expect(view.container.querySelectorAll(".turn-step-group")).toHaveLength(groups);
+      expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(toolRows);
+      expect(view.container.textContent).toContain("Visible reply");
+    },
+  );
 
   it("shows one summary, not a group inside it, for a finished turn with a single run", async () => {
     const done: AgentTurnItemView = { id: "r1", type: "response", blocks: [{ type: "text", text: "Visible reply" }], status: "complete", timestamp: 0 };
@@ -92,10 +159,23 @@ describe("turn folding", () => {
     expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(2);
   });
 
-  it("leaves a finished turn flat when collapseTurnTrace is off, whatever the running-turn setting", () => {
+  it("keeps a finished turn's runs folded when collapseTurnTrace is off, and flat when Focus View is off too", async () => {
     const done: AgentTurnItemView = { id: "r1", type: "response", blocks: [{ type: "text", text: "Visible reply" }], status: "complete", timestamp: 0 };
-    const view = render(AgentTurn, { turn: turn([tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), done], "completed"), session: session(true, false) });
+    const running = [tool("t1", "read", "a.ts"), tool("t2", "bash", "ls", "running")];
+    const finished = [tool("t1", "read", "a.ts"), tool("t2", "bash", "ls"), done];
+    const view = render(AgentTurn, { turn: turn(running), session: session(true, false) });
+    await fireEvent.click(view.getByRole("button", { name: /^Expand 2 steps/ }));
+
+    // The run opened while the turn ran stays open once it ends; it does not unfold into a flat list either way.
+    await view.rerender({ turn: turn(finished, "completed"), session: session(true, false) });
     expect(view.queryByRole("button", { name: /work trace/ })).toBeNull();
+    expect(view.getByRole("button", { name: /^Collapse 2 steps/ })).toBeTruthy();
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(2);
+    await fireEvent.click(view.getByRole("button", { name: /^Collapse 2 steps/ }));
+    expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(0);
+    expect(view.container.textContent).toContain("Visible reply");
+
+    await view.rerender({ turn: turn(finished, "completed"), session: session(false, false) });
     expect(view.container.querySelector(".turn-step-group")).toBeNull();
     expect(view.container.querySelectorAll(".tool-activity-name")).toHaveLength(2);
   });

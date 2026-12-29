@@ -2,17 +2,17 @@
 title: Testing Strategy
 description: Select checks by changed responsibility, run isolated Host verification and interpret the results.
 scope:
-  - /apps/**/test/**
-  - /packages/**/test/**
-  - /scripts/test/**
-updated: 2026-11-03
+  - apps/**/test/**
+  - packages/**/test/**
+  - scripts/test/**
+updated: 2026-12-16
 ---
 
 # Testing Strategy
 
 ## Start with the changed responsibility
 
-Start with the affected file or package. [dual-maintenance](../../.agents/skills/dual-maintenance/SKILL.md) selects product ownership; a VS Code integration does not require a Desktop launch.
+Start with the affected file or package. `.agents/skills/dual-maintenance/SKILL.md` selects product ownership; a VS Code integration does not require a Desktop launch.
 
 | Responsibility | Test owner/environment |
 |---|---|
@@ -37,6 +37,8 @@ Shared UI changes affecting host-supplied themes, typography, resource URLs or s
 
 ## Real-client UI interaction
 
+For the real VS Code command palette and FrostPi Webview, use the repository skill at `.agents/skills/frostpi-vscode-gui/SKILL.md`. It routes both exploratory Playwright use and the Close Session smoke test through an isolated VS Code window with fake Pi. The smoke verifies FrostPi's response to Cancel and Confirm through a workbench-rendered custom dialog. It does not exercise Windows-native confirmation or Open/Save file pickers.
+
 Use Desktop's CDP runner for real-browser layout, input and focus checks. Build with `pnpm build:desktop` first: JS-only output does not update the embedded renderer. See [development prerequisites](development.md#product-local-work).
 
 Extend `apps/desktop/scripts/smoke.mjs` with its existing fixtures/waits and `cdp-client.mjs`; do not add another automation path. Tell the user before running it: it opens and operates visible windows, including close/reopen and crash checks. Desktop results do not establish VS Code bindings or native dialog behavior unless that operation is exercised.
@@ -51,10 +53,9 @@ Commands run from the repository root unless another directory is shown.
 | Rust compile check | `cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` | Windows toolchain and current JS/renderer; no window |
 | Rust tests | `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --features custom-protocol` | Same prerequisite; embeds renderer assets and runs Rust tests, not GUI |
 | Desktop GUI smoke | From `apps/desktop`: `node scripts/smoke.mjs` | Complete Desktop build; default exe path is relative to that directory |
-| Packaged verification | `pnpm verify:desktop [archive.zip]` | Existing ZIP; extracts/runs it outside the checkout and writes an adjacent report; no rebuild |
-| Human acceptance | `pnpm test:desktop:manual [--reopen]` | Opens the current ZIP with controlled Pi and temporary data; reopen requires the same ZIP |
+| Installed MSI acceptance | Install the packaged MSI, then see `#windows-native-evidence` | Isolated data; manual, including the two-version upgrade |
 
-For Rust-only work, `node scripts/build.mjs --scope desktop` supplies the JS/renderer prerequisite without compiling the exe. For GUI checks, use a complete build instead. Desktop acceptance runs locally before tagging; hosted Desktop publication does not run tests. Automated packaged verification or recorded manual acceptance can satisfy that local check; the workflow and evidence requirements belong to [release.md](release.md#independent-desktop-release).
+For Rust-only work, `node scripts/build.mjs --scope desktop` supplies the JS/renderer prerequisite without compiling the exe. For GUI checks, use a complete build instead. Desktop acceptance runs locally before tagging; hosted Desktop publication does not run tests. Automated smoke or recorded manual acceptance can satisfy that local check; the workflow and evidence requirements belong to [release.md](release.md#independent-desktop-release).
 
 ## Evidence boundaries
 
@@ -62,16 +63,16 @@ For Rust-only work, `node scripts/build.mjs --scope desktop` supplies the JS/ren
 |---|---|---|
 | Type/import/schema checks | Consistent declarations and environment boundaries | Working native operations or rendered resources |
 | Unit/DOM tests | Named behavior under controlled inputs | Every real Host binding or model flow |
-| Extension Host E2E | Activation, command registration, New/Stop and editor-tab close with a controlled Pi child in VS Code | Complete Webview, remote, theme or real-model acceptance |
+| Extension Host E2E | Activation, command registration, New/Stop and default editor-tab closure keeping its controlled Pi child alive in VS Code; named Close confirmation needs explicit native/manual interaction | Complete Webview, remote, theme or real-model acceptance |
 | Desktop GUI smoke | Real WebView2/application IPC, hide/restore and renderer-failure cleanup with controlled Pi | Tray menu Exit/confirmation, real-Pi history or model responses |
-| Packaged verification | The identified ZIP's extracted exe works with isolated data | Later source edits, signing, other OSes or complete user experience |
+| Packaged verification | The built layout's executable works with isolated data | Later source edits, MSI installation, signing, other OSes or complete user experience |
 | Real two-version MSI upgrade | The tested old→new installation, data retention and automatic relaunch into the same profile | Other versions, cancellation recovery, rollback or package-security guarantees |
 | Shared Runtime with real Pi | Selected operations with the installed runtime | GUI/packaging behavior |
 | Real Pi GUI acceptance | Actual tested send, Stop, history and blocking-input paths | Every runtime/provider/extension combination |
 
 Require explicit successful results, not just process exit. Extension Host E2E needs both a successful exit and its suite-completion marker. Closing the manual-test window does not mark acceptance as passed; record human steps/results in the change directory. Treat timeout/environment-blocked runs as unverified, not passed or automatically a product defect.
 
-Record results against the commit or archive SHA, not as evergreen claims here. Shared-source propagation needs actual product outputs; matching screenshots or a prototype do not prove shared implementation.
+Record results against the commit, not as evergreen claims here. Shared-source propagation needs actual product outputs; matching screenshots or a prototype do not prove shared implementation.
 
 ## Native checks and isolation
 
@@ -79,13 +80,13 @@ Automated tests use synthetic settings, temporary Projects/profiles/session root
 
 The E2E runner preserves caller proxies for SDK downloads, then sanitizes the isolated launch. `FROSTPI_VSCODE_EXECUTABLE` selects an existing absolute launcher for offline runs; `FROSTPI_E2E_TIMEOUT_MS` overrides the 180-second watchdog. Cleanup may stop only the owned runner tree, never a process-name wildcard, the user's IDE or updater.
 
-`verify:desktop` checks an explicitly supplied archive against its embedded version, not the checkout. Its optional `--real-pi` uses isolated data and an offline extension command/confirmation/custom-message path; it does not test model completion or durable real-Pi history. `PI_OFFLINE` suppresses automatic activity, not explicit model calls. `verify:desktop` and the smoke runner also accept `--native-dialogs` as described below.
+The smoke runner accepts an explicit executable path and otherwise runs the built layout at `src-tauri/target/release`. Its optional `--real-pi` uses isolated data and an offline extension command/confirmation/custom-message path; it does not test model completion or durable real-Pi history. `PI_OFFLINE` suppresses automatic activity, not explicit model calls. It also accepts `--native-dialogs` as described below.
 
 ### Windows native evidence
 
-An MSI release needs one real old-version → new-version upgrade on Windows, using a separate product identity/UpgradeCode, install directory and test profile. Confirm retained data, application usability, all-user/UAC installation and automatic reopen into the same profile. Check that Sessions across all Projects and pending New/Resume block installation, while checks/downloads remain usable; a downloaded version must remain installable after restart and offline without requesting latest. This change's real two-version upgrade remains unverified; compilation, extraction and GUI smoke are not substitutes. If UAC cannot run in the current environment, prepare a user-assisted run. Never uninstall or replace the user's normal product. Do not add cancellation recovery, rollback, tampered-package or payload-audit acceptance requirements.
+An MSI release needs one real old-version → new-version upgrade on Windows, using a separate product identity/UpgradeCode, install directory and test profile. Confirm retained data, application usability, all-user/UAC installation and automatic reopen into the same profile. Check that Sessions across all Projects and pending New/Resume block installation, while checks/downloads remain usable; a downloaded version must remain installable after restart and offline without requesting latest. Compilation and GUI smoke are not substitutes. If UAC cannot run in the current environment, prepare a user-assisted run. Never uninstall or replace the user's normal product. Do not add cancellation recovery, rollback, tampered-package or payload-audit acceptance requirements.
 
-Native automation (`apps/desktop/scripts/native-window.ps1`) must target only test-process windows. Regular smoke checks hide/restore and renderer-failure cleanup; its `manualChecks` lists tray right-click Exit/confirmation, which Windows menu automation cannot reliably exercise. For those checks, use `test:desktop:manual`, exit through the tray, reopen with `--reopen` and exit again; record the ZIP SHA and observed results separately. Do not relabel renderer-failure cleanup as normal Exit coverage.
+Native automation (`apps/desktop/scripts/native-window.ps1`) must target only test-process windows. Regular smoke checks hide/restore and renderer-failure cleanup; its `manualChecks` lists tray right-click Exit/confirmation and confirming no native WebView2 context menu appears beneath the transcript link menu, which Windows menu automation cannot reliably exercise. For those checks, run the installed MSI (or the built layout), exit through the tray and reopen it; record the source commit and observed results separately. Do not relabel renderer-failure cleanup as normal Exit coverage.
 
 `--native-dialogs` additionally exercises file/folder dialogs and clipboard preservation on an unlocked foreground desktop. Focus restrictions make that phase unverified, not passed; keep it opt-in. Composition events are not complete Windows IME acceptance.
 

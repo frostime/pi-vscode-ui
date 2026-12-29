@@ -76,7 +76,7 @@ export class DesktopProjects {
     this.#emitChange();
   }
 
-  /** Unregisters metadata only; the caller must close owned Sessions before removing their root. */
+  /** Unregisters metadata only; the caller must ensure no registered Session belongs to this Project. */
   removeProject(id: string): void {
     if (!this.#projects.delete(id)) throw new Error(`Unknown FrostPi Project: ${id}`);
     if (this.#selectedId === id) this.#selectedId = null;

@@ -12,7 +12,7 @@ import type {
 
 type SessionScalarView = Omit<
   SessionViewModel,
-  "conversationItems" | "queuedSteers" | "queuedFollowUps" | "conversationContentRevision" | "queuedPromptRecovery"
+  "conversationItems" | "queuedSteers" | "queuedFollowUps" | "conversationContentRevision" | "queuedPromptRecovery" | "responseMetrics"
 >;
 
 export class SessionViewState {
@@ -45,6 +45,7 @@ export class SessionViewState {
       attachmentLimits,
       collapseTurnTrace,
       collapseRunningTurnTrace,
+      composerSendOnEnter: false,
       composerStreamingBehavior: "followUp",
       networkProxy: { mode: "inherit", label: "Inherited", restartRequired: false },
       questionTool: { configuredEnabled: false, appliedEnabled: false, restartRequired: false },
@@ -72,6 +73,7 @@ export class SessionViewState {
       queuedSteers: [...conversation.queuedSteers],
       queuedFollowUps: [...conversation.queuedFollowUps],
       conversationContentRevision: conversation.contentRevision,
+      ...(conversation.responseMetrics ? { responseMetrics: conversation.responseMetrics } : {}),
     };
   }
 
@@ -81,6 +83,10 @@ export class SessionViewState {
 
   setStatus(status: SessionRuntimeStatus, error?: string): void {
     this.#view.status = status;
+    if (status === "stopped" || status === "failed") {
+      this.#view.isStreaming = false;
+      this.#view.isCompacting = false;
+    }
     if (error) this.#view.error = error;
     else delete this.#view.error;
   }
@@ -205,7 +211,8 @@ export class SessionViewState {
     delete this.#view.error;
   }
 
-  setComposerStreamingBehavior(streamingBehavior: SessionViewModel["composerStreamingBehavior"]): void {
+  setComposerPreferences(sendOnEnter: boolean, streamingBehavior: SessionViewModel["composerStreamingBehavior"]): void {
+    this.#view.composerSendOnEnter = sendOnEnter;
     this.#view.composerStreamingBehavior = streamingBehavior;
   }
 

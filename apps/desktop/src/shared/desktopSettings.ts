@@ -6,13 +6,19 @@ import { desktopCommandActionSchema } from "./desktopActions.js";
 export type DesktopSettingsValues = Record<string, unknown>;
 
 export const desktopThemes = {
-  dark: { label: "Dark Modern", background: "#181818" },
-  light: { label: "Light Modern", background: "#f8f8f8" },
+  "github-dark": { label: "GitHub Dark Default", kind: "dark", toggleTo: "github-light", background: "#010409" },
+  "github-light": { label: "GitHub Light Default", kind: "light", toggleTo: "github-dark", background: "#f6f8fa" },
+  dark: { label: "Dark Modern", kind: "dark", toggleTo: "light", background: "#181818" },
+  light: { label: "Light Modern", kind: "light", toggleTo: "dark", background: "#f8f8f8" },
 } as const;
 export type DesktopTheme = keyof typeof desktopThemes;
+export const DEFAULT_DESKTOP_THEME: DesktopTheme = "github-dark";
 
 export function readDesktopTheme(values: DesktopSettingsValues): DesktopTheme {
-  return values["desktop.theme"] === "light" ? "light" : "dark";
+  const raw = values["desktop.theme"];
+  return typeof raw === "string" && Object.hasOwn(desktopThemes, raw)
+    ? (raw as DesktopTheme)
+    : DEFAULT_DESKTOP_THEME;
 }
 
 export const desktopZoom = { default: 1, minimum: 0.5, maximum: 2, step: 0.1 } as const;
@@ -27,6 +33,7 @@ export interface SettingDefinition {
   default: unknown;
   description: string;
   enum?: readonly string[];
+  pattern?: string;
   minimum?: number;
   maximum?: number;
   items?: object;
@@ -55,7 +62,7 @@ export const relatedVscodeSettingDefinitions: Record<string, SettingDefinition> 
 // labels and groups are separate from this schema and do not rename the keys.
 export const desktopOnlySettingDefinitions: Record<string, SettingDefinition> = {
   "desktop.actions": { type: "array", default: [], items: desktopCommandActionSchema, description: "User-defined PowerShell commands opened in a new Windows Terminal window. Omit projectId for global commands; set it to a Desktop Project id for project-only commands." },
-  "desktop.theme": { type: "string", default: "dark", enum: Object.keys(desktopThemes), description: "Desktop color theme: dark uses Dark Modern; light uses Light Modern. Changes apply immediately without restarting Pi." },
+  "desktop.theme": { type: "string", default: DEFAULT_DESKTOP_THEME, enum: Object.keys(desktopThemes), description: "Desktop color theme. Defaults to GitHub Dark Default; also includes GitHub Light Default, Dark Modern, and Light Modern. Changes apply immediately without restarting Pi." },
   "desktop.ui.fontFamily": { type: "string", default: "default", description: "Font family for Desktop interface text. Default uses the system UI font. Explicit Conversation and Composer fonts stay independent." },
   "desktop.ui.fontSize": { type: "number", default: 13, minimum: 10, maximum: 24, description: "Base size of interface text in pixels. Conversation and Composer text sizes stay independent." },
   "desktop.zoomFactor": { type: "number", default: desktopZoom.default, minimum: desktopZoom.minimum, maximum: desktopZoom.maximum, description: "Scale the whole Desktop content, including text, icons and spacing. Ctrl/Cmd +, - and 0 update this preference." },

@@ -32,7 +32,6 @@ export async function importVscodeSettings(filePath: string): Promise<{ values: 
   for (const [key, value] of Object.entries(source)) {
     if (!Object.hasOwn(desktopSettingDefinitions, key) || Object.hasOwn(desktopOnlySettingDefinitions, key)) continue;
     if (!isSettingValueValid(key, value)
-      || (key === "frostpi.notifications.experimental.enabled" && value === true)
       || (key === PROXY_ENDPOINT && typeof value === "string" && value.trim() && proxyEndpointIssue(value))) {
       notices.push(key === "files.exclude" || key === "search.exclude"
         ? `Skipped the entire ${key} map because it contains an invalid entry.`

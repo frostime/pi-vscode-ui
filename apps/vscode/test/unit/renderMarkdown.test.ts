@@ -110,6 +110,19 @@ describe("renderMarkdownHtml", () => {
     expect(link?.getAttribute("data-file-column")).toBe("5");
   });
 
+  it("routes explicit relative directory links without linkifying inline-code directories", () => {
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdownHtml("[directory](dir/) [nested](src/dir/) `.dev/`");
+
+    expect([...root.querySelectorAll("a")].map((link) => ({
+      href: link.getAttribute("href"), path: link.getAttribute("data-file-path"),
+    }))).toEqual([
+      { href: "#", path: "dir/" },
+      { href: "#", path: "src/dir/" },
+    ]);
+    expect(root.querySelector("code")?.closest("a")).toBeNull();
+  });
+
   it("leaves plain file references as text", () => {
     const html = renderMarkdownHtml("See AGENTS.md and src/file.ts:42.");
     const root = document.createElement("div");

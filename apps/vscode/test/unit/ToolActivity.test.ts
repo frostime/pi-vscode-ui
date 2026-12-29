@@ -281,7 +281,7 @@ describe("ToolActivity header", () => {
 });
 
 function renderCard(tool: ToolCallView): string {
-  return render(ToolActivity, { props: { activity: activity(tool) } }).body;
+  return render(ToolActivity, { props: { activity: activity(tool), sessionId: "session" } }).body;
 }
 
 function tabLabels(card: string): string[] {

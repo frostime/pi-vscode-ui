@@ -1,10 +1,28 @@
+import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
+import { PassThrough } from "node:stream";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { findWorkspaceFile } from "../../src/host/file-search/fallbackFileSearch.js";
 import type { WorkspaceFileSearch } from "../../src/host/file-search/WorkspaceFileSearch.js";
 import type { WorkspaceFileCandidateView } from "../../src/shared/model/workspaceFileModel.js";
+
+/** fd processes started by a lookup that brings no search of its own. */
+const fd = vi.hoisted(() => ({ processes: [] as FakeFdProcess[], argumentLists: [] as string[][] }));
+
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(),
+  execFile: (_command: string, _args: readonly string[], _options: unknown, callback: (error: null, stdout: string) => void) => {
+    callback(null, "fd 10.4.2");
+  },
+  spawn: (_command: string, args: readonly string[]) => {
+    const process = new FakeFdProcess();
+    fd.processes.push(process);
+    fd.argumentLists.push([...args]);
+    return process;
+  },
+}));
 
 function candidate(path: string, isDirectory = false): WorkspaceFileCandidateView {
   return { path, name: path.split("/").at(-1)!, directory: path.split("/").slice(0, -1).join("/"), score: 1, isDirectory };
@@ -47,3 +65,33 @@ describe("workspace file fallback lookup", () => {
     await expect(findWorkspaceFile("src/file.ts", base, search)).resolves.toBeUndefined();
   });
 });
+
+describe("workspace file fallback lookup with its own search", () => {
+  beforeEach(() => {
+    fd.processes.length = 0;
+    fd.argumentLists.length = 0;
+  });
+
+  it("runs fd once for the reference and does not list the workspace", async () => {
+    const found = findWorkspaceFile("src/file.ts", base);
+    await vi.waitFor(() => expect(fd.processes.length).toBeGreaterThan(0));
+    // A listing has no result cap and outlives the lookup, which nothing disposes.
+    expect(fd.argumentLists.filter((args) => !args.includes("--max-results"))).toEqual([]);
+    expect(fd.processes).toHaveLength(1);
+
+    fd.processes[0]!.finish(0, ["src/moved/file.ts"]);
+    await expect(found).resolves.toBe(resolve(base, "src/moved/file.ts"));
+    expect(fd.processes).toHaveLength(1);
+  });
+});
+
+class FakeFdProcess extends EventEmitter {
+  readonly stdout = new PassThrough();
+  readonly stderr = new PassThrough();
+  readonly kill = vi.fn(() => true);
+
+  finish(code: number, paths: readonly string[]): void {
+    this.stdout.emit("data", Buffer.from(paths.map((path) => `${path}\0`).join("")));
+    this.emit("close", code);
+  }
+}

@@ -135,6 +135,26 @@ export class WebviewActionDispatcher {
       await this.#loadMarkdownImage(message, connection);
       return;
     }
+    if (message.type === "inspectSessionContext") {
+      await this.#inspectSessionContext(message, connection);
+      return;
+    }
+    if (message.type === "loadToolImage") {
+      try {
+        this.#authorizeSessionTarget(message, connection);
+      } catch {
+        connection.post({ type: "toolImageResult", requestId: message.requestId, sessionId: message.sessionId,
+          result: { ok: false, error: "This tool image does not belong to the Session displayed here. Reopen the tool card in its Session." } });
+        return;
+      }
+      const image = this.#registry.toolImage(message.sessionId, message.toolCallId, message.imageId);
+      const result = image
+        ? { ok: true as const, dataUrl: image.dataUrl }
+        : { ok: false as const, error: "This recorded tool image is no longer available. Reopen the tool card after its result updates." };
+      connection.post({ type: "toolImageResult", requestId: message.requestId, sessionId: message.sessionId, result });
+      return;
+    }
+
     this.#authorizeSessionTarget(message, connection);
 
     switch (message.type) {
@@ -496,6 +516,30 @@ export class WebviewActionDispatcher {
     return connection.sessionId ? this.#registry.sessionView(connection.sessionId) : null;
   }
 
+  async #inspectSessionContext(
+    message: Extract<WebviewToHostMessage, { type: "inspectSessionContext" }>,
+    connection: DispatchConnection,
+  ): Promise<void> {
+    try {
+      this.#authorizeSessionTarget(message, connection);
+      const snapshot = await this.#registry.inspectContext(message.sessionId);
+      connection.post({
+        type: "sessionContextResult",
+        requestId: message.requestId,
+        sessionId: message.sessionId,
+        result: { ok: true, snapshot },
+      });
+    } catch (error) {
+      const errorText = error instanceof Error ? error.message : String(error);
+      connection.post({
+        type: "sessionContextResult",
+        requestId: message.requestId,
+        sessionId: message.sessionId,
+        result: { ok: false, error: errorText },
+      });
+    }
+  }
+
   async #searchWorkspaceFiles(
     message: Extract<WebviewToHostMessage, { type: "searchWorkspaceFiles" }>,
     connection: DispatchConnection,
@@ -513,6 +557,9 @@ export class WebviewActionDispatcher {
           excludeRules: workspaceFileExcludeRules(this.#host, session.cwd, configuration.fileMentionRespectSearchExclude),
           respectIgnoreFiles: configuration.fileMentionRespectIgnoreFiles,
           followSymlinks: configuration.fileMentionFollowSymlinks,
+          // Read with every query: one Connection shows Sessions of several working
+          // directories, and the setting can change while it is open.
+          useIndexCache: configuration.fileMentionIndexCache,
         },
       );
       const specials = [...(this.#host.editor.listEditorMentionSpecials?.(message.query) ?? [])];

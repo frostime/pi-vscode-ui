@@ -18,6 +18,7 @@ export function readConfiguration(host: ClientHost, scope?: string): FrostPiConf
     runtimeCompatibility: isRuntimeCompatibility(runtimeCompatibility) ? runtimeCompatibility : defaults["pi.runtimeCompatibility"],
     piArguments: config.get<string[]>("pi.arguments", [...defaults["pi.arguments"]]),
     startSessionOnOpen: config.get<boolean>("session.startOnOpen", defaults["session.startOnOpen"]),
+    sendOnEnter: config.get<boolean>("composer.sendOnEnter", defaults["composer.sendOnEnter"]),
     streamingBehavior: config.get<"steer" | "followUp">("composer.streamingBehavior", defaults["composer.streamingBehavior"]),
     collapseTurnTrace: config.get<boolean>("conversation.collapseTurnTrace", defaults["conversation.collapseTurnTrace"]),
     collapseRunningTurnTrace: config.get<boolean>("conversation.collapseRunningTurnTrace", defaults["conversation.collapseRunningTurnTrace"]),
@@ -33,6 +34,7 @@ export function readConfiguration(host: ClientHost, scope?: string): FrostPiConf
     fileMentionRespectSearchExclude: config.get<boolean>("composer.fileMentions.respectSearchExclude", defaults["composer.fileMentions.respectSearchExclude"]),
     fileMentionRespectIgnoreFiles: config.get<boolean>("composer.fileMentions.respectIgnoreFiles", defaults["composer.fileMentions.respectIgnoreFiles"]),
     fileMentionFollowSymlinks: config.get<boolean>("composer.fileMentions.followSymlinks", defaults["composer.fileMentions.followSymlinks"]),
+    fileMentionIndexCache: config.get<boolean>("composer.fileMentions.indexCache", defaults["composer.fileMentions.indexCache"]),
   };
 }
 
