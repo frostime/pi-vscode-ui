@@ -10,9 +10,21 @@ import type { DesktopUpdateNativeView } from "../src/shared/desktopUpdates.js";
 import { DesktopSettingsStore } from "../src/main/settings/DesktopSettingsStore.js";
 import type { DesktopUpdateView } from "../src/shared/desktopUpdates.js";
 import type { DesktopProjectsView } from "../src/shared/desktopBridge.js";
+import type { fakeFdSpawner } from "../../pi-client/test/fixtures/fakeFd.js";
+
+/** The fd runs the backend starts; no test here runs a real fd. */
+const fd = vi.hoisted(() => ({ spawner: undefined as ReturnType<typeof fakeFdSpawner> | undefined }));
+vi.mock("@frostime/pi-client/host/file-search/fdExecutable", async (importOriginal) => {
+  const { fakeFdSpawner: createSpawner, modernFd } = await import("../../pi-client/test/fixtures/fakeFd.js");
+  fd.spawner = createSpawner();
+  return { ...await importOriginal<Record<string, unknown>>(), discoverFdExecutable: () => Promise.resolve(modernFd), spawnFd: fd.spawner.spawnFd };
+});
 
 const disposals: Array<() => Promise<void>> = [];
-afterEach(async () => { for (const dispose of disposals.splice(0).reverse()) await dispose(); });
+afterEach(async () => {
+  for (const dispose of disposals.splice(0).reverse()) await dispose();
+  if (fd.spawner) fd.spawner.processes.length = 0;
+});
 async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun = false) {
   const directory = await mkdtemp(join(tmpdir(), "frostpi-backend-test-"));
   disposals.push(() => rm(directory, { recursive: true, force: true }));
@@ -25,7 +37,7 @@ async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun 
   const handlers = new Map<string, (value: unknown) => Promise<unknown>>();
   const events: Array<{ channel: string; value: unknown }> = [];
   const native = {
-    focused: () => true, message: vi.fn(), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
+    focused: vi.fn(() => true), systemToast: vi.fn(), message: vi.fn().mockResolvedValue(undefined), confirm: vi.fn(), openFiles: vi.fn(), chooseDirectory: vi.fn(),
     writeClipboard: vi.fn(), openExternal: vi.fn(), openPath: vi.fn(), launch: vi.fn(), appearance: vi.fn(),
     updates: vi.fn((): Promise<DesktopUpdateNativeView> => Promise.resolve({ currentVersion: "test", configured: true, checked: false, operation: "idle" })),
   } satisfies DesktopNative;
@@ -48,6 +60,47 @@ async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun 
 }
 
 describe("Desktop backend assembly", () => {
+  it("uses saved notification settings to deliver background Session events through the native host", async () => {
+    const { backend, native, handlers } = await fixture();
+    native.focused.mockReturnValue(false);
+    const settings = handlers.get("frostpi:settings:action")!;
+    expect(await settings({
+      type: "save", values: { ...backend.settingsStore.values, "frostpi.notifications.experimental.enabled": true },
+    })).toMatchObject({ ok: true });
+
+    const id = await backend.registry.createSession();
+    if (!id) throw new Error("Expected a new Session");
+    await vi.waitFor(() => expect(backend.registry.sessionView(id)?.status).toBe("ready"));
+    await backend.registry.sendPrompt(id, "notification-completion", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledOnce());
+
+    await backend.registry.sendPrompt(id, "fail-process", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledTimes(2));
+    expect(backend.registry.sessionView(id)?.status).toBe("failed");
+    expect(native.message).not.toHaveBeenCalled();
+  });
+
+  it.each(["visible", "hidden", "refocused"])("checks the window after a notification fails (%s)", async (state) => {
+    const { backend, native, options } = await fixture();
+    await backend.settingsStore.update("frostpi.notifications.experimental.enabled", true);
+    const id = await backend.registry.createSession();
+    if (!id) throw new Error("Expected a new Session");
+    await vi.waitFor(() => expect(backend.registry.sessionView(id)?.status).toBe("ready"));
+    native.focused.mockReturnValue(false);
+    const visible = vi.spyOn(options.transport, "visible").mockReturnValue(state !== "hidden");
+    let rejectSubmission!: (error: Error) => void;
+    native.systemToast.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectSubmission = reject; }));
+    await backend.registry.sendPrompt(id, "provider-error", []);
+    await vi.waitFor(() => expect(native.systemToast).toHaveBeenCalledOnce());
+    expect(native.message).not.toHaveBeenCalled();
+    if (state === "refocused") native.focused.mockReturnValue(true);
+    rejectSubmission(new Error("Submission failed"));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    visible.mockReturnValue(true);
+    if (state === "visible") expect(native.message).toHaveBeenCalledExactlyOnceWith("error", expect.stringMatching(/turn failed/i));
+    else expect(native.message).not.toHaveBeenCalled();
+  });
+
   it("requires exit confirmation for a running background Session, but not an idle Pi process", async () => {
     const { backend, directory } = await fixture();
     await backend.settingsStore.update("frostpi.pi.arguments", ["--persist-session-fixture", "--stream-084-release", join(directory, "release-stream")]);
@@ -181,6 +234,53 @@ describe("Desktop backend assembly", () => {
   });
 });
 
+describe("Desktop workspace file listings", () => {
+  it("lists a Project once for all its Sessions, each Project separately, and stops listing when disposed", async () => {
+    const runs = fd.spawner!;
+    const { backend, send, events, directory, project } = await fixture();
+    await backend.settingsStore.update("frostpi.composer.fileMentions.indexCache", true);
+    const search = async (requestId: string, query: string): Promise<void> => {
+      await send("frostpi:client:in", { type: "searchWorkspaceFiles", bridgeVersion: BRIDGE_VERSION, requestId, sessionId: backend.registry.activeSessionId, query, limit: 5 });
+    };
+    const suggested = (requestId: string): string[] | undefined => events
+      .flatMap((event) => {
+        const reply = event.value as { type?: string; requestId?: string; items?: Array<{ path: string }> } | null;
+        return event.channel === "frostpi:client:out" && reply?.type === "workspaceFileSuggestions" && reply.requestId === requestId ? [reply.items!.map((item) => item.path)] : [];
+      })
+      .at(0);
+
+    const first = await backend.registry.createSession();
+    await search("first", "app");
+    await vi.waitFor(() => expect(runs.processes).toHaveLength(2));
+    expect(runs.listings().map((listing) => listing.cwd)).toEqual([project]);
+    runs.queries()[0]!.finish(0, ["src/app.ts"]);
+    runs.listings()[0]!.finish(0, ["src/app.ts", "src/listed.ts"]);
+    await vi.waitFor(() => expect(suggested("first")).toEqual(["src/app.ts"]));
+
+    // Another Session of the same Project is answered from the listing the first one started.
+    const second = await backend.registry.createSession();
+    expect(second).not.toBe(first);
+    expect(backend.registry.sessionView(second!)?.cwd).toBe(project);
+    await search("second", "listed");
+    await vi.waitFor(() => expect(suggested("second")).toEqual(["src/listed.ts"]));
+    expect(runs.processes).toHaveLength(2);
+
+    // A Session of another Project gets that Project's own listing.
+    const other = await backend.projects.addProject(await mkdtemp(join(directory, "other-")));
+    await send("frostpi:projects:select", other.id);
+    await vi.waitFor(() => expect(backend.projects.selected?.id).toBe(other.id));
+    const third = await backend.registry.createSession();
+    expect(backend.registry.sessionView(third!)?.cwd).toBe(other.cwd);
+    await search("third", "app");
+    await vi.waitFor(() => expect(runs.processes).toHaveLength(4));
+    expect(runs.listings().map((listing) => listing.cwd)).toEqual([project, other.cwd]);
+
+    await backend.dispose();
+    expect(runs.listings()[1]!.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(runs.queries()[1]!.kill).toHaveBeenCalledWith("SIGKILL");
+  });
+});
+
 describe("Desktop update actions and Session admission", () => {
   const updateAction = (handlers: Map<string, (value: unknown) => Promise<unknown>>) => handlers.get("frostpi:updates:action")!;
 
@@ -289,5 +389,39 @@ describe("Desktop update actions and Session admission", () => {
       { type: "apply" }, "check", null,
     ]) await expect(action(forged)).rejects.toThrow(/Invalid Desktop update action/);
     expect(native.updates).not.toHaveBeenCalled();
+  });
+
+  it("creates and resumes Sessions for a non-active Project over Desktop channels without disturbing foreground on cancel", async () => {
+    const { backend, directory, events, send } = await fixture();
+    const otherDirectory = await mkdtemp(join(directory, "other-project-"));
+    const other = await backend.projects.addProject(otherDirectory);
+    const firstProject = backend.projects.selected!;
+
+    const initialId = await backend.registry.createSession();
+    await vi.waitFor(() => expect(backend.registry.sessionView(initialId!)?.status).toBe("ready"), { timeout: 5000 });
+
+    // Cross-project Resume scans the target Project and leaves the active Project/Session untouched when cancelled.
+    const dialogId = (): string | undefined => (events.filter((event) => event.channel === "frostpi:dialog:view").at(-1)?.value as { id?: string } | null)?.id;
+    const resuming = send("frostpi:projects:resumeSession", other.id);
+    await vi.waitFor(() => expect(dialogId()).toBeDefined(), { timeout: 5000 });
+    expect(events.filter((event) => event.channel === "frostpi:resume:view").at(-1)?.value)
+      .toMatchObject({ projectId: other.id, project: other.name, cwd: other.cwd });
+    expect(backend.projects.selected?.id).toBe(firstProject.id);
+    expect(backend.registry.activeSessionId).toBe(initialId);
+
+    await send("frostpi:dialog:response", dialogId(), null);
+    await resuming;
+    expect(backend.projects.selected?.id).toBe(firstProject.id);
+    expect(backend.registry.activeSessionId).toBe(initialId);
+
+    // Direct per-Project creation switches to the target Project and creates a temporary Session there.
+    await send("frostpi:projects:createSession", other.id, true);
+    await vi.waitFor(() => expect(backend.projects.selected?.id).toBe(other.id), { timeout: 5000 });
+    await vi.waitFor(() => expect(backend.registry.activeSessionId).toBeTruthy(), { timeout: 5000 });
+    const createdId = backend.registry.activeSessionId!;
+    expect(createdId).not.toBe(initialId);
+    expect(backend.navigation.view.sessionProjects[createdId]).toBe(other.id);
+    expect(backend.registry.sessionView(createdId)?.isEphemeral).toBe(true);
+    expect(backend.registry.sessionView(createdId)?.cwd).toBe(other.cwd);
   });
 });

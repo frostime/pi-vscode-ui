@@ -8,6 +8,8 @@ export class PiRpcCommandError extends Error {
   constructor(
     message: string,
     readonly command: string,
+    /** A timeout does not establish whether Pi applied the command. */
+    readonly reason: "rejected" | "timeout" = "rejected",
   ) {
     super(message);
   }

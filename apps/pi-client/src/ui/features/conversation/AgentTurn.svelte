@@ -132,7 +132,7 @@
       bind:open={() => openReasoningIds.includes(item.id), (open) => setReasoningOpen(item.id, open)}
     />
   {:else if item.type === "tool"}
-    <ToolActivity activity={item} />
+    <ToolActivity activity={item} sessionId={session.id} />
   {:else if item.type === "response"}
     <ResponseActivity activity={item} sessionId={session.id} />
   {:else if item.type === "notice"}

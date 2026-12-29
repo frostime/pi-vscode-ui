@@ -25,13 +25,13 @@ export class DesktopResume {
 
   get view(): DesktopResumeView | null { return this.#view; }
 
-  run(work: () => Promise<string | undefined>): Promise<string | undefined> {
+  run(work: () => Promise<string | undefined>, targetProject?: DesktopProject | null): Promise<string | undefined> {
     if (this.#disposed) return Promise.reject(new Error("The Desktop window is closed."));
     if (this.#view && this.#view.phase !== "failed") {
       this.show(this.#view.id);
       return this.#pending ?? Promise.resolve(this.#view.sessionId);
     }
-    const project = this.#inputs.project();
+    const project = targetProject !== undefined ? targetProject : this.#inputs.project();
     const id = randomUUID();
     this.#set({
       id, phase: "finding", visible: true, project: project?.name ?? "Workspace", cwd: project?.cwd ?? "",

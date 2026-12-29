@@ -44,6 +44,17 @@ await Promise.all([
     sourcesContent: sourcemap,
     logLevel: "info",
   }),
+  esbuild.build({
+    entryPoints: ["../pi-client/pi-extensions/inspect-session.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node20",
+    outfile: "dist/pi-extensions/inspect-session.js",
+    sourcemap,
+    sourcesContent: sourcemap,
+    logLevel: "info",
+  }),
 ]);
 
 await buildWebview();

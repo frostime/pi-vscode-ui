@@ -99,6 +99,7 @@ export async function queuedRecoveryHost(runtime: "pi" | "oh-my-pi" = "pi", flag
     }, dispatcher, drafts, logger, (id) => panels.has(id), ownsDraft, {
       fileSearch: new WorkspaceFileSearch(),
       readChatTypography: () => ({ message: { fontSize: 13 }, composer: { fontSize: 14 } }),
+      readContentMaxWidth: () => "100%",
     });
     connections.add(connection);
     if (surface.kind === "panel") panels.set(surface.sessionId, connection);

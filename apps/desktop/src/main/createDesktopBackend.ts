@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 
 import type { DesktopNative, DesktopTransport } from "./desktopNative.js";
-import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileSearch, readChatTypography } from "@frostime/pi-client/host";
+import { ComposerDraftCache, SessionRegistry, WebviewConnection, WorkspaceFileIndexCache, WorkspaceFileSearch, readChatTypography, readContentMaxWidth } from "@frostime/pi-client/host";
 import type { SessionRegistryOptions } from "@frostime/pi-client/host";
 import type { RuntimeLogger } from "@frostime/pi-client/core/diagnostics/RuntimeLogger";
 import { DesktopDialogs } from "./dialogs.js";
@@ -77,7 +77,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const publish = (channel: string, value: unknown): boolean => !disposed && transport.publish(channel, value);
   const applyAppearance = (): void => {
     const theme = readDesktopTheme(settingsStore.values);
-    native.appearance(theme, desktopThemes[theme].background, readDesktopZoom(settingsStore.values));
+    const entry = desktopThemes[theme];
+    native.appearance(entry.kind, entry.background, readDesktopZoom(settingsStore.values));
   };
   applyAppearance();
   const logger: RuntimeLogger = {
@@ -104,8 +105,11 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await navigation.selectProject(project.id);
     resume.hide();
   };
+  const isVisible = () => !disposed && transport.visible();
+  let activeWorkspaceProject = (): DesktopProjects["selected"] => projects.selected;
   const host = createDesktopHost({
-    native, projects, interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
+    isVisible,
+    native, projects, activeWorkspaceProject: () => activeWorkspaceProject(), interactions, resume, openFolder: addProject, settingsStore, storage: stateStore,
     clientVersion: options.clientVersion,
     openSettings: (target) => {
       if (disposed) return Promise.reject(new DesktopSettingsError("The Desktop settings window is closed."));
@@ -116,10 +120,12 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   const registry = new SessionRegistry(host, {
     logger,
     restoreSelection: "saved-only",
+    newSessionModelInheritance: "enabled",
     onSessionOpened: (id, sourceId) => navigation.sessionOpened(id, sourceId),
     ...(options.discoverWorkingDirectories ? { discoverWorkingDirectories: options.discoverWorkingDirectories } : {}),
     sessionTreeArtifactPath: join(options.artifacts, "pi-extensions/session-tree.js"),
     questionToolArtifactPath: join(options.artifacts, "pi-extensions/question-tool.js"),
+    inspectSessionArtifactPath: join(options.artifacts, "pi-extensions/inspect-session.js"),
   });
   const navigation = new DesktopProjectNavigation({
     projects, registry, storage: stateStore,
@@ -129,6 +135,10 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
       connection.post({ type: "toast", level: "error", message: "Could not save or restore Desktop navigation. Check the Project directory and state.json." });
     },
   });
+  activeWorkspaceProject = () => {
+    const scopedId = navigation.scopedProjectId;
+    return scopedId ? projects.list().find((candidate) => candidate.id === scopedId) ?? null : projects.selected;
+  };
   const drafts = new ComposerDraftCache(host);
   const unsupportedEditor = (): never => { throw new Error("Editor tabs are not supported in Desktop."); };
   // Session admission and update projection. This closure is the only owner of
@@ -183,17 +193,20 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   }, resume, navigation, { runSessionOpening });
   const incoming = host.createEventEmitter<unknown>();
   const visibility = host.createEventEmitter<boolean>();
+  // Desktop's one Connection shows the Sessions of every Project; listings are kept per directory.
+  const fileIndexCache = new WorkspaceFileIndexCache({ logger });
   const connection = new WebviewConnection(registry, {
     surface: { kind: "sidebar" },
-    isVisible: () => !disposed && transport.visible(),
+    isVisible,
     postMessage: (message) => {
       return Promise.resolve(publish("frostpi:client:out", message));
     },
     onDidReceiveMessage: incoming.event,
     onDidChangeVisibility: visibility.event,
   }, dispatcher, drafts, logger, () => false, () => false, {
-    fileSearch: new WorkspaceFileSearch(),
+    fileSearch: new WorkspaceFileSearch({ indexCache: fileIndexCache }),
     readChatTypography: () => readChatTypography(host.configuration.getConfiguration("chat")),
+    readContentMaxWidth: () => readContentMaxWidth(host.configuration.getConfiguration("frostpi")),
   });
   let zoomWrites = Promise.resolve();
   const projectsView = (): DesktopProjectsView => ({
@@ -221,6 +234,7 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     applyAppearance();
     registry.refreshConfigurationState();
     connection.post({ type: "setChatTypography", typography: readChatTypography(host.configuration.getConfiguration("chat")) });
+    connection.post({ type: "setContentMaxWidth", maxWidth: readContentMaxWidth(host.configuration.getConfiguration("frostpi")) });
     publishProjects();
     publish("frostpi:settings:view", settings.view());
   });
@@ -263,18 +277,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
   listen("frostpi:projects:add", () => addProject());
   listen("frostpi:projects:remove", async (id) => {
     if (typeof id !== "string" || id.length >= 4096) return;
-    const project = projects.list().find((candidate) => candidate.id === id);
-    if (!project) throw new Error("This Desktop Project is no longer available.");
-    const sessions = registry.snapshot().sessions.filter((session) => navigation.view.sessionProjects[session.id] === id);
-    try {
-      await navigation.removeProject(id, async () => await host.window.showWarningDialog(
-        `Remove Project "${project.name}" and close its open sessions? Unsent drafts and temporary conversations will be discarded. Running tasks will stop and pending input will be cancelled. The directory and saved Pi history will not be deleted.`,
-        ["Remove Project"],
-      ) === "Remove Project");
-      if (!projects.list().some((candidate) => candidate.id === id) && resume.view?.projectId === id) resume.hide();
-    } finally {
-      for (const session of sessions) if (!registry.hasSession(session.id)) drafts.release(session.id);
-    }
+    await navigation.removeProject(id);
+    if (!projects.list().some((candidate) => candidate.id === id) && resume.view?.projectId === id) resume.hide();
   });
   listen("frostpi:projects:select", async (id) => {
     if (typeof id === "string" && id.length < 4096) { await navigation.selectProject(id); resume.hide(); }
@@ -290,6 +294,18 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     const project = projects.list().find((candidate) => candidate.id === id);
     if (!project) throw new Error("This Desktop Project is no longer available.");
     await projectActions.run(action, project.cwd, project.id);
+  });
+  listen("frostpi:projects:createSession", async (id, ephemeral) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    await runSessionOpening(() => navigation.createSessionInProject(id, () => registry.createSession(ephemeral === true)));
+    resume.hide();
+  });
+  listen("frostpi:projects:resumeSession", async (id) => {
+    if (typeof id !== "string" || id.length >= 4096) return;
+    const project = projects.list().find((candidate) => candidate.id === id);
+    if (!project) throw new Error("This Desktop Project is no longer available.");
+    await runSessionOpening(() =>
+      resume.run(() => navigation.run(() => registry.resumeSession(), project.id), project).catch(() => undefined));
   });
   listen("frostpi:sidebar:set", (layout) => navigation.setSidebar(layout));
   listen("frostpi:dialog:response", (id, value) => interactions.respond(id, value));
@@ -325,6 +341,8 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     await zoomWrites;
     for (const subscription of subscriptions) subscription.dispose();
     connection.dispose(); drafts.dispose(); incoming.dispose(); visibility.dispose();
+    // After the Connection: a query still running must end before the listings it reads.
+    fileIndexCache.dispose();
     await registry.dispose();
     // Registry queues its Memento updates before the file store sees them.
     let metadataNotCaptured = false;
