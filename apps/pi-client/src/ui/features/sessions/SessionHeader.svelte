@@ -7,6 +7,7 @@
   import { showToast } from "../../state/sessionViewStore.svelte";
   import { draftForHost } from "../composer/composerDraftSync";
   import { isQueuedPromptRecoveryPending } from "../composer/queuedPromptRecoveryStore.svelte";
+  import { openContextInspector } from "../context-inspector/sessionContextClient";
   import IconButton from "../../primitives/IconButton.svelte";
   import StatusDot from "./StatusDot.svelte";
   import SessionList, { STOP_PI_PROCESS_TITLE } from "./SessionList.svelte";
@@ -249,6 +250,7 @@
               <button type="button" onclick={() => openSessionPanel()}><span class="codicon codicon-layout"></span> Open in editor tab</button>
             {/if}
             <button type="button" onclick={beginRename}><span class="codicon codicon-edit"></span> Rename</button>
+            <button type="button" onclick={() => { closeMenus(); openContextInspector(active.id); }}><span class="codicon codicon-info"></span> Inspect session context</button>
             {#if active.historyStatus === "deferred" || active.historyStatus === "failed"}
               <button type="button" onclick={() => { closeMenus(); postToHost({ type: "loadHistory", sessionId: active.id }); }}><span class="codicon codicon-history"></span> Load conversation history</button>
             {/if}

@@ -8,6 +8,7 @@ export interface FrostPiConfiguration {
   runtimeCompatibility: RuntimeCompatibility;
   piArguments: string[];
   startSessionOnOpen: boolean;
+  sendOnEnter: boolean;
   streamingBehavior: StreamingBehavior;
   collapseTurnTrace: boolean;
   collapseRunningTurnTrace: boolean;
@@ -19,4 +20,5 @@ export interface FrostPiConfiguration {
   fileMentionRespectSearchExclude: boolean;
   fileMentionRespectIgnoreFiles: boolean;
   fileMentionFollowSymlinks: boolean;
+  fileMentionIndexCache: boolean;
 }

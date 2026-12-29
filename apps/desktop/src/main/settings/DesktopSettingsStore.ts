@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { DesktopSettingsValues } from "../../shared/desktopSettings.js";
-import { validateDesktopSettings } from "./validateDesktopSettings.js";
+import { isSettingValueValid, validateDesktopSettings } from "./validateDesktopSettings.js";
 import { MAX_JSON_BYTES, parseJsonObject, readJsonObject, writeFileAtomically } from "../storage/jsonFile.js";
 import { DesktopSettingsError } from "./DesktopSettingsError.js";
 const LOAD_ERROR = "Cannot read Desktop settings. Open settings.json, check its format, values, size (maximum 1 MiB), and permissions, then reload.";
@@ -51,6 +51,7 @@ export class DesktopSettingsStore {
           this.isFirstRun = true;
           return;
         }
+        omitInvalidContentMaxWidth(values);
         if (validateDesktopSettings(values).length) throw new Error(LOAD_ERROR);
         this.currentValues = values;
       } catch {
@@ -95,6 +96,7 @@ export class DesktopSettingsStore {
 
   private async persist(values: unknown): Promise<void> {
     if (this.loadError) throw new DesktopSettingsError("Fix settings.json and reload before saving Desktop settings.");
+    omitInvalidContentMaxWidth(values);
     const issues = validateDesktopSettings(values);
     if (issues.length) throw new DesktopSettingsError(issues.join(" "));
     let text: string;
@@ -123,4 +125,12 @@ export class DesktopSettingsStore {
       try { listener(); } catch { /* No settings or exception contents are logged. */ }
     }
   }
+}
+
+// Only the width setting treats an invalid override as absent; other settings keep strict validation.
+function omitInvalidContentMaxWidth(values: unknown): void {
+  if (values === null || typeof values !== "object") return;
+  const settings = values as DesktopSettingsValues;
+  const key = "frostpi.conversation.maxWidth";
+  if (Object.hasOwn(settings, key) && !isSettingValueValid(key, settings[key])) delete settings[key];
 }

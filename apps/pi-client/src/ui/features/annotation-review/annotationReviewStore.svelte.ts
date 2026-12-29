@@ -6,8 +6,12 @@ import {
   type AnnotationReviewDraft,
 } from "./annotationReviewModel";
 
+// [SPEC] Annotation review is a Webview-local prompt-construction aid only: Host, bridge, Session
+// model and Pi RPC must never represent annotations, and drafts are never transferred across
+// presentations or persisted across Webview destruction.
 export const annotationReviewDrafts = writable<Record<string, AnnotationReviewDraft>>({});
 
+// [SPEC] Freeze the response's raw Markdown snapshot on open; later streaming/projection updates must not mutate it.
 export function beginAnnotationReview(sessionId: string, source: string): void {
   if (!source) return;
   annotationReviewDrafts.update((drafts) => ({

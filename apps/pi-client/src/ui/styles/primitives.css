@@ -1,0 +1,30 @@
+/* Shared UI atoms; feature-private controls keep their own styles. */
+
+.icon-button {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--frost-muted);
+  cursor: pointer;
+}
+.icon-button:hover:not(:disabled) { color: var(--frost-text); background: var(--frost-hover); }
+.icon-button.active { color: var(--frost-text); background: var(--frost-hover); }
+.icon-button:disabled { opacity: .45; cursor: default; }
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--frost-muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 10%, transparent);
+}
+.status-running { background: var(--frost-success); animation: status-pulse 1.6s ease-in-out infinite; }
+.status-queued { background: var(--frost-warning); }
+.status-starting { background: var(--frost-warning); }
+.status-stopping { background: var(--frost-warning); }
+.status-failed { background: var(--frost-error); }
+.status-ready { background: var(--frost-success); opacity: .55; box-shadow: none; }

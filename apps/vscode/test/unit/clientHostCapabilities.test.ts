@@ -7,7 +7,7 @@ const native = vi.hoisted(() => {
   const editor: { current: unknown } = { current: undefined };
   return {
     stat: vi.fn(), openTextDocument: vi.fn(), showTextDocument: vi.fn(),
-    showSaveDialog: vi.fn(), writeFile: vi.fn(), showInformationMessage: vi.fn(), editor,
+    showSaveDialog: vi.fn(), writeFile: vi.fn(), showInformationMessage: vi.fn(), showWarningMessage: vi.fn(), editor,
   };
 });
 vi.mock("vscode", () => ({
@@ -22,6 +22,7 @@ vi.mock("vscode", () => ({
     showTextDocument: native.showTextDocument,
     showSaveDialog: native.showSaveDialog,
     showInformationMessage: native.showInformationMessage,
+    showWarningMessage: native.showWarningMessage,
   },
 }));
 
@@ -39,6 +40,16 @@ function host() {
 beforeEach(() => { vi.clearAllMocks(); native.editor.current = undefined; });
 
 describe("VS Code UI capability backing", () => {
+  it("uses the native modal confirmation and preserves cancellation", async () => {
+    const client = host();
+    native.showWarningMessage.mockResolvedValueOnce("Close session").mockResolvedValueOnce(undefined);
+    const message = 'Close session "Review configuration"?';
+
+    expect(await client.window.showWarningDialog(message, ["Close session"])).toBe("Close session");
+    expect(native.showWarningMessage).toHaveBeenCalledWith(message, { modal: true }, "Close session");
+    expect(await client.window.showWarningDialog(message, ["Close session"])).toBeUndefined();
+  });
+
   it("uses the same reference declaration as its renderer and opens a file through real native bindings", async () => {
     const client = host();
     expect(client.capabilities).toBe(VSCODE_CLIENT_UI_CAPABILITIES);
@@ -60,11 +71,11 @@ describe("VS Code UI capability backing", () => {
       document: { uri: { scheme: "file", fsPath: "/synthetic/src/synthetic.ts" } },
       selection: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
     };
-    expect(client.editor.captureActiveSelection!()).toBe("`src/synthetic.ts:3-5`");
-    expect(client.editor.captureActiveFileReference!()).toBe("`src/synthetic.ts`");
+    expect(client.editor.captureActiveSelection!()).toBe("ref:`src/synthetic.ts:3-5`");
+    expect(client.editor.captureActiveFileReference!()).toBe("ref:`src/synthetic.ts`");
     expect(client.editor.listEditorMentionSpecials!("")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "selection", insertText: "`src/synthetic.ts:3-5` " }),
-      expect.objectContaining({ id: "current-file", insertText: "`src/synthetic.ts` " }),
+      expect.objectContaining({ id: "selection", insertText: "ref:`src/synthetic.ts:3-5` " }),
+      expect.objectContaining({ id: "current-file", insertText: "ref:`src/synthetic.ts` " }),
     ]));
   });
 

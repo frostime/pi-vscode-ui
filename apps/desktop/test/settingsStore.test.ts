@@ -76,6 +76,19 @@ describe("DesktopSettingsStore", () => {
     expect((await DesktopSettingsStore.open(file)).values).toEqual({ "chat.fontSize": 21 });
   });
 
+  it("uses the default for an invalid content width without rejecting other settings", async () => {
+    const text = '{"frostpi.conversation.maxWidth":960,"chat.fontSize":18}';
+    await writeFile(file, text);
+    const store = await DesktopSettingsStore.open(file);
+    expect(store.error).toBeUndefined();
+    expect(store.values).toEqual({ "chat.fontSize": 18 });
+    expect(await readFile(file, "utf8")).toBe(text);
+
+    await store.replace({ "frostpi.conversation.maxWidth": "48rem", "chat.fontSize": 20 });
+    expect(store.values).toEqual({ "chat.fontSize": 20 });
+    expect((await DesktopSettingsStore.open(file)).values).toEqual(store.values);
+  });
+
   it("does not publish failed writes and can retry after the filesystem is repaired", async () => {
     const folder = join(root, "folder");
     const target = join(folder, "settings.json");

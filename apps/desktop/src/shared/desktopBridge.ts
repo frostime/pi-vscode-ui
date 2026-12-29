@@ -82,6 +82,10 @@ export interface DesktopApi {
   moveProject(id: string, index: number): void;
   /** Runs one action from the projected menu; the root directory never comes from the renderer. */
   projectAction(id: string, action: string): void;
+  /** Creates a regular or temporary Session directly in the named Project. */
+  createProjectSession(id: string, ephemeral?: boolean): void;
+  /** Starts the Resume picker scoped to the named Project without switching Projects on cancel. */
+  resumeProjectSession(id: string): void;
   setSidebar(layout: DesktopSidebarLayout): void;
   onProjects(listener: (view: DesktopProjectsView) => void): () => void;
   onDialog(listener: (request: DesktopDialog | null) => void): () => void;

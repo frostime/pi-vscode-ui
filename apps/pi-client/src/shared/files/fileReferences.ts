@@ -11,9 +11,16 @@ export interface ParseFileReferenceOptions {
    * file extension or matches a common filename such as `Makefile` or
    * `LICENSE`. This avoids turning arbitrary dotted tokens like `v1.2.3` into
    * file links. Markdown links are parsed with this disabled because an explicit
-   * `[text](href)` already signals user intent.
+   * `[text](href)` already signals user intent, including directory paths that
+   * end in a path separator.
    */
   requireKnownExtension?: boolean;
+  /**
+   * When true, permits ordinary spaces inside the path (while still rejecting
+   * control characters and tabs). Leave false for heuristic inline-code matching;
+   * enable only for explicit reference markers such as `ref:\`...\``.
+   */
+  allowWhitespace?: boolean;
 }
 
 const GITHUB_LOCATION_SUFFIX = /#L(\d+)(?:-L(\d+))?$/i;
@@ -24,6 +31,7 @@ const WINDOWS_ABSOLUTE_PATH = /^[a-z]:[\\/]/i;
 const ABSOLUTE_PATH = /^(?:[\\/]|[a-z]:[\\/])/i;
 const EXPLICIT_RELATIVE_PATH = /^\.{1,2}[\\/]/;
 const FILE_NAME = /(?:^|[\\/])(?:\.[^\s./\\]+|[^\s/\\]+\.[a-z][a-z\d._-]*)$/i;
+const FILE_NAME_WITH_SPACES = /(?:^|[\\/])(?:\.[^\0\r\n\t./\\]+|[^\0\r\n\t/\\]+\.[a-z][a-z\d._-]*)$/i;
 
 /**
  * Known text-file and document/media extensions. Keeps the whitelist small and
@@ -183,8 +191,9 @@ function fileBasename(path: string): string {
   return path.slice(Math.max(lastSlash, lastBackslash) + 1);
 }
 
-function isRecognizableFilePath(path: string): boolean {
-  return FILE_NAME.test(path) || ALLOWED_FILE_BASENAMES.has(fileBasename(path).toLowerCase());
+function isRecognizableFilePath(path: string, allowWhitespace = false): boolean {
+  const pattern = allowWhitespace ? FILE_NAME_WITH_SPACES : FILE_NAME;
+  return pattern.test(path) || ALLOWED_FILE_BASENAMES.has(fileBasename(path).toLowerCase());
 }
 
 /** Shared recognition policy; native openers must still validate the target and choose a non-executing handler. */
@@ -225,9 +234,11 @@ export function parseFileReference(
     path = path.slice(0, suffix.index);
   }
 
-  if (!path || /\s/.test(path)) return null;
+  const allowWhitespace = options.allowWhitespace === true;
+  if (!path || (allowWhitespace ? /[\0\r\n\t]/.test(path) : /\s/.test(path))) return null;
   if (URI_SCHEME.test(path) && !WINDOWS_ABSOLUTE_PATH.test(path)) return null;
-  if (!ABSOLUTE_PATH.test(path) && !EXPLICIT_RELATIVE_PATH.test(path) && !isRecognizableFilePath(path)) return null;
+  const explicitDirectory = options.requireKnownExtension === false && /^[^?#]+[\\/]$/.test(path);
+  if (!ABSOLUTE_PATH.test(path) && !EXPLICIT_RELATIVE_PATH.test(path) && !isRecognizableFilePath(path, allowWhitespace) && !explicitDirectory) return null;
   if (options.requireKnownExtension !== false && !isAllowedFileReferencePath(path)) return null;
 
   return {

@@ -45,6 +45,17 @@ await Promise.all([
     logLevel: "info",
   }),
   esbuild.build({
+    entryPoints: ["../pi-client/pi-extensions/inspect-session.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node20",
+    outfile: "dist/pi-extensions/inspect-session.js",
+    sourcemap,
+    sourcesContent: sourcemap,
+    logLevel: "info",
+  }),
+  esbuild.build({
     entryPoints: ["../pi-client/pi-extensions/side-question.ts"],
     bundle: true,
     platform: "node",

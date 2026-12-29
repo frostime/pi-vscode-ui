@@ -1,0 +1,20 @@
+/* Shared client root and Session shell layout. Host window chrome does not live here. */
+
+.frostpi-root {
+  height: 100%;
+  min-width: 0;
+  background: var(--frost-bg);
+  color: var(--frost-text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+}
+.app-shell {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+/* A Session Tab has its own compact header, so it shares the three-row layout. */
+.panel-shell.panel-failed { grid-template-rows: auto minmax(0, 1fr); }

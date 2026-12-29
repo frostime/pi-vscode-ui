@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { desktopOnlySettingDefinitions, desktopSettingDefinitions } from "../src/shared/desktopSettings.js";
+import { DEFAULT_DESKTOP_THEME, desktopOnlySettingDefinitions, desktopSettingDefinitions, desktopThemes, readDesktopTheme } from "../src/shared/desktopSettings.js";
 import { settingsPages, settingsByKey, matchesSettingSearch } from "../src/renderer/settingsPresentation.js";
 import { changedSettingKeys, createSettingsDraft, mergeSettingsDraft, parseSettingsDraft, settingDraftValue, type SettingsDraft } from "../src/renderer/settingsForm.js";
 
 describe("Desktop settings presentation and original-key drafts", () => {
+  it("keeps sending with Enter opt-in in the schema and settings form", () => {
+    const key = "frostpi.composer.sendOnEnter";
+    expect(desktopSettingDefinitions[key]?.default).toBe(false);
+    expect(settingDraftValue(key, createSettingsDraft({}))).toBe(false);
+    expect(settingsByKey[key]?.description).toContain("Ctrl+Enter or Cmd+Enter sends in either mode");
+    expect(parseSettingsDraft(createSettingsDraft({ [key]: true })).values[key]).toBe(true);
+  });
+
   it("places every schema key exactly once without mixing Desktop identity with visual grouping", () => {
     const displayed = settingsPages.flatMap((page) => page.sections.flatMap((section) => section.settings.map((setting) => setting.key)));
     expect([...displayed].sort()).toEqual(Object.keys(desktopSettingDefinitions).sort());
@@ -83,8 +91,26 @@ describe("Desktop settings presentation and original-key drafts", () => {
     expect(Object.keys(parsed.errors).sort()).toEqual([
       "chat.fontSize", "frostpi.attachments.maxImageBytes", "frostpi.pi.arguments", "files.exclude", "frostpi.network.proxy.endpoint",
     ].sort());
-    const unavailable = parseSettingsDraft({ "frostpi.network.proxy.mode": "vscode", "frostpi.notifications.experimental.enabled": true }).errors;
-    expect(unavailable["frostpi.network.proxy.mode"]).toContain("unavailable");
-    expect(unavailable["frostpi.notifications.experimental.enabled"]).toContain("unavailable");
+    const unsupported = parseSettingsDraft({ "frostpi.network.proxy.mode": "vscode" }).errors;
+    expect(unsupported["frostpi.network.proxy.mode"]).toContain("unavailable");
+  });
+
+  it("keeps the notification opt-in off by default and accepts enabling it", () => {
+    const key = "frostpi.notifications.experimental.enabled";
+    expect(desktopSettingDefinitions[key]?.default).toBe(false);
+    expect(settingDraftValue(key, createSettingsDraft({}))).toBe(false);
+    expect(parseSettingsDraft({ [key]: true })).toEqual({ values: { [key]: true }, errors: {} });
+  });
+
+  it("defaults desktop.theme to GitHub Dark Default and pairs each theme with its opposite kind", () => {
+    expect(DEFAULT_DESKTOP_THEME).toBe("github-dark");
+    expect(desktopSettingDefinitions["desktop.theme"]?.default).toBe("github-dark");
+    expect(readDesktopTheme({})).toBe("github-dark");
+    expect(readDesktopTheme({ "desktop.theme": "unknown-theme" })).toBe("github-dark");
+    for (const [id, theme] of Object.entries(desktopThemes)) {
+      expect(readDesktopTheme({ "desktop.theme": id })).toBe(id);
+      expect(settingsByKey["desktop.theme"]?.enumLabels?.[id]).toBe(theme.label);
+      expect(desktopThemes[theme.toggleTo].kind).not.toBe(theme.kind);
+    }
   });
 });

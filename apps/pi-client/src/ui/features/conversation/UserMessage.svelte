@@ -34,7 +34,7 @@
   <div class="user-message-stack">
     <div class="user-bubble">
       {#each message.blocks as block, index (index)}
-        {#if block.type === "text"}<MarkdownContent content={block.text} />{/if}
+        {#if block.type === "text"}<MarkdownContent content={block.text} promptReferences />{/if}
         {#if block.type === "images"}<ImageGallery images={block.images} />{/if}
         {#if block.type === "error"}<div class="inline-error">{block.text}</div>{/if}
       {/each}
@@ -98,6 +98,6 @@
 
 <style>
 .user-message-stack { max-width: 100%; display: flex; flex-direction: column; align-items: flex-end; }
-/* Timestamp leads the hover row; the shared chip style lives in styles/tokens.css. */
+/* Timestamp leads the hover row; the shared chip style lives in styles/conversation.css. */
 .action-row-timestamp { margin-right: 6px; }
 </style>
