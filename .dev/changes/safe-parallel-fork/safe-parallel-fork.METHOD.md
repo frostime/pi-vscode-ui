@@ -71,6 +71,12 @@ Windows、Pi 1.11.0、`feat/live-message-fork@73b2bb2`：`parallelFork.real.test
 
 `pnpm check`、真实离线 6/6 及两个额外真实 Pi 探针通过：B 在 A 运行时分支并切回；空闲标签页通过 A 回答模型恢复提问。双进程清扫实验与快照耗时见 [R1](revisions/R1-snapshot-scope-and-fork-regressions.md)。未用真实 GUI 操作。
 
+### 2.7 R2 用户消息身份修复（独立分支，Windows，Pi 1.11.0）
+
+`fix/fork-user-entry-alignment@6969048` 基于 `3be2691` 补上正式对账的用户 FIFO 失配保护：缺失显示槽位时拒绝增量认领，复用正常对账的完整历史读取；若期间有新输入、恢复 streaming 或仍有待接纳的运行中乐观气泡，保留实时投影及失配状态，延后到安静快照再替换。没有改变流式历史刷新频率、Fork 协议或源文件。
+
+投影、Runtime、OMP 聚焦测试 109/109 与真实 Pi 离线 9/9 通过。真实 Pi 新增扩展自动插入用户消息后再发送 steer，以及读取修复快照期间再次发送提问的 streaming / 输入确认两种并发窗口；均核对最终气泡、实际 Fork 草稿和历史边界。完整验收与提交状态见 [R2](revisions/R2-user-entry-alignment.md)。这些仍不是 GUI 或跨平台验收。
+
 ## 3. 已排除路线与继续有效的因果记录
 
 | 被排除方案 | 排除原因（防止后续重复踩坑） |
