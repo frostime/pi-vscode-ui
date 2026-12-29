@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { PiRpcConnection } from "@frostime/pi-rpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientHost, HostEventEmitter } from "../../src/host/clientHost.js";
@@ -16,6 +17,8 @@ const forkEntryId = "00000003";
 const firstImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const sourcePrompt = "Hold the source reply";
 const sourceReply = "Source reply finished";
+const injectedPrompt = "Extension-injected prompt";
+const steerPrompt = "User steer after extension input";
 const forkPrompt = "Answer in the fork";
 const forkReply = "Fork reply finished";
 const model = { api: "offline-test-api", provider: "fork-test", model: "offline-1" };
@@ -170,6 +173,85 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
     await expectReply(target.id, forkReply);
     expect(view(sourceId).isStreaming).toBe(true);
     await finishSource();
+  }, 30_000);
+
+  it.each(["quiet", "streaming", "input confirmation"])("forks the selected steer after extension input (reload overlap: %s)", async (overlap) => {
+    let captured!: () => void;
+    let release!: () => void;
+    const snapshotCaptured = new Promise<void>((resolve) => { captured = resolve; });
+    const resumeSnapshot = new Promise<void>((resolve) => { release = resolve; });
+    let hold = overlap !== "quiet";
+    // Delay consumption, not Pi execution: a real delivery can arrive with an older
+    // history response in the same stdout batch before its awaiting caller resumes.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- Rebound to the real connection below.
+    const request = PiRpcConnection.prototype.request;
+    const spy = vi.spyOn(PiRpcConnection.prototype, "request").mockImplementation(function (this: PiRpcConnection, command, timeoutMs, onRequestId) {
+      const reply = request.call(this, command, timeoutMs, onRequestId);
+      if (command.type !== "get_entries" || command.since !== undefined || !hold) return reply;
+      hold = false;
+      return reply.then(async (data) => { captured(); await resumeSnapshot; return data; });
+    });
+    try {
+      await writeFile(join(directory!, "inject-next-turn"), "inject");
+      await writeFile(releaseSource, "release");
+      await vi.waitFor(() => expect(existsSync(join(directory!, "injected-started"))).toBe(true), waitOptions);
+      expect(view(sourceId).isStreaming).toBe(true);
+      await registry.sendPrompt(sourceId, steerPrompt, [], "steer");
+      await writeFile(join(directory!, "release-injected"), "release");
+      const expected = ["Earlier prompt", "Fork this prompt", sourcePrompt, injectedPrompt, steerPrompt];
+      if (overlap !== "quiet") {
+        await snapshotCaptured;
+        await unlink(releaseSource);
+        const confirmation = overlap === "input confirmation";
+        if (confirmation) await writeFile(join(directory!, "confirm-source-input"), "confirm");
+        const submission = registry.sendPrompt(sourceId, sourcePrompt, []);
+        // Cleanup may stop a submission whose extension has not admitted it yet.
+        void submission.catch(() => undefined);
+        const pendingInput = confirmation ? await vi.waitFor(() => {
+          const pending = view(sourceId).pendingExtensionUi.find((item) => item.method === "confirm" && item.title === "Confirm source input");
+          if (!pending) throw new Error("Waiting for input confirmation.");
+          return pending;
+        }, waitOptions) : undefined;
+        if (!confirmation) {
+          await submission;
+          await vi.waitFor(() => expect(view(sourceId).isStreaming).toBe(true), waitOptions);
+        }
+        release();
+        // Drain the released RPC continuation before inspecting the live view.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(userPrompts(view(sourceId)).at(-1)).toBe(sourcePrompt);
+        expect(view(sourceId).isStreaming).toBe(!confirmation);
+        if (pendingInput) {
+          await registry.respondExtensionUi(sourceId, pendingInput.id, { confirmed: true });
+          await submission;
+          await vi.waitFor(() => expect(view(sourceId).isStreaming).toBe(true), waitOptions);
+        }
+        await registry.sendPrompt(sourceId, steerPrompt, [], "steer");
+        await writeFile(releaseSource, "release");
+        expected.push(sourcePrompt, steerPrompt);
+      }
+      await expectReply(sourceId, forkReply);
+      expect(userPrompts(view(sourceId))).toEqual(expected);
+
+      const selected = view(sourceId).conversationItems.filter((item) => item.type === "turn"
+        && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === steerPrompt)).at(-1);
+      if (selected?.type !== "turn" || !selected.userMessage?.sourceEntryId) throw new Error("Missing saved steer.");
+      fork = registry.forkMessage(sourceId, selected.userMessage.sourceEntryId, "preserve-sidebar-selection");
+      for (const title of ["Confirm offline fork", "Continue into fork"]) {
+        const pending = await vi.waitFor(() => {
+          const pending = view(sourceId).pendingExtensionUi.find((item) => item.method === "confirm" && item.title === title);
+          if (!pending) throw new Error(`Waiting for ${title}.`);
+          return pending;
+        }, waitOptions);
+        await registry.respondExtensionUi(sourceId, pending.id, { confirmed: true });
+      }
+      const target = view((await fork).forkSessionId!);
+      expect(target.composerSeed?.text).toBe(steerPrompt);
+      expect(userPrompts(target)).toEqual(expected.slice(0, -1));
+    } finally {
+      release();
+      spy.mockRestore();
+    }
   }, 30_000);
 
   it("honors an extension veto without interrupting or rewriting A", async () => {
@@ -359,6 +441,17 @@ function record(event, ctx) {
   appendFileSync(audit, JSON.stringify({ event, file: ctx.sessionManager.getSessionFile(), sessionId: ctx.sessionManager.getSessionId() }) + "\\n");
 }
 export default function (pi) {
+  let injected = false;
+  pi.on("input", async (event, ctx) => {
+    if (event.text === ${JSON.stringify(sourcePrompt)} && existsSync(${JSON.stringify(join(directory, "confirm-source-input"))})
+      && !await ctx.ui.confirm("Confirm source input", "Admit this prompt?")) return { action: "handled" };
+  });
+  pi.on("turn_end", () => {
+    if (!injected && existsSync(${JSON.stringify(join(directory, "inject-next-turn"))})) {
+      injected = true;
+      pi.sendUserMessage(${JSON.stringify(injectedPrompt)}, { deliverAs: "steer" });
+    }
+  });
   pi.registerProvider(model.provider, {
     baseUrl: "http://127.0.0.1:1", apiKey: "offline-only", api: model.api,
     models: [{ id: model.model, name: "Offline Fork", reasoning: false, input: ["text", "image"], cost: usage.cost, contextWindow: 64000, maxTokens: 512 }],
@@ -367,8 +460,11 @@ export default function (pi) {
       void (async () => {
         const user = context.messages.findLast((message) => message.role === "user");
         const text = typeof user.content === "string" ? user.content : user.content.find((block) => block.type === "text")?.text;
-        const held = text === ${JSON.stringify(sourcePrompt)};
-        if (held) writeFileSync(${JSON.stringify(join(directory, "source-started"))}, "started");
+        const held = text === ${JSON.stringify(sourcePrompt)} || text === ${JSON.stringify(injectedPrompt)};
+        const gate = text === ${JSON.stringify(injectedPrompt)}
+          ? ${JSON.stringify(join(directory, "release-injected"))} : ${JSON.stringify(join(directory, "release-source"))};
+        if (text === ${JSON.stringify(sourcePrompt)}) writeFileSync(${JSON.stringify(join(directory, "source-started"))}, "started");
+        if (text === ${JSON.stringify(injectedPrompt)}) writeFileSync(${JSON.stringify(join(directory, "injected-started"))}, "started");
         const answer = held ? ${JSON.stringify(sourceReply)} : ${JSON.stringify(forkReply)};
         const message = { role: "assistant", ...model, content: [], usage, stopReason: "stop", timestamp: Date.now() };
         stream.push({ type: "start", partial: message });
@@ -376,7 +472,7 @@ export default function (pi) {
         stream.push({ type: "text_start", contentIndex: 0, partial: message });
         message.content[0].text = answer;
         stream.push({ type: "text_delta", contentIndex: 0, delta: answer, partial: message });
-        const released = () => existsSync(${JSON.stringify(join(directory, "release-source"))});
+        const released = () => existsSync(gate);
         const deadline = Date.now() + 30_000;
         while (held && !released() && !options?.signal?.aborted && Date.now() < deadline) await setTimeout(20);
         if (options?.signal?.aborted || (held && !released())) {

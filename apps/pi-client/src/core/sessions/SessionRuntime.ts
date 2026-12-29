@@ -1440,6 +1440,14 @@ export class SessionRuntime {
     const fullForkCheckpoint = this.#conversation.liveForkCheckpoint;
     const complete = await api.getEntries();
     if (this.#disposed || api !== this.#api) return;
+    // A stale repair snapshot must not erase a newer delivery or clear its lost
+    // alignment. Keep the live view and retry through the next normal settlement.
+    if (this.#conversation.requiresUserEntryReload) {
+      // An input hook can hold a running optimistic turn before agent_start.
+      const pendingTurn = conversationTurns(this.view).some((turn) => turn.status === "running");
+      if (this.view.isStreaming || pendingTurn || fullForkCheckpoint === undefined
+        || fullForkCheckpoint !== this.#conversation.liveForkCheckpoint) return;
+    }
     this.#replacePersistedEntries(complete.entries, complete.leafId, fullForkCheckpoint);
   }
 
