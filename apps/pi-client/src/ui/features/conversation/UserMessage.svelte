@@ -28,9 +28,8 @@
   const forkable = $derived(message.sourceEntryId !== undefined || session.isStreaming);
   const pending = $derived($pendingForkMessageId === message.id);
   /**
-   * The Fork is made in a second Pi process that is not a Session until Pi has forked,
-   * so this session keeps running and the Fork has no entry of its own yet: the message
-   * that started it offers Cancel Fork instead.
+   * A Fork from a busy Session runs in a second Pi process and leaves this one running,
+   * so the Composer offers no Cancel Fork for it; its own button does, until Pi forks.
    */
   const cancellable = $derived(pending && !session.isForking);
   const copyText = $derived(rawMessageText(message.blocks));

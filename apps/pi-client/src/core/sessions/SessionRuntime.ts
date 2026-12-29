@@ -686,10 +686,10 @@ export class SessionRuntime {
    * Pi starts a Fork on the model and thinking level saved at the fork point, or its
    * defaults; `modelChoice` keeps the source's instead.
    */
-  async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice?: ModelChoice): Promise<void> {
+  async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice: ModelChoice): Promise<void> {
     const api = this.#requireApi();
     await api.setSessionName(name);
-    const state = modelChoice ? await keepModelChoice(api, modelChoice) : await api.getState();
+    const state = await keepModelChoice(api, modelChoice);
     const [entryData, stats, commands] = await Promise.all([
       api.getEntries(),
       api.getSessionStats().catch(() => undefined),

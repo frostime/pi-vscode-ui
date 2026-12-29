@@ -186,6 +186,9 @@ function handle(command) {
       generation += 1;
       entries = kept;
       leafId = kept.at(-1)?.id ?? null;
+      // Like Pi, a fork does not take over the model in use; here its path names none.
+      model = MODELS[0];
+      thinkingLevel = "medium";
       sessionName = undefined;
       save();
       respond(id, { text: target.message.content, cancelled: false });
@@ -241,9 +244,11 @@ function prompt(command) {
   const userMessage = { role: "user", content: text, timestamp: (sequence + 1) * 1000 };
   event({ type: "agent_start" });
   event({ type: "message_start", message: userMessage });
+  // Like Pi, the user message is saved when it is delivered, before any reply.
+  event({ type: "message_end", message: userMessage });
+  append(userMessage);
   const finish = () => {
     finishHeldTurn = undefined;
-    append(userMessage);
     // A "bulk" prompt gets a long reply, to make the session file large. It stays below
     // the 1 MiB RPC frame, which this fake does not split the way Pi does.
     const reply = text.startsWith("bulk") ? `Reply to ${text} ${"x".repeat(700 * 1024)}` : `Reply to ${text}`;
