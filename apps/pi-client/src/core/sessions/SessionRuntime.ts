@@ -112,6 +112,10 @@ export class SessionRuntime {
   #abortRequested = false;
   /** Counts `agent_start` events, so a state read before the latest one is known to be stale. */
   #agentStarts = 0;
+  /** Counts optimistic prompt admissions still awaiting `api.prompt` (e.g., async `input` hooks). */
+  #pendingPromptAdmissions = 0;
+  /** Monotonic counter incremented on each optimistic `appendUserPrompt`. */
+  #promptSubmissions = 0;
   #heldForCompaction: HeldQueuedPrompt[] = [];
   #compactionReason: string | null = null;
   readonly #compactionStartWaiters = new Set<() => void>();
@@ -334,18 +338,24 @@ export class SessionRuntime {
     }
 
     const startedWhileCompacting = this.view.isCompacting;
+    this.#promptSubmissions += 1;
     const turnId = this.#conversation.appendUserPrompt(message, images);
     this.#notifyChange();
 
     try {
-      await api.prompt(message, {
-        ...(normalizedImages.length ? { images: normalizedImages } : {}),
-        ...(options.attachStreamingBehavior ? { streamingBehavior } : {}),
-        ...(ompPrompts ? { onRequestId: (id: string) => {
-          requestId = id;
-          ompPrompts.track(id, { turnId });
-        } } : {}),
-      });
+      this.#pendingPromptAdmissions += 1;
+      try {
+        await api.prompt(message, {
+          ...(normalizedImages.length ? { images: normalizedImages } : {}),
+          ...(options.attachStreamingBehavior ? { streamingBehavior } : {}),
+          ...(ompPrompts ? { onRequestId: (id: string) => {
+            requestId = id;
+            ompPrompts.track(id, { turnId });
+          } } : {}),
+        });
+      } finally {
+        this.#pendingPromptAdmissions -= 1;
+      }
       if (extensionCommand) await this.#finishImmediateExtensionCommand(turnId, startedWhileCompacting);
     } catch (error) {
       if (requestId) ompPrompts?.forget(requestId);
@@ -1417,35 +1427,38 @@ export class SessionRuntime {
 
   async #refreshPersistedEntries(api: PiRpcApi): Promise<void> {
     if (!this.#entries.initialized) return;
-    const checkpoint = this.#entries.index;
-    const forkCheckpoint = this.#conversation.liveForkCheckpoint;
-    const incremental = await api.getEntries(this.#entries.cursor ?? undefined);
-    if (this.#disposed || api !== this.#api) return;
+    if (!this.#conversation.requiresUserEntryReload) {
+      const checkpoint = this.#entries.index;
+      const forkCheckpoint = this.#conversation.liveForkCheckpoint;
+      const incremental = await api.getEntries(this.#entries.cursor ?? undefined);
+      if (this.#disposed || api !== this.#api) return;
 
-    const sameCheckpoint = checkpoint === this.#entries.index;
-    const update = this.#entries.applyIncrement(incremental.entries, incremental.leafId);
-    if (update.kind === "append") {
-      const edges = projectActiveBranchEdges(update.index);
-      if (this.#conversation.reconcileEntries(
-        this.#ompPrompts?.projectEntries(update.activePathAppend) ?? update.activePathAppend,
-        edges,
-        sameCheckpoint ? forkCheckpoint : undefined,
-      ) === "applied") {
-        const cacheHit = latestAssistantCacheHit(update.activePathAppend);
-        if (cacheHit.found) this.#viewState.setCacheHitPercent(cacheHit.percent);
-        return;
+      const sameCheckpoint = checkpoint === this.#entries.index;
+      const update = this.#entries.applyIncrement(incremental.entries, incremental.leafId);
+      if (update.kind === "append") {
+        const edges = projectActiveBranchEdges(update.index);
+        if (this.#conversation.reconcileEntries(
+          this.#ompPrompts?.projectEntries(update.activePathAppend) ?? update.activePathAppend,
+          edges,
+          sameCheckpoint ? forkCheckpoint : undefined,
+        ) === "applied") {
+          const cacheHit = latestAssistantCacheHit(update.activePathAppend);
+          if (cacheHit.found) this.#viewState.setCacheHitPercent(cacheHit.percent);
+          return;
+        }
       }
     }
 
     const fullForkCheckpoint = this.#conversation.liveForkCheckpoint;
+    const submissionsBefore = this.#promptSubmissions;
     const complete = await api.getEntries();
     if (this.#disposed || api !== this.#api) return;
     // A stale repair snapshot must not erase a newer delivery or clear its lost
     // alignment. Keep the live view and retry through the next normal settlement.
     if (this.#conversation.requiresUserEntryReload) {
-      // An input hook can hold a running optimistic turn before agent_start.
-      const pendingTurn = conversationTurns(this.view).some((turn) => turn.status === "running");
-      if (this.view.isStreaming || pendingTurn || fullForkCheckpoint === undefined
+      if (this.view.isStreaming || this.#pendingPromptAdmissions > 0
+        || submissionsBefore !== this.#promptSubmissions
+        || fullForkCheckpoint === undefined
         || fullForkCheckpoint !== this.#conversation.liveForkCheckpoint) return;
     }
     this.#replacePersistedEntries(complete.entries, complete.leafId, fullForkCheckpoint);

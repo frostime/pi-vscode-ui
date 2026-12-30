@@ -175,7 +175,7 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
     await finishSource();
   }, 30_000);
 
-  it.each(["quiet", "streaming", "input confirmation"])("forks the selected steer after extension input (reload overlap: %s)", async (overlap) => {
+  it.each(["quiet", "streaming", "input confirmation", "cancelled input confirmation"])("forks the selected steer after extension input (reload overlap: %s)", async (overlap) => {
     let captured!: () => void;
     let release!: () => void;
     const snapshotCaptured = new Promise<void>((resolve) => { captured = resolve; });
@@ -202,7 +202,8 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
       if (overlap !== "quiet") {
         await snapshotCaptured;
         await unlink(releaseSource);
-        const confirmation = overlap === "input confirmation";
+        const confirmation = overlap === "input confirmation" || overlap === "cancelled input confirmation";
+        const cancelled = overlap === "cancelled input confirmation";
         if (confirmation) await writeFile(join(directory!, "confirm-source-input"), "confirm");
         const submission = registry.sendPrompt(sourceId, sourcePrompt, []);
         // Cleanup may stop a submission whose extension has not admitted it yet.
@@ -222,8 +223,12 @@ describe.skipIf(!piCli)("parallel Fork with real offline Pi", () => {
         expect(userPrompts(view(sourceId)).at(-1)).toBe(sourcePrompt);
         expect(view(sourceId).isStreaming).toBe(!confirmation);
         if (pendingInput) {
-          await registry.respondExtensionUi(sourceId, pendingInput.id, { confirmed: true });
+          await registry.respondExtensionUi(sourceId, pendingInput.id, { confirmed: !cancelled });
           await submission;
+          if (cancelled) {
+            await unlink(join(directory!, "confirm-source-input"));
+            await registry.sendPrompt(sourceId, sourcePrompt, []);
+          }
           await vi.waitFor(() => expect(view(sourceId).isStreaming).toBe(true), waitOptions);
         }
         await registry.sendPrompt(sourceId, steerPrompt, [], "steer");

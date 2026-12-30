@@ -6,7 +6,7 @@ import type { AgentTurnView, SessionNoticeView } from "../../src/shared/model/co
 import type { BoundToolCallView } from "../../src/shared/model/toolCallModel.js";
 
 describe("ConversationProjection", () => {
-  it.each(["unaligned extension delivery", "optimistic queue mismatch"])("reloads authoritative user identities after an %s", (scenario) => {
+  it.each(["unaligned extension delivery", "optimistic queue overflow"])("reloads authoritative user identities after an %s", (scenario) => {
     const projection = new ConversationProjection();
     projection.appendUserPrompt("initial", [], 1);
     const initial = { role: "user", content: "initial", timestamp: 1 };
@@ -15,17 +15,17 @@ describe("ConversationProjection", () => {
     const before = turns(projection.read().items)[0]!.userMessage!;
     expect(before.forkEligible).toBe(true);
 
-    if (scenario === "optimistic queue mismatch") projection.enqueueSteer("queued", [], 1);
+    if (scenario === "optimistic queue overflow") projection.enqueueSteer("queued", [], 1);
     const injected = { role: "user", content: "injected", timestamp: 1 };
     projection.applyEvent({ type: "message_start", message: injected });
     projection.applyEvent({ type: "message_end", message: injected });
 
     const visible = turns(projection.read().items);
-    expect(visible.map(userText)).toEqual(scenario === "optimistic queue mismatch" ? ["initial", "queued"] : ["initial"]);
+    expect(visible.map(userText)).toEqual(scenario === "optimistic queue overflow" ? ["initial", "queued"] : ["initial"]);
     expect(visible.every((turn) => turn.userMessage?.forkEligible === undefined)).toBe(true);
     expect(projection.liveForkTarget(before.id)).toBeUndefined();
 
-    if (scenario === "optimistic queue mismatch") {
+    if (scenario === "optimistic queue overflow") {
       const queued = { role: "user", content: "queued", timestamp: 2 };
       projection.applyEvent({ type: "message_start", message: queued });
       projection.applyEvent({ type: "message_end", message: queued });
@@ -38,8 +38,8 @@ describe("ConversationProjection", () => {
     const entries = [
       userEntry("initial-entry", null, "initial", 1),
       userEntry("injected-entry", "initial-entry", "injected", 1),
-      ...(scenario === "optimistic queue mismatch" ? [userEntry("queued-entry", "injected-entry", "queued", 2)] : []),
-      userEntry("steer-entry", scenario === "optimistic queue mismatch" ? "queued-entry" : "injected-entry", "later steer", 3),
+      ...(scenario === "optimistic queue overflow" ? [userEntry("queued-entry", "injected-entry", "queued", 2)] : []),
+      userEntry("steer-entry", scenario === "optimistic queue overflow" ? "queued-entry" : "injected-entry", "later steer", 3),
     ];
     const snapshot = projection.read();
     expect(projection.reconcileEntries(entries, [], projection.liveForkCheckpoint)).toBe("reload");
@@ -50,7 +50,7 @@ describe("ConversationProjection", () => {
     projection.replaceEntries(entries, [], projection.liveForkCheckpoint);
     expect(turns(projection.read().items).map((turn) => [userText(turn), turn.userMessage?.sourceEntryId])).toEqual([
       ["initial", "initial-entry"], ["injected", "injected-entry"],
-      ...(scenario === "optimistic queue mismatch" ? [["queued", "queued-entry"]] : []),
+      ...(scenario === "optimistic queue overflow" ? [["queued", "queued-entry"]] : []),
       ["later steer", "steer-entry"],
     ]);
 
