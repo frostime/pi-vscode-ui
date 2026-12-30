@@ -1,7 +1,7 @@
 ---
 title: Safe Parallel Fork｜R1 修订已实现，暂停在双端实机验收前
 created: 2026-12-27T21:05:09+08:00
-consumed: false # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
+consumed: true # Reader: set to true once you have read this. Questions about missing context go under "Clarifications".
 ---
 
 ## Assume Reader

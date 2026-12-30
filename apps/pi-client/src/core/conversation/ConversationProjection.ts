@@ -97,6 +97,7 @@ export class ConversationProjection {
   readonly #persistedEntryIds = new Set<string>();
   readonly #eligibleLiveTurnIds: string[] = [];
   readonly #eligibleLiveTurnIdSet = new Set<string>();
+  #userEntryAlignmentLost = false;
   // The display FIFO starts at message_start. Fork may use it only while every slot
   // since the persisted checkpoint has a matching user message_end and no gaps.
   #liveForkTracking = true;
@@ -132,6 +133,7 @@ export class ConversationProjection {
   replaceEntries(entries: readonly RpcSessionEntry[], branchEdges: readonly ActiveBranchEdge[], forkCheckpoint?: number): void {
     this.#liveForkTracking = forkCheckpoint !== undefined && forkCheckpoint === this.liveForkCheckpoint;
     this.#liveForkPendingTurnId = undefined;
+    this.#userEntryAlignmentLost = false;
     this.#store.reset();
     this.#activeTurnId = null;
     this.#persistedTurn = null;
@@ -154,6 +156,9 @@ export class ConversationProjection {
     branchEdges: readonly ActiveBranchEdge[],
     forkCheckpoint?: number,
   ): ConversationReconcileResult {
+    // A user delivery without a display slot invalidates FIFO identity adoption.
+    // Rebuild from Pi's history instead of attaching an entry to the next bubble.
+    if (this.#userEntryAlignmentLost) return "reload";
     const newEntries = entries.filter((entry) => !this.#persistedEntryIds.has(entry.id));
     // Incremental compaction cannot safely adopt a live view without Pi's
     // structural correlation key. Full replacement clears provisional state and
@@ -213,6 +218,11 @@ export class ConversationProjection {
       if (item.type === "turn" && item.userMessage?.sourceEntryId === sourceEntryId) return item.userMessage;
     }
     return undefined;
+  }
+
+  /** Invalidated FIFO identities need an authoritative snapshot before adoption resumes. */
+  get requiresUserEntryReload(): boolean {
+    return this.#userEntryAlignmentLost;
   }
 
   /** Capture before reading Pi entries. No checkpoint while a user delivery is open. */
@@ -356,6 +366,7 @@ export class ConversationProjection {
         if (isRecord(event.message) && event.message.role === "user") {
           this.#userDeliveryVersion += 1;
           const newSlot = this.#eligibleLiveTurnIds.length > previousSlotCount ? this.#eligibleLiveTurnIds.at(-1) : undefined;
+          if (!newSlot) this.#userEntryAlignmentLost = true;
           if (!newSlot || this.#liveForkPendingTurnId !== undefined) this.#disarmLiveForkTracking();
           this.#liveForkPendingTurnId = newSlot;
         }
