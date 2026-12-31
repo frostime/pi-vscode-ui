@@ -5,7 +5,7 @@ scope:
   - apps/**/test/**
   - packages/**/test/**
   - scripts/test/**
-updated: 2026-12-16
+updated: 2026-12-31
 ---
 
 # Testing Strategy
@@ -81,6 +81,8 @@ Automated tests use synthetic settings, temporary Projects/profiles/session root
 The E2E runner preserves caller proxies for SDK downloads, then sanitizes the isolated launch. `FROSTPI_VSCODE_EXECUTABLE` selects an existing absolute launcher for offline runs; `FROSTPI_E2E_TIMEOUT_MS` overrides the 180-second watchdog. Cleanup may stop only the owned runner tree, never a process-name wildcard, the user's IDE or updater.
 
 The smoke runner accepts an explicit executable path and otherwise runs the built layout at `src-tauri/target/release`. Its optional `--real-pi` uses isolated data and an offline extension command/confirmation/custom-message path; it does not test model completion or durable real-Pi history. `PI_OFFLINE` suppresses automatic activity, not explicit model calls. It also accepts `--native-dialogs` as described below.
+
+From `apps/desktop`, `node scripts/smoke.mjs --project-git` runs only the top-bar Git preview checks. It requires Git on PATH and a current Desktop build. It opens a visible window with a temporary repository, linked checkout and non-Git Project, captures menu and detail screenshots in the reported directory, and uses the renderer-failure cleanup path. Run ordinary smoke separately for broader coverage.
 
 ### Windows native evidence
 

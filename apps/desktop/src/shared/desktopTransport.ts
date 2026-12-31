@@ -7,6 +7,7 @@ export const DESKTOP_TRANSPORT_BLOCKED_CHANNEL = "frostpi:transport:blocked";
 export const desktopRequestChannels = [
   "frostpi:client:in", "frostpi:projects:request", "frostpi:projects:add", "frostpi:projects:remove",
   "frostpi:projects:select", "frostpi:projects:move", "frostpi:projects:action",
+  "frostpi:projects:gitWorktrees", "frostpi:projects:gitStatus",
   "frostpi:projects:createSession", "frostpi:projects:resumeSession", "frostpi:sidebar:set",
   "frostpi:dialog:response", "frostpi:resume:request", "frostpi:resume:show", "frostpi:resume:dismiss",
   "frostpi:settings:action", "frostpi:updates:action", "frostpi:zoom",
@@ -17,5 +18,7 @@ export function isDesktopRequest(value: unknown): value is DesktopRequest {
   if (!value || typeof value !== "object") return false;
   const request = value as Record<string, unknown>;
   return typeof request.channel === "string" && (desktopRequestChannels as readonly string[]).includes(request.channel)
-    && Array.isArray(request.args) && request.args.length <= 2;
+    && Array.isArray(request.args) && request.args.length <= 2
+    && (request.channel !== "frostpi:projects:gitWorktrees" && request.channel !== "frostpi:projects:gitStatus"
+      || request.args.length === 1 && typeof request.args[0] === "string");
 }

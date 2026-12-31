@@ -54,6 +54,11 @@ describe("Desktop private stdio transport", () => {
   });
   it("does not expose native operations or arbitrary channels through renderer requests", () => {
     expect(isDesktopRequest({ channel: "frostpi:settings:action", args: [{ type: "read" }] })).toBe(true);
+    for (const channel of ["frostpi:projects:gitWorktrees", "frostpi:projects:gitStatus"]) {
+      expect(isDesktopRequest({ channel, args: ["id"] })).toBe(true);
+      expect(isDesktopRequest({ channel, args: ["id", "C:/other"] })).toBe(false);
+      expect(isDesktopRequest({ channel, args: [{ id: "id", command: "fetch" }] })).toBe(false);
+    }
     for (const channel of ["openPath", "native", "frostpi:arbitrary", "__proto__"]) expect(isDesktopRequest({ channel, args: [] })).toBe(false);
     expect(isDesktopRequest({ channel: "frostpi:client:in", args: "not an array" })).toBe(false);
   });

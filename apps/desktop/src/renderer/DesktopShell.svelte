@@ -202,11 +202,13 @@
     if (!narrow) drawer = false;
   });
 
-  // A removed Project must not leave its action menu anchored to a gone row.
+  // The top-bar trigger is reused across Projects. Drop its menu (and Git
+  // snapshot) on selection change; sidebar menus belong to their own row.
   $effect(() => {
     const open = menu;
     if (!open) return;
-    if (view.projects.some((project) => project.id === open.projectId)) return;
+    if (open.anchor === contextButton ? activeProject?.id === open.projectId
+      : view.projects.some((project) => project.id === open.projectId)) return;
     menu = null;
   });
 
@@ -837,7 +839,7 @@
     <!-- Keyed by anchor: switching triggers without a pointer event must remount, not reuse the old position. -->
     {#key menu.anchor}
       <ProjectActionMenu anchor={menu.anchor} projectName={menu.projectName}
-        actions={projectActions} showActions={menu.anchor === contextButton} onconfigure={configureActions}
+        actions={projectActions} topBarProjectId={menu.anchor === contextButton ? menu.projectId : null} onconfigure={configureActions}
         onaction={runMenuAction} onremove={runMenuRemove} onclose={() => menu = null} />
     {/key}
   {/if}

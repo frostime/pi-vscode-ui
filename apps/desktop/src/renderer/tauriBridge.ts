@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { BRIDGE_VERSION } from "@frostime/pi-client/shared/bridge/bridgeVersion";
 import type { WebviewToHostMessage } from "@frostime/pi-client/shared/bridge/webviewToHost";
 import { DESKTOP_MESSAGE_LIMIT_ERROR, DESKTOP_TRANSPORT_BLOCKED_CHANNEL } from "../shared/desktopTransport.js";
+import type { GitStatus, GitWorktrees } from "../shared/desktopGitStatus.js";
 import type { DesktopApi } from "../shared/desktopBridge.js";
 import type { DesktopSettingsResult } from "../shared/desktopSettings.js";
 import type { DesktopUpdateView } from "../shared/desktopUpdates.js";
@@ -39,6 +40,8 @@ export async function connectTauriDesktop(): Promise<void> {
     selectProject: (id) => send("frostpi:projects:select", id),
     moveProject: (id, index) => send("frostpi:projects:move", id, index),
     projectAction: (id, action) => send("frostpi:projects:action", id, action),
+    projectGitWorktrees: (id) => request("frostpi:projects:gitWorktrees", id) as Promise<GitWorktrees>,
+    projectGitStatus: (id) => request("frostpi:projects:gitStatus", id) as Promise<GitStatus>,
     createProjectSession: (id, ephemeral) => send("frostpi:projects:createSession", id, ephemeral === true),
     resumeProjectSession: (id) => send("frostpi:projects:resumeSession", id),
     setSidebar: (layout) => send("frostpi:sidebar:set", layout),
