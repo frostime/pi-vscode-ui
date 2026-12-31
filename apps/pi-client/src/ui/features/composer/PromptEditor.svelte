@@ -17,6 +17,7 @@
   import { promptSyntax } from "./promptSyntax";
   import { referenceChips } from "./referenceChips";
   import { commandCompletion } from "./commandCompletion";
+  import { slashCommandOptionClass } from "./slashCommandMenu";
   import { workspaceFileCompletion } from "./workspaceFileCompletion";
 
   let {
@@ -258,7 +259,7 @@
       activateOnTyping: true,
       activateOnTypingDelay: 40,
       maxRenderedOptions: 100,
-      optionClass: (completion) => completion.type === "frostpi-status" ? "frostpi-completion-status" : "",
+      optionClass: slashCommandOptionClass,
       override: [commandCompletion(commands), workspaceFileCompletion(sessionId)],
     });
   }
