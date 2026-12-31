@@ -14,7 +14,7 @@ Bridge delivery ordering and tool-image byte transport live in `apps/pi-client/s
 
 ## Persisted authority & identity
 
-- **`get_entries` + `leafId` is sole persisted authority (`SessionEntryState.ts`):** Walk `parentId` from leaf to root and reverse; `get_messages` is LLM context and must never hydrate the transcript. Parent-chain order is presentation order (append order is only an incremental cursor; timestamps are display metadata). A missing or cyclic parent chain must fail history loading rather than falling back to append order.
+- **`get_entries` + `leafId` is sole persisted authority (`SessionEntryState.ts`):** Walk `parentId` from leaf to root and reverse (a large session's recent preview, `apps/pi-client/src/host/session-lifecycle.SPEC.md` Large sessions, is the one exception: its chain ends at the preview's start, a user message on the active path, and must be complete from there to the leaf); `get_messages` is LLM context and must never hydrate the transcript. Parent-chain order is presentation order (append order is only an incremental cursor; timestamps are display metadata). A missing or cyclic parent chain, or a preview whose leaf no longer passes through its start, must fail history loading rather than falling back to append order.
 - **Persisted entry identities:**
   - Persisted assistant identity is the session **entry ID**; Pi message IDs and timestamps are live-to-persisted correlation clues only and must never merge two persisted entries.
   - Adjacent assistant thinking blocks merge into one reasoning activity anchored to the **first** block's `contentIndex` (interleaved text, image, or tool activities end the run and preserve protocol order).
