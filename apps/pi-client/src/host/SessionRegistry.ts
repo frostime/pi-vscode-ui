@@ -10,7 +10,7 @@ import type { SessionContextSnapshot } from "../shared/model/sessionContextModel
 import type { SessionRuntimeStatus, SessionSummaryView, SessionViewModel, WorkspaceViewModel } from "../shared/model/sessionViewModel.js";
 import { sameCanonicalPath } from "../core/_shared/canonicalPath.js";
 import { parseHostCommand } from "../core/sessions/hostCommands.js";
-import { SessionRuntime, type SessionModelReference } from "../core/sessions/SessionRuntime.js";
+import { SessionRuntime, type ModelChoice, type SessionModelReference } from "../core/sessions/SessionRuntime.js";
 import type { RuntimeLogger } from "../core/diagnostics/RuntimeLogger.js";
 import { readConfiguration, readHostProxy } from "./readConfiguration.js";
 import type { ClientHost, HostEventEmitter, HostQuickPickItem } from "./clientHost.js";
@@ -649,6 +649,11 @@ export class SessionRegistry {
     await operation.stopPromise;
   }
 
+  /** The Pi entry to fork at for a displayed user message, which may belong to a running turn. */
+  async userMessageEntryId(sessionId: string, messageId: string): Promise<string> {
+    return this.#requireRuntime(sessionId).userMessageEntryId(messageId);
+  }
+
   async forkMessage(
     sessionId: string,
     entryId: string,
@@ -680,6 +685,7 @@ export class SessionRegistry {
     this.#assertNoSessionCreation();
     this.#forkOperation = operation;
     const forkName = forkSessionName(runtime.view.title);
+    const modelChoice = modelChoiceOf(runtime);
 
     let result: Awaited<ReturnType<SessionRuntime["executeFork"]>>;
     try {
@@ -709,7 +715,7 @@ export class SessionRegistry {
         id: operation.forkId,
         text: result.text,
         images: result.images,
-      });
+      }, modelChoice);
     } catch (error) {
       await this.#restoreOriginalAfterFork(operation);
       if (operation.cancelRequested) return { cancelled: true };
@@ -751,6 +757,7 @@ export class SessionRegistry {
   ): Promise<{ cancelled: boolean; forkSessionId?: string }> {
     const forkId = randomUUID();
     const forkName = forkSessionName(source.view.title);
+    const modelChoice = modelChoiceOf(source);
     const runtime = this.#createRuntime({ id: forkId, title: forkName, cwd: original.cwd, updatedAt: Date.now() });
     const operation: ProcessForkOperation = { sourceId: source.id, forkId, runtime, committed: false, cancelRequested: false };
     this.#processForks.set(forkId, operation);
@@ -766,7 +773,7 @@ export class SessionRegistry {
       const result = await runtime.executeFork(entryId);
       if (result.cancelled || operation.cancelRequested) return { cancelled: true };
       operation.committed = true;
-      await runtime.reconcileFork(forkName, { id: forkId, text: result.text, images: result.images });
+      await runtime.reconcileFork(forkName, { id: forkId, text: result.text, images: result.images }, modelChoice);
       const forkFile = runtime.view.sessionFile;
       if (!forkFile || samePath(forkFile, sourceFile)) throw new Error("Pi did not create a separate file for the Fork.");
       // The Fork joins the collection as Provisional, like a Fork from an idle Session.
@@ -1437,6 +1444,10 @@ function forkNeedsOwnProcess(runtime: SessionRuntime): boolean {
   const view = runtime.view;
   return view.isStreaming || view.status === "running" || view.pendingExtensionUi.length > 0
     || view.queuedSteers.length > 0 || view.queuedFollowUps.length > 0;
+}
+
+function modelChoiceOf(runtime: SessionRuntime): ModelChoice {
+  return { model: runtime.view.model, thinkingLevel: runtime.view.thinkingLevel };
 }
 
 function forkSessionName(title: string): string {

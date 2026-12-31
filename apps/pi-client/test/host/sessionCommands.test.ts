@@ -287,7 +287,48 @@ describe("Host slash commands through the real Registry and child-process path",
   });
 
 
+  it.each(["idle", "busy"] as const)("keeps the source's model and thinking level in a Fork from an %s Session", async (source) => {
+    const fixture = await host();
+    const { registry, view } = fixture;
+    const sessionId = await fixture.startSession();
+    await fixture.converse(sessionId, "first");
+    await fixture.converse(sessionId, "second");
+    await registry.setModel(sessionId, "fake", "other");
+    await registry.setThinkingLevel(sessionId, "high");
+    const entryOf = (text: string) => view(sessionId).conversationItems.flatMap((item) => item.type === "turn" && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === text) ? [item.userMessage.sourceEntryId] : [])[0];
+    await fixture.waitFor(() => entryOf("second") !== undefined);
+    const second = entryOf("second")!;
+    if (source === "busy") {
+      await registry.sendPrompt(sessionId, "hold", []);
+      await fixture.waitFor(() => view(sessionId).isStreaming);
+    }
+
+    const { forkSessionId } = await registry.forkMessage(sessionId, second);
+
+    expect(view(forkSessionId!)).toMatchObject({ model: { provider: "fake", id: "other" }, thinkingLevel: "high", composerSeed: { text: "second" } });
+    expect(view(sessionId).isStreaming).toBe(source === "busy");
+    if (source === "busy") await registry.abort(sessionId);
+  });
+
   describe("Fork during a reply", () => {
+    it("forks the message of the running turn, which the conversation has no Pi entry for yet", async () => {
+      const fixture = await host();
+      const { registry, view } = fixture;
+      const sessionId = await fixture.startSession();
+      await fixture.converse(sessionId, "first");
+      await registry.sendPrompt(sessionId, "hold", []);
+      await fixture.waitFor(() => view(sessionId).isStreaming);
+      const running = view(sessionId).conversationItems.flatMap((item) => item.type === "turn" && item.userMessage ? [item.userMessage] : []).at(-1)!;
+      expect(running.sourceEntryId).toBeUndefined();
+
+      const { forkSessionId } = await registry.forkMessage(sessionId, await registry.userMessageEntryId(sessionId, running.id), "preserve-sidebar-selection");
+
+      expect(view(forkSessionId!)).toMatchObject({ status: "ready", composerSeed: { text: "hold" } });
+      expect(userPrompts(view(forkSessionId!))).toEqual(["first"]);
+      expect(view(sessionId).isStreaming).toBe(true);
+      await registry.abort(sessionId);
+    });
+
     it.each(["first prompt", "explicit rename"] as const)("keeps a busy Fork provisional until its %s", async (use) => {
       const fixture = await host();
       const { registry, view } = fixture;
@@ -359,6 +400,8 @@ describe("Host slash commands through the real Registry and child-process path",
       await fixture.converse(sessionId, "second");
       const sourceFile = view(sessionId).sessionFile!;
       const entryOf = (text: string) => view(sessionId).conversationItems.flatMap((item) => item.type === "turn" && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === text) ? [item.userMessage.sourceEntryId] : [])[0];
+      // The conversation adopts a prompt's Pi entry id in the reconcile after its turn.
+      await fixture.waitFor(() => entryOf("second") !== undefined);
       const second = entryOf("second")!;
       await registry.sendPrompt(sessionId, "hold", []);
       await fixture.waitFor(() => view(sessionId).isStreaming);
