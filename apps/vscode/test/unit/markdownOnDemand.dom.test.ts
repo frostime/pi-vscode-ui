@@ -23,7 +23,7 @@ describe("Markdown chunks", () => {
   });
 
   it("loads inline and block math without replacing neighboring code controls or the article", async () => {
-    const root = mount("Before $a^2$ after\n\n$$\\frac{1}{2}$$");
+    const root = mount("Before $a^2$ after\n\n$$\\sqrt{\\frac{1}{2}}$$");
     const paragraph = root.querySelector("p");
     const block = root.querySelector(".math-block");
     expect(root.querySelectorAll("code[data-math-pending]")).toHaveLength(2);
@@ -31,7 +31,7 @@ describe("Markdown chunks", () => {
     await vi.waitFor(() => expect(root.querySelectorAll(".katex")).toHaveLength(2));
     expect(root.querySelector("p")).toBe(paragraph);
     expect(root.querySelector(".math-block")).toBe(block);
-    expect(root.querySelector(".math-block .katex-display")).not.toBeNull();
+    expect(root.querySelector(".math-block .katex-display svg[viewBox] path[d]")).not.toBeNull();
     expect(root.querySelector("[data-math-pending]")).toBeNull();
   });
 

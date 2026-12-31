@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import katex from "katex";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { absoluteFileReferencePath, parseFileReference } from "$shared/files/fileReferences.js";
@@ -22,6 +23,24 @@ describe("renderMarkdownHtml", () => {
     const block = renderMarkdownHtml("$$\\frac{1}{2}$$\n\n\\[x+y\\]");
     expect(block).toContain("math-block");
     expect(block).toContain("katex");
+  });
+
+  it.each([
+    ["radicals", "\\sqrt{x}"],
+    ["labelled arrows", "\\xrightarrow{f}"],
+    ["arrows over symbols", "\\overrightarrow{AB}"],
+    ["braces", "\\underbrace{abc}_{n}"],
+    ["cancel lines", "\\cancel{x}"],
+  ])("keeps the SVG shapes KaTeX draws for %s", (_name, source) => {
+    const drawn = document.createElement("div");
+    drawn.innerHTML = katex.renderToString(source, { output: "html" });
+    const shapes = [...drawn.querySelectorAll("svg")].map((svg) => svg.outerHTML);
+    expect(shapes).not.toHaveLength(0);
+
+    const root = document.createElement("div");
+    root.innerHTML = renderMarkdownHtml(`$${source}$`);
+    // A shape shows only with its geometry, so its attributes must survive as well.
+    expect([...root.querySelectorAll(".katex svg")].map((svg) => svg.outerHTML)).toEqual(shapes);
   });
 
   it("still highlights fenced code and ignores raw html", () => {

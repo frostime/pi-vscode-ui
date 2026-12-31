@@ -15,6 +15,15 @@ import { upgradeWhenUnselected } from "./onDemandMarkup.js";
 const katexCache = new Map<string, string>();
 const KATEX_CACHE_LIMIT = 256;
 
+/**
+ * KaTeX draws radicals, stretchy arrows and braces, and cancel lines as inline SVG, which
+ * DOMPurify's HTML profile removes. These are the only SVG elements and attributes it emits.
+ */
+const KATEX_SVG_TAGS = ["svg", "path", "line"];
+const KATEX_SVG_ATTRIBUTES = [
+  "xmlns", "viewBox", "preserveAspectRatio", "d", "x1", "y1", "x2", "y2", "stroke-width",
+];
+
 type KatexRender = (source: string, options: {
   displayMode: boolean;
   throwOnError: boolean;
@@ -40,7 +49,11 @@ export function upgradeMarkdownMath(root: HTMLElement): () => void {
   if (!pending.length) return () => undefined;
   return upgradeWhenUnselected(root, pending, ensureKatex(), (node) => {
     const html = renderKatex(node.textContent ?? "", node.dataset.mathPending === "block");
-    node.outerHTML = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+    node.outerHTML = DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true },
+      ADD_TAGS: KATEX_SVG_TAGS,
+      ADD_ATTR: KATEX_SVG_ATTRIBUTES,
+    });
   });
 }
 
@@ -376,8 +389,9 @@ export function renderMarkdownHtml(content: string, promptReferences = false): s
       "data-image-source",
       "data-image-alt",
       "data-image-title",
+      ...KATEX_SVG_ATTRIBUTES,
     ],
-    ADD_TAGS: ["annotation", "semantics"],
+    ADD_TAGS: ["annotation", "semantics", ...KATEX_SVG_TAGS],
   });
 }
 
