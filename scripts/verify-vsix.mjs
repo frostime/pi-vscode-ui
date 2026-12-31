@@ -24,6 +24,7 @@ const required = [
   "extension/dist/extension/extension.cjs",
   "extension/dist/pi-extensions/session-tree.js",
   "extension/dist/pi-extensions/inspect-session.js",
+  "extension/dist/pi-extensions/side-question.js",
   "extension/dist/webview/webview.js",
   "extension/dist/webview/webview.css",
   "extension/dist/webview/chunks/extendedCodeGrammars.js",

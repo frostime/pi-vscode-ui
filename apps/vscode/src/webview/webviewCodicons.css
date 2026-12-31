@@ -62,6 +62,7 @@
 .codicon-add:before { content: "\ea60" }
 .codicon-lightbulb:before { content: "\ea61" }
 .codicon-source-control:before { content: "\ea68" }
+.codicon-comment:before { content: "\ea6b" }
 .codicon-warning:before { content: "\ea6c" }
 .codicon-search:before { content: "\ea6d" }
 .codicon-edit:before { content: "\ea73" }

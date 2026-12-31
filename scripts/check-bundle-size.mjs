@@ -5,7 +5,7 @@ import { root } from "./lib.mjs";
 
 const budgets = new Map([
   ["apps/vscode/dist/extension/extension.cjs", 1_200_000],
-  // CodeMirror composer and completion runtime; Session Tab header and focus view.
+  // CodeMirror composer and completion runtime; Session Tab header, side questions and focus view.
   // Start-page session launcher, extension request title disclosure, file-reference tags, and docked pending panel.
   ["apps/vscode/dist/webview/webview.js", 878_000],
   ["apps/vscode/dist/webview/webview.css", 172_000],

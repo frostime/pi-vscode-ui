@@ -159,8 +159,9 @@ FrostPi answers a few slash commands itself; they take precedence over a Pi exte
 - `/new` —— start a new conversation in the same session; the earlier one stays open to **Resume session**.
 - `/name <name>` —— rename the session (`/alias` also works; without a name, FrostPi asks for one).
 - `/reload` —— reload Pi's extensions, skills, prompt templates, themes and context files without restarting.
+- `/btw <question>` —— ask a side question in a card above the Composer, also while Pi works. The answer is never saved and cannot use tools. It is one extra request through Pi's model API for extensions, so other extensions' `context`, `before_provider_request` and `before_provider_headers` hooks do not run for it; do not use it if you rely on such an extension to redact context or add gateway headers.
 
-`/new` and `/reload` need Pi. With the `oh-my-pi` compatibility profile FrostPi does not offer them and passes such text to the runtime unchanged.
+`/new`, `/reload` and `/btw` need Pi. With the `oh-my-pi` compatibility profile FrostPi does not offer them and passes such text to the runtime unchanged.
 
 ### Session context inspector
 
@@ -284,7 +285,7 @@ The impact is limited, apart from the optional `question` tool, which is disable
 
 If you configure a proxy, FrostPi sets the proxy environment variables when the process starts.
 
-FrostPi also injects a `session-tree-adapter` extension to provide Pi's tree functionality in the GUI. This extension is process-local: it does not write to Pi's home directory or interfere with the Agent's runtime context.
+FrostPi also injects a `session-tree-adapter` extension to provide Pi's tree functionality in the GUI, and a `side-question` adapter that answers `/btw`. Both are process-local: they register one private command each, add no model-visible tool, and do not write to Pi's home directory or to the session.
 
 ### Why are `fd` and `rg` recommended?
 

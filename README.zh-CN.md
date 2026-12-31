@@ -169,8 +169,9 @@ FrostPi 自己应答少量斜杠命令；它们优先于同名的 Pi 扩展命�
 - `/new` —— 在同一会话中开始新对话；旧对话仍可通过 **Resume session** 打开。
 - `/name <name>` —— 重命名会话（`/alias` 同义；不带名称时 FrostPi 会询问）。
 - `/reload` —— 不重启会话，重新加载 Pi 的扩展、技能、提示词模板、主题和上下文文件。
+- `/btw <question>` —— 在 Composer 上方的卡片中提一个旁支问题，Pi 工作时也可使用。回答不会保存，也不能使用工具。它通过 Pi 面向扩展的模型 API 额外发送一次请求，因此其他扩展的 `context`、`before_provider_request` 和 `before_provider_headers` 钩子不会对它生效；如果你依赖这类扩展来脱敏上下文或添加网关请求头，请不要使用它。
 
-`/new` 和 `/reload` 需要 Pi。在 `oh-my-pi` 兼容模式下 FrostPi 不提供它们，此类文本原样传给运行时。
+`/new`、`/reload` 和 `/btw` 需要 Pi。在 `oh-my-pi` 兼容模式下 FrostPi 不提供它们，此类文本原样传给运行时。
 
 ### Pi 会话树与 Fork
 
