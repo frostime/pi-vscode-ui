@@ -1,6 +1,7 @@
 import type { HostToWebviewMessage } from "@frostime/pi-client/shared/bridge/hostToWebview";
 import type { WebviewToHostMessage } from "@frostime/pi-client/shared/bridge/webviewToHost";
 import type { DesktopSettingsAction, DesktopSettingsTarget, DesktopSettingsView } from "./desktopSettings.js";
+import type { GitStatus, GitWorktrees } from "./desktopGitStatus.js";
 import type { DesktopUpdateAction, DesktopUpdateView } from "./desktopUpdates.js";
 
 export interface DesktopProject {
@@ -82,6 +83,8 @@ export interface DesktopApi {
   moveProject(id: string, index: number): void;
   /** Runs one action from the projected menu; the root directory never comes from the renderer. */
   projectAction(id: string, action: string): void;
+  projectGitWorktrees(projectId: string): Promise<GitWorktrees>;
+  projectGitStatus(worktreeId: string): Promise<GitStatus>;
   /** Creates a regular or temporary Session directly in the named Project. */
   createProjectSession(id: string, ephemeral?: boolean): void;
   /** Starts the Resume picker scoped to the named Project without switching Projects on cancel. */

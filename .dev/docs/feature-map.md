@@ -4,7 +4,7 @@ description: Product features, owning code, and nearest contracts.
 scope:
   - apps/**
   - packages/**
-updated: 2026-12-14
+updated: 2026-12-31
 ---
 
 # Feature → Code Map
@@ -16,6 +16,7 @@ Use this map to locate a feature's source and nearest contract. Paths are worksp
 - Shared collection: `apps/pi-client/src/host/SessionRegistry.ts`; metadata: `apps/pi-client/src/host/sessions/SessionPersistence.ts`; single-session execution/state: `apps/pi-client/src/core/sessions/`.
 - VS Code assembly: `apps/vscode/src/extension/activate.ts`, `clientHost.ts`, and remote-safe session index storage `apps/vscode/src/extension/storage/WorkspaceFileMemento.ts`.
 - Desktop Project roots and user-owned order: `apps/desktop/src/main/desktopProjects.ts`; Project ownership/last Session/sidebar state: `apps/desktop/src/main/DesktopProjectNavigation.ts`; action adaptation: `apps/desktop/src/main/DesktopActionDispatcher.ts`; Project action registry and external-tool detection: `apps/desktop/src/main/projectActions.ts`; action menu: `apps/desktop/src/renderer/ProjectActionMenu.svelte`; sidebar/drawer/resize/reorder: `apps/desktop/src/renderer/DesktopShell.svelte`. `apps/desktop/src/main/createDesktopBackend.ts` assembles the shared Registry/client with `apps/desktop/src/main/desktopHost.ts`; `apps/desktop/src/main/backend.ts` binds private transport to the Windows Tauri shell. Versioned Project/client Memento data lives in `apps/desktop/src/main/storage/DesktopStateStore.ts`; both JSON stores use the bounded/atomic `apps/desktop/src/main/storage/jsonFile.ts` helper.
+- Desktop top-bar Project Git preview: `apps/desktop/src/renderer/ProjectGit.svelte`; read-only checkout discovery and status: `apps/desktop/src/main/projectGitStatus.ts` and `apps/desktop/src/main/gitPorcelain.ts`. This is a Desktop query, not Session discovery or a Project action.
 - Contracts: `apps/pi-client/SPEC.md`, `apps/pi-client/src/host/session-lifecycle.SPEC.md`, and `apps/desktop/SPEC.md`.
 
 ## Working directories, history catalog, and session tree

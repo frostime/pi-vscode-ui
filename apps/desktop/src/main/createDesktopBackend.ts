@@ -11,6 +11,7 @@ import { DesktopActionDispatcher } from "./DesktopActionDispatcher.js";
 import { DesktopProjectNavigation } from "./DesktopProjectNavigation.js";
 import { createDesktopHost } from "./desktopHost.js";
 import { DesktopProjects } from "./desktopProjects.js";
+import { ProjectGitStatus } from "./projectGitStatus.js";
 import { ProjectActions, type ProjectActionEnvironment } from "./projectActions.js";
 import type { DesktopProjectsView } from "../shared/desktopBridge.js";
 import type { DesktopCommandAction } from "../shared/desktopActions.js";
@@ -254,7 +255,11 @@ export async function createDesktopBackend(options: DesktopBackendOptions) {
     if (!isDesktopUpdateNativeView(view)) throw new Error("The Desktop update host returned an invalid state.");
     return publishUpdateView(view);
   });
-  const listeners: Array<() => void> = [];
+  const git = new ProjectGitStatus(projects);
+  const listeners = [
+    transport.handle("frostpi:projects:gitWorktrees", (id) => git.worktrees(id)),
+    transport.handle("frostpi:projects:gitStatus", (id) => git.status(id)),
+  ];
   const listen = (channel: string, action: (...values: unknown[]) => void | Promise<void>): void => {
     listeners.push(transport.listen(channel, (...values) => {
       if (disposed) return;

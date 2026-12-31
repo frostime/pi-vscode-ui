@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -110,11 +110,11 @@ async function waitForWebView2Page(port) {
   );
 }
 
-async function captureScreenshot() {
+async function captureScreenshot(name = "renderer-mount-failure.png") {
   try {
     const { data } = await client.command("Page.captureScreenshot", { format: "png" });
     if (!data) return undefined;
-    const path = join(directory, "renderer-mount-failure.png");
+    const path = join(directory, name);
     writeFileSync(path, Buffer.from(data, "base64"));
     return path;
   } catch { return undefined; }
@@ -268,6 +268,102 @@ async function verifyParallelAndResume() {
   await until(() => client.evaluate("!document.querySelector('.resume-overlay') && document.querySelector('.conversation-frame').textContent.includes('desktop-limit-draft')"), "Resume loads saved history");
   checks.push("Resume cancellation preserves editor/draft; Project switch and saved-history loading work");
 }
+// Standalone --project-git: ordinary smoke does not require Git or change its Project fixtures.
+async function verifyProjectGit() {
+  // Never inherit an invoking hook's repository, index, templates, or config overrides.
+  const gitEnv = Object.fromEntries(Object.keys(process.env).filter(key => /^GIT_/i.test(key)).map(key => [key, undefined]));
+  gitEnv.GIT_CONFIG_NOSYSTEM = "1";
+  gitEnv.GIT_CONFIG_GLOBAL = join(directory, "empty.gitconfig");
+  writeFileSync(gitEnv.GIT_CONFIG_GLOBAL, "");
+  const git = (...args) => execFileSync("git", args, { cwd: project, env: { ...process.env, ...gitEnv }, windowsHide: true });
+  git("init", "--template=", "-b", "main");
+  writeFileSync(join(project, "tracked.txt"), "original\n");
+  git("add", "tracked.txt");
+  git("-c", "user.name=Smoke", "-c", "user.email=smoke@example.invalid", "commit", "-m", "Fixture");
+  git("worktree", "add", "-b", "feature/project-preview", secondProject);
+  writeFileSync(join(secondProject, "tracked.txt"), "replacement\nextra\n");
+  writeFileSync(join(secondProject, "notes.txt"), "untracked\n");
+  const nonGit = join(directory, "plain-folder");
+  mkdirSync(nonGit);
+  await launch([secondProject, nonGit], gitEnv);
+  await until(() => client.evaluate("Boolean(document.querySelector('.project-context:enabled'))"), "linked Project active");
+  await client.evaluate("document.querySelector('.project-row .row-action[title=\"Project actions\"]').click()");
+  await until(() => client.evaluate("Boolean(document.querySelector('.project-menu .danger'))"), "sidebar Project menu");
+  assert.equal(await client.evaluate("Boolean(document.querySelector('.project-menu .git-summary'))"), false);
+  const escape = async () => {
+    for (const type of ["keyDown", "keyUp"]) await client.command("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  };
+  await escape();
+  checks.push("sidebar Project menu has no Git summary");
+
+  const actionRects = `[...document.querySelectorAll('.project-menu .menu-item:not(.git-summary), .project-menu .configure')].map(item => item.getBoundingClientRect().toJSON())`;
+  const openDetail = async (theme) => {
+    // Sample in the opening task, before even a fast real IPC response can arrive.
+    const initial = await client.evaluate(`(async () => {
+      document.querySelector('.project-context').click();
+      await Promise.resolve();
+      return { loading: !!document.querySelector('.project-menu .git-summary:not(button)'), actions: ${actionRects} };
+    })()`);
+    assert.ok(initial.loading && initial.actions.length >= 2, "actions available while Git is pending");
+    await until(() => client.evaluate("document.querySelector('.project-menu button.git-summary')?.textContent.includes('feature/project-preview')"), "linked branch summary");
+    assert.deepEqual(await client.evaluate(actionRects), initial.actions, "Git response must not move action targets");
+    if (theme) assert.ok(await captureScreenshot(`git-menu-${theme}.png`));
+    await client.evaluate("document.querySelector('.project-menu button.git-summary').click()");
+    await until(() => client.evaluate(`document.querySelector('.git-detail[role=dialog] .changes')?.textContent.includes('tracked.txt') &&
+      document.querySelector('.git-detail .changes').textContent.includes('notes.txt')`), "linked changes");
+    assert.ok(await client.evaluate(`(() => {
+      const detail = document.querySelector('.git-detail');
+      const rect = detail.getBoundingClientRect(), anchor = document.querySelector('.project-context').getBoundingClientRect();
+      return !document.querySelector('.project-menu') && detail.contains(document.activeElement) &&
+        rect.top >= anchor.bottom && rect.top - anchor.bottom < 24 && Math.abs(rect.right - anchor.right) < 24 &&
+        rect.left >= 0 && rect.right <= innerWidth + 0.5 && rect.bottom <= innerHeight + 0.5 && detail.scrollWidth <= detail.clientWidth;
+    })()`), "focused detail replaces menu, anchored below trigger without overflow");
+    if (theme) assert.ok(await captureScreenshot(`git-detail-${theme}.png`));
+  };
+  const closed = () => until(() => client.evaluate("!document.querySelector('.git-detail, .project-menu')"), "Git detail dismissed");
+  await until(() => client.evaluate("document.body.classList.contains('vscode-dark')"), "dark layout");
+  await openDetail("dark");
+  const worktrees = "[...document.querySelectorAll('.git-detail button.worktree')]";
+  assert.deepEqual(await client.evaluate(`${worktrees}.map(row => row.getAttribute('aria-pressed'))`), ["false", "true"]);
+  await client.evaluate(`${worktrees}[0].click()`);
+  await until(() => client.evaluate(`${worktrees}[0]?.getAttribute('aria-pressed') === 'true' &&
+    /clean|no (local )?changes/i.test(document.querySelector('.git-detail .changes')?.textContent) && !document.querySelector('.git-detail').textContent.includes('notes.txt')`), "main checkout clean preview");
+  await escape();
+  await closed();
+  await openDetail(); // Reopening must still target the linked Project, not the preview.
+  await client.evaluate(`document.querySelector('[aria-label="Close Git details"]').click()`);
+  await closed();
+  checks.push("stable action targets, linked changes, main checkout preview only, Escape and close button");
+  // A keyboard-driven Project change need not emit a dismissing pointerdown.
+  await client.evaluate(`document.querySelector('.project-context').click(); ${rows}[1].click()`);
+  await until(() => client.evaluate("document.querySelector('.project-context').textContent.includes('plain-folder') && !document.querySelector('.project-menu')"), "switch dismisses pending Git snapshot");
+  await client.evaluate("document.querySelector('.project-context').click()");
+  await until(() => client.evaluate("document.querySelector('.git-summary')?.textContent.includes('Not a Git') && !!document.querySelector('.project-menu .configure:enabled')"), "non-Git Project actions remain available");
+  await escape();
+  await client.evaluate(`${rows}[0].click()`);
+  await until(() => client.evaluate("document.querySelector('.project-context').textContent.includes('second-project')"), "restore linked Project");
+  checks.push("Project change discards pending snapshot; non-Git Project keeps actions");
+  await client.evaluate("window.frostpiDesktop.settings({type:'read'}).then(view => window.frostpiDesktop.settings({type:'save',values:{...view.values,'desktop.theme':'light'}}))");
+  await client.command("Emulation.setDeviceMetricsOverride", { width: 380, height: 560, deviceScaleFactor: 1, mobile: false });
+  await until(() => client.evaluate(`document.body.classList.contains('vscode-light') && document.querySelector('.desktop-shell').dataset.narrow === 'true'`), "narrow light layout");
+  await openDetail("light");
+  for (const type of ["mousePressed", "mouseReleased"]) await client.command("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
+  await closed();
+  checks.push("anchored dark and narrow light Git details, outside dismissal (git-menu-*.png, git-detail-*.png)");
+  const identity = ["-c", "user.name=Smoke", "-c", "user.email=smoke@example.invalid"];
+  git("-C", secondProject, ...identity, "commit", "-am", "Linked edit");
+  writeFileSync(join(project, "tracked.txt"), "competing edit\n");
+  git(...identity, "commit", "-am", "Main edit");
+  assert.throws(() => git("-C", secondProject, ...identity, "merge", "main"));
+  await client.evaluate("document.querySelector('.project-context').click()");
+  await until(() => client.evaluate("/Merge.*1 conflict/.test(document.querySelector('button.git-summary')?.textContent)"), "merge warning");
+  await client.evaluate("document.querySelector('button.git-summary').click()");
+  await until(() => client.evaluate("document.querySelector('.changes [data-kind=conflicts]')?.textContent.includes('tracked.txt')"), "conflict group");
+  assert.ok(await captureScreenshot("git-conflict-light.png"));
+  checks.push("conflict warning and file group after reopening");
+  await closeAfterRendererFailure();
+}
+
 async function verifyProjectActions() {
   await client.evaluate("window.__actionProjects=null;window.__actionProjectsStop=window.frostpiDesktop.onProjects(view=>window.__actionProjects=view);window.frostpiDesktop.requestProjects()");
   await until(() => client.evaluate("Boolean(window.__actionProjects?.activeProjectId)"), "Project action context");
@@ -723,7 +819,7 @@ async function verifyOversizedPrompt() {
   checks.push("32 MiB rejection preserves draft and backend; smaller resend succeeds");
 }
 
-try {
+async function verifyDesktop() {
   await launch([project, secondProject]);
   assert.equal(await client.evaluate("document.title"), "FrostPi Desktop");
   assert.equal(await client.evaluate("typeof window.require"), "undefined");
@@ -788,6 +884,11 @@ try {
   await until(() => ownedNodes.every((pid) => { try { process.kill(pid, 0); return false; } catch { return true; } }), "Job Object removes Node and Pi on shell crash");
   checks.push("forced shell exit kills backend and Pi descendants");
   if (process.argv.includes("--real-pi")) await verifyInstalledPi();
+}
+
+try {
+  if (process.argv.includes("--project-git")) await verifyProjectGit();
+  else await verifyDesktop();
   writeFileSync(join(directory, "result.json"), JSON.stringify({ ok: true, executable, checks, manualChecks }, null, 2));
   console.log(JSON.stringify({ ok: true, directory, checks, manualChecks }));
 } catch (error) {
