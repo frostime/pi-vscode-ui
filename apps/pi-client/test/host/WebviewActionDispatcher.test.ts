@@ -470,3 +470,69 @@ describe("workspace file search dispatch", () => {
     ]);
   });
 });
+
+describe("session context inspection dispatch", () => {
+  it("returns correlated snapshots for authorized sessions and settles unauthorized or failed requests", async () => {
+    const inspectContext = vi.fn().mockResolvedValue({
+      capturedAt: 1,
+      systemPrompt: "Prompt",
+      systemPromptAvailable: true,
+      promptOrigin: "effective",
+      tools: [],
+      toolsAvailable: true,
+      skills: [],
+    });
+    const dispatcher = new WebviewActionDispatcher({
+      host: { editor: {} } as never,
+      registry: { hasSession: () => true, inspectContext } as never,
+      getProxyCredentials: () => Promise.resolve(undefined),
+      logger: { error: vi.fn(), info: vi.fn() },
+      drafts: {} as never,
+      openPanel: vi.fn(),
+      revealPanel: vi.fn(),
+      openComposerEditor: vi.fn(),
+    });
+    const posted: unknown[] = [];
+    const panelConnection = {
+      surface: { kind: "panel" as const, sessionId: "session-a" },
+      sessionId: "session-a",
+      post: (message: unknown) => posted.push(message),
+    };
+
+    await dispatcher.dispatch(
+      { type: "inspectSessionContext", bridgeVersion: BRIDGE_VERSION, requestId: "req-ok", sessionId: "session-a" } as never,
+      panelConnection as never,
+    );
+    expect(inspectContext).toHaveBeenCalledWith("session-a");
+    expect(posted.at(-1)).toMatchObject({
+      type: "sessionContextResult",
+      requestId: "req-ok",
+      sessionId: "session-a",
+      result: { ok: true, snapshot: { systemPrompt: "Prompt" } },
+    });
+
+    await dispatcher.dispatch(
+      { type: "inspectSessionContext", bridgeVersion: BRIDGE_VERSION, requestId: "req-cross", sessionId: "session-b" } as never,
+      panelConnection as never,
+    );
+    expect(inspectContext).toHaveBeenCalledTimes(1);
+    expect(posted.at(-1)).toMatchObject({
+      type: "sessionContextResult",
+      requestId: "req-cross",
+      sessionId: "session-b",
+      result: { ok: false },
+    });
+
+    inspectContext.mockRejectedValueOnce(new Error("Start or restart this session"));
+    await dispatcher.dispatch(
+      { type: "inspectSessionContext", bridgeVersion: BRIDGE_VERSION, requestId: "req-err", sessionId: "session-a" } as never,
+      panelConnection as never,
+    );
+    expect(posted.at(-1)).toMatchObject({
+      type: "sessionContextResult",
+      requestId: "req-err",
+      sessionId: "session-a",
+      result: { ok: false, error: "Start or restart this session" },
+    });
+  });
+});

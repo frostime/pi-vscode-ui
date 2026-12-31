@@ -128,6 +128,10 @@ export class WebviewActionDispatcher {
       await this.#loadMarkdownImage(message, connection);
       return;
     }
+    if (message.type === "inspectSessionContext") {
+      await this.#inspectSessionContext(message, connection);
+      return;
+    }
     if (message.type === "loadToolImage") {
       try {
         this.#authorizeSessionTarget(message, connection);
@@ -501,6 +505,30 @@ export class WebviewActionDispatcher {
 
   #displayedSession(connection: ConnectionContext) {
     return connection.sessionId ? this.#registry.sessionView(connection.sessionId) : null;
+  }
+
+  async #inspectSessionContext(
+    message: Extract<WebviewToHostMessage, { type: "inspectSessionContext" }>,
+    connection: DispatchConnection,
+  ): Promise<void> {
+    try {
+      this.#authorizeSessionTarget(message, connection);
+      const snapshot = await this.#registry.inspectContext(message.sessionId);
+      connection.post({
+        type: "sessionContextResult",
+        requestId: message.requestId,
+        sessionId: message.sessionId,
+        result: { ok: true, snapshot },
+      });
+    } catch (error) {
+      const errorText = error instanceof Error ? error.message : String(error);
+      connection.post({
+        type: "sessionContextResult",
+        requestId: message.requestId,
+        sessionId: message.sessionId,
+        result: { ok: false, error: errorText },
+      });
+    }
   }
 
   async #searchWorkspaceFiles(

@@ -6,6 +6,7 @@ import type { RpcExtensionUiResponse, StreamingBehavior, ThinkingLevel } from "@
 
 import type { WebviewImageInput } from "../shared/bridge/webviewToHost.js";
 import type { QuestionDraftSubmission } from "../shared/question-tool/questionToolProtocol.js";
+import type { SessionContextSnapshot } from "../shared/model/sessionContextModel.js";
 import type { SessionRuntimeStatus, SessionSummaryView, SessionViewModel, WorkspaceViewModel } from "../shared/model/sessionViewModel.js";
 import { sameCanonicalPath } from "../core/_shared/canonicalPath.js";
 import { parseHostCommand } from "../core/sessions/hostCommands.js";
@@ -78,6 +79,8 @@ export interface SessionRegistryOptions {
   sessionTreeArtifactPath?: string;
   /** Bundled question-tool adapter; hosts without one keep the question tool unavailable. */
   questionToolArtifactPath?: string;
+  /** Bundled read-only inspect-session adapter; hosts without one keep context inspection unavailable. */
+  inspectSessionArtifactPath?: string;
   /** Native VS Code keeps its historical fallback; Desktop restores only an explicitly saved selection. */
   restoreSelection?: "saved-or-first" | "saved-only";
   /** Defaults to VS Code's single-folder scope; Desktop enables inheritance within its selected Project. */
@@ -106,6 +109,7 @@ export class SessionRegistry {
   readonly #discoverWorkingDirectories: DiscoverSessionWorkingDirectories;
   readonly #sessionTreeArtifactPath: string | undefined;
   readonly #questionToolArtifactPath: string | undefined;
+  readonly #inspectSessionArtifactPath: string | undefined;
   readonly #restoreOnlySavedSelection: boolean;
   readonly #newSessionModelInheritance: NonNullable<SessionRegistryOptions["newSessionModelInheritance"]>;
   readonly #onSessionOpened: SessionRegistryOptions["onSessionOpened"];
@@ -139,6 +143,7 @@ export class SessionRegistry {
     this.#discoverWorkingDirectories = options.discoverWorkingDirectories ?? discoverSessionWorkingDirectories;
     this.#sessionTreeArtifactPath = options.sessionTreeArtifactPath;
     this.#questionToolArtifactPath = options.questionToolArtifactPath;
+    this.#inspectSessionArtifactPath = options.inspectSessionArtifactPath;
     this.#restoreOnlySavedSelection = options.restoreSelection === "saved-only";
     this.#newSessionModelInheritance = options.newSessionModelInheritance ?? "single-workspace-folder";
     this.#onSessionOpened = options.onSessionOpened;
@@ -919,6 +924,11 @@ export class SessionRegistry {
     await this.#queueHistory(runtime, true);
   }
 
+  async inspectContext(sessionId: string): Promise<SessionContextSnapshot> {
+    this.#assertSessionOutsideFork(sessionId);
+    return this.#requireRuntime(sessionId).inspectContext();
+  }
+
   async respondExtensionUi(sessionId: string, requestId: string, response: RpcExtensionUiResponse): Promise<void> {
     await this.#requireRuntime(sessionId).respondExtensionUi(requestId, response);
   }
@@ -1063,6 +1073,7 @@ export class SessionRegistry {
       this.#questionToolArtifactPath,
       record.ephemeral === true,
       customArguments,
+      this.#inspectSessionArtifactPath,
     );
   }
 

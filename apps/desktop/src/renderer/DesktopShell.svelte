@@ -964,7 +964,6 @@
   .project-actions { display: flex; align-items: center; padding-right: 3px; }
   .row-action { color: var(--frost-muted); opacity: 0; pointer-events: none; }
   .project-row:hover .row-action,
-  .project-row.active .row-new,
   .row-action:focus-visible,
   .row-action[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
   .row-action[aria-expanded="true"] { color: var(--frost-text); background: var(--frost-hover); }

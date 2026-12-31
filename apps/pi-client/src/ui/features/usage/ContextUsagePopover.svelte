@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SessionViewModel } from "$shared/model/sessionViewModel";
+  import { openContextInspector } from "../context-inspector/sessionContextClient";
 
   let { session }: { session: SessionViewModel } = $props();
   let open = $state(false);
@@ -21,6 +22,12 @@
 
   function scheduleClose(): void {
     closeTimer = window.setTimeout(() => { open = false; }, 120);
+  }
+
+  function inspectContext(): void {
+    if (closeTimer) window.clearTimeout(closeTimer);
+    open = false;
+    openContextInspector(session.id);
   }
 </script>
 
@@ -77,6 +84,9 @@
           <div class="usage-stat"><dt>Tools</dt><dd>{compactNumber(stats.toolCalls)}</dd></div>
           <div class="usage-stat usage-stat-wide"><dt>Model</dt><dd title={session.model ? `${session.model.provider}/${session.model.id}` : ""}>{modelLabel}</dd></div>
         </dl>
+      </div>
+      <div class="usage-inspect-footer">
+        <button class="usage-inspect-link" type="button" onclick={inspectContext}>Inspect context ↗</button>
       </div>
     </div>
   {/if}
@@ -190,5 +200,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.usage-inspect-footer {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--frost-border-soft);
+}
+.usage-inspect-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--frost-link);
+  font: inherit;
+  font-size: calc(var(--font-size-ui) - 2.5px);
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.usage-inspect-link:hover { text-decoration: underline; }
 
 </style>

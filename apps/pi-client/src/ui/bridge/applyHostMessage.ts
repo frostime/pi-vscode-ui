@@ -10,6 +10,7 @@ import { clientCapabilities } from "../state/clientCapabilities.svelte";
 import { applyComposerSeed } from "../features/composer/composerSeedClient";
 import { applyHostDraft, insertDraftText, mergeRecoveredDraftContent, setDraftText } from "../features/composer/composerDraftSync";
 import { deliverWorkspaceFileSuggestions } from "../features/composer/fileSuggestionClient";
+import { deliverSessionContextResult } from "../features/context-inspector/sessionContextClient";
 import { promptSubmissionResult } from "../features/composer/promptSubmissionStore.svelte";
 import { claimQueuedPromptRecoveryResult } from "../features/composer/queuedPromptRecoveryStore.svelte";
 import { resolveForkResult } from "../features/conversation/forkMessageClient";
@@ -92,6 +93,9 @@ export function applyHostMessage(message: HostToWebviewMessage): void {
       );
       break;
     }
+    case "sessionContextResult":
+      deliverSessionContextResult(message.requestId, message.sessionId, message.result);
+      break;
     case "toast":
       showToast(message.level, message.message);
       break;

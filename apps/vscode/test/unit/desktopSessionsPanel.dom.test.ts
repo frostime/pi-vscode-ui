@@ -101,6 +101,7 @@ function mount(allSessions: SessionSummaryView[] = sessions, activeSessionId: st
     allSessions, activeSessionId, resume: null,
     children: createRawSnippet(() => ({ render: () => "<div>Client content</div>" })),
     onproject, onadd: vi.fn(), onremove: vi.fn(), onmove: vi.fn(), onaction: vi.fn(), onsettings: vi.fn(),
+    onnewprojectsession: vi.fn(), onlaunch: vi.fn(), onstopsession: vi.fn(), onrestartsession: vi.fn(), onclosesession: vi.fn(),
     theme: "dark", themeBusy: false, ontheme: vi.fn(), onsidebar: vi.fn(), onsession, onresume: vi.fn(),
   });
   const sidebar = () => rendered.container.querySelector<HTMLElement>("#desktop-projects")!;
@@ -127,7 +128,7 @@ describe("Desktop Sessions section", () => {
       const view = mount([summary("a-idle", "Session", { status })]);
       const row = view.sidebar().querySelector<HTMLElement>(".session-row")!;
       expect(row.querySelector(`.status-dot.status-${status}`)).not.toBeNull();
-      expect(row.title).toBe(`Session — Alpha · ${status}`);
+      expect(row.querySelector(".session-select")!.getAttribute("title")).toBe(`Session — Alpha · ${status}`);
     },
   );
 
@@ -139,9 +140,9 @@ describe("Desktop Sessions section", () => {
     const [waiting, failed] = view.sidebar().querySelectorAll<HTMLElement>(".session-row");
     expect(waiting!.querySelector(".session-mark.wait .codicon-warning")).not.toBeNull();
     expect(waiting!.querySelector(".status-dot")).toBeNull();
-    expect(waiting!.title).toBe("Waiting — Alpha · needs input");
+    expect(waiting!.querySelector(".session-select")!.getAttribute("title")).toBe("Waiting — Alpha · needs input");
     expect(failed!.querySelector(".session-mark.fail .codicon-error")).not.toBeNull();
-    expect(failed!.title).toBe("Failed — Beta · failed");
+    expect(failed!.querySelector(".session-select")!.getAttribute("title")).toBe("Failed — Beta · failed");
   });
 
   it("updates the lamp when a selected Session runs, settles and stops", async () => {
