@@ -6,26 +6,22 @@
   import MarkdownContent from "./MarkdownContent.svelte";
   import { copyMessageText, rawMessageText } from "./copyMessageClient";
   import { formatMessageTimestamp } from "./messageTimestamp";
-  import { postToHost } from "../../bridge/hostBridge";
-  import { pendingForkEntryId, requestMessageFork } from "./forkMessageClient";
+  import { forkMessageRequests, requestMessageFork } from "./forkMessageClient";
   import { requestBranchHere } from "./sessionTreeClient";
 
   let { message, session }: { message: ConversationMessageView; session: SessionViewModel } = $props();
+  const forkRequest = $derived($forkMessageRequests.get(session.id));
+  const forkInProgress = $derived(session.isForking || session.pendingFork !== undefined);
   const unavailable = $derived(
-    session.status !== "ready" || session.isStreaming || session.isCompacting || session.isForking || session.isNavigatingTree
+    session.status !== "ready" || session.isStreaming || session.isCompacting || forkInProgress || session.isNavigatingTree
     || session.historyStatus !== "loaded" || session.pendingExtensionUi.length > 0 || session.queuedSteers.length > 0 || session.queuedFollowUps.length > 0,
   );
   /** Fork works during a reply: the Host forks in a separate Pi process and leaves the reply running. */
   const forkUnavailable = $derived(
-    !["ready", "running"].includes(session.status) || session.isCompacting || session.isForking || session.isNavigatingTree
+    !["ready", "running"].includes(session.status) || session.isCompacting || forkInProgress || session.isNavigatingTree
     || session.historyStatus !== "loaded",
   );
-  const pending = $derived($pendingForkEntryId === message.sourceEntryId);
-  /**
-   * A Fork from a busy Session runs in a second Pi process and leaves this one running,
-   * so the Composer offers no Cancel Fork for it; its own button does, until Pi forks.
-   */
-  const cancellable = $derived(pending && !session.isForking);
+  const forkTarget = $derived(session.pendingFork?.targetKey ?? (session.isForking ? forkRequest?.targetKey : undefined));
   const copyText = $derived(rawMessageText(message.blocks));
   const sentAtLabel = $derived(formatMessageTimestamp(message.timestamp));
 </script>
@@ -39,7 +35,7 @@
         {#if block.type === "error"}<div class="inline-error">{block.text}</div>{/if}
       {/each}
     </div>
-    {#if copyText || message.sourceEntryId}
+    {#if copyText || message.sourceEntryId || message.forkEligible}
       <div class="message-actions">
         {#if sentAtLabel}
           <time
@@ -61,34 +57,24 @@
             title={session.sessionTreeAvailable
               ? "Continue from this prompt in the same session"
               : "Session tree navigation is unavailable. Update Pi, restart the session, and check FrostPi diagnostics."}
-            disabled={unavailable || !session.sessionTreeAvailable || $pendingForkEntryId !== null}
+            disabled={unavailable || !session.sessionTreeAvailable || forkRequest !== undefined}
             onclick={() => requestBranchHere(session, message)}
           >
             <span class="codicon codicon-source-control" aria-hidden="true"></span>
             <span>Branch here</span>
           </button>
-          {#if cancellable}
-            <button
-              type="button"
-              aria-label="Cancel Fork"
-              title="Forking in a separate Pi process. Cancel the Fork; this session keeps running."
-              onclick={() => postToHost({ type: "cancelFork", sessionId: session.id })}
-            >
-              <span class="codicon codicon-close" aria-hidden="true"></span>
-              <span>Cancel Fork</span>
-            </button>
-          {:else}
-            <button
-              type="button"
-              aria-label="Fork session from this message"
-              title="Create a new session from this message"
-              disabled={forkUnavailable || $pendingForkEntryId !== null}
-              onclick={() => requestMessageFork(session, message)}
-            >
-              <span class="codicon codicon-git-branch" aria-hidden="true"></span>
-              <span>{pending ? "Forking…" : "Fork"}</span>
-            </button>
-          {/if}
+        {/if}
+        {#if message.sourceEntryId || message.forkEligible}
+          <button
+            type="button"
+            aria-label="Fork session from this message"
+            title="Create a new session from this message"
+            disabled={forkUnavailable || forkRequest !== undefined}
+            onclick={() => requestMessageFork(session, message)}
+          >
+            <span class="codicon codicon-git-branch" aria-hidden="true"></span>
+            <span>{forkTarget && (forkTarget === message.sourceEntryId || forkTarget === message.id) ? "Forking…" : "Fork"}</span>
+          </button>
         {/if}
       </div>
     {/if}

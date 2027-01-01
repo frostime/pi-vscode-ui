@@ -97,6 +97,12 @@ export class ConversationProjection {
   readonly #persistedEntryIds = new Set<string>();
   readonly #eligibleLiveTurnIds: string[] = [];
   readonly #eligibleLiveTurnIdSet = new Set<string>();
+  #userEntryAlignmentLost = false;
+  // The display FIFO starts at message_start. Fork may use it only while every slot
+  // since the persisted checkpoint has a matching user message_end and no gaps.
+  #liveForkTracking = true;
+  #liveForkPendingTurnId: string | undefined;
+  #userDeliveryVersion = 0;
   #maxImageBytes: number;
   #maxImages: number;
   #cacheMissNoticesEnabled = false;
@@ -124,7 +130,10 @@ export class ConversationProjection {
     };
   }
 
-  replaceEntries(entries: readonly RpcSessionEntry[], branchEdges: readonly ActiveBranchEdge[]): void {
+  replaceEntries(entries: readonly RpcSessionEntry[], branchEdges: readonly ActiveBranchEdge[], forkCheckpoint?: number): void {
+    this.#liveForkTracking = forkCheckpoint !== undefined && forkCheckpoint === this.liveForkCheckpoint;
+    this.#liveForkPendingTurnId = undefined;
+    this.#userEntryAlignmentLost = false;
     this.#store.reset();
     this.#activeTurnId = null;
     this.#persistedTurn = null;
@@ -145,7 +154,11 @@ export class ConversationProjection {
   reconcileEntries(
     entries: readonly RpcSessionEntry[],
     branchEdges: readonly ActiveBranchEdge[],
+    forkCheckpoint?: number,
   ): ConversationReconcileResult {
+    // A user delivery without a display slot invalidates FIFO identity adoption.
+    // Rebuild from Pi's history instead of attaching an entry to the next bubble.
+    if (this.#userEntryAlignmentLost) return "reload";
     const newEntries = entries.filter((entry) => !this.#persistedEntryIds.has(entry.id));
     // Incremental compaction cannot safely adopt a live view without Pi's
     // structural correlation key. Full replacement clears provisional state and
@@ -175,6 +188,10 @@ export class ConversationProjection {
     this.#refreshBranchControls(branchEdges);
     this.#projectEntries(entries, branchEdges);
     this.#completePersistedTurn(false);
+    const canTrackLiveForks = forkCheckpoint !== undefined
+      && forkCheckpoint === this.liveForkCheckpoint && this.#eligibleLiveTurnIds.length === 0;
+    this.#disarmLiveForkTracking();
+    this.#liveForkTracking = canTrackLiveForks;
     this.#markContentChanged();
     return "applied";
   }
@@ -201,6 +218,26 @@ export class ConversationProjection {
       if (item.type === "turn" && item.userMessage?.sourceEntryId === sourceEntryId) return item.userMessage;
     }
     return undefined;
+  }
+
+  /** Invalidated FIFO identities need an authoritative snapshot before adoption resumes. */
+  get requiresUserEntryReload(): boolean {
+    return this.#userEntryAlignmentLost;
+  }
+
+  /** Capture before reading Pi entries. No checkpoint while a user delivery is open. */
+  get liveForkCheckpoint(): number | undefined {
+    return this.#liveForkPendingTurnId === undefined ? this.#userDeliveryVersion : undefined;
+  }
+
+  liveForkTarget(messageId: string): { slot: number; count: number; version: number } | undefined {
+    if (!this.#liveForkTracking || this.#liveForkPendingTurnId !== undefined) return undefined;
+    const slot = this.#eligibleLiveTurnIds.findIndex((id) => {
+      const message = this.#findTurn(id)?.userMessage;
+      return message?.id === messageId && message.forkEligible === true;
+    });
+    if (slot < 0) return undefined;
+    return { slot, count: this.#eligibleLiveTurnIds.length, version: this.#userDeliveryVersion };
   }
 
   appendUserPrompt(text: string, images: WebviewImageInput[], timestamp = Date.now()): string {
@@ -240,6 +277,9 @@ export class ConversationProjection {
   /** Keep content authoritative after recovery invalidates optimistic queue correspondence. */
   beginQueueRecovery(): void {
     this.#recoveringQueueContent = true;
+    const items = this.#store.read();
+    this.#disarmLiveForkTracking();
+    if (items !== this.#store.read()) this.#markContentChanged();
   }
 
   clearQueuedPrompts(): void {
@@ -287,6 +327,7 @@ export class ConversationProjection {
   }
 
   finalizeLiveState(): void {
+    this.#disarmLiveForkTracking();
     this.#store.finalizeUnresolvedTools();
     this.#resetStreamingAssistant();
     this.#markContentChanged();
@@ -311,7 +352,8 @@ export class ConversationProjection {
       case "agent_settled":
         this.#settleAgentTurn(event.aborted === true);
         break;
-      case "message_start":
+      case "message_start": {
+        const previousSlotCount = this.#eligibleLiveTurnIds.length;
         if (
           !this.#applyCustomMessageEvent(event)
           && !this.#applyRecoveredUserMessage(event)
@@ -321,11 +363,22 @@ export class ConversationProjection {
         ) {
           this.#applyAssistantMessageEvent(event);
         }
+        if (isRecord(event.message) && event.message.role === "user") {
+          this.#userDeliveryVersion += 1;
+          const newSlot = this.#eligibleLiveTurnIds.length > previousSlotCount ? this.#eligibleLiveTurnIds.at(-1) : undefined;
+          if (!newSlot) this.#userEntryAlignmentLost = true;
+          if (!newSlot || this.#liveForkPendingTurnId !== undefined) this.#disarmLiveForkTracking();
+          this.#liveForkPendingTurnId = newSlot;
+        }
         break;
+      }
       case "message_update":
         if (!this.#applyCustomMessageEvent(event)) this.#applyAssistantMessageEvent(event);
         break;
       case "message_end": {
+        if (isRecord(event.message) && event.message.role === "user") {
+          this.#finishLiveForkDelivery(event.message);
+        }
         if (this.#applyCustomMessageEvent(event)) break;
         const placement = this.#applyAssistantMessageEvent(event);
         if (placement) this.#analyzeAssistantMessage(placement, event.message);
@@ -333,6 +386,10 @@ export class ConversationProjection {
       }
       case "entry_appended": {
         const entry = event.entry;
+        if (isRecord(entry) && entry.type === "message" && isRecord(entry.message) && entry.message.role === "user") {
+          this.#userDeliveryVersion += 1;
+          this.#disarmLiveForkTracking();
+        }
         if (
           isRecord(entry)
           && entry.type === "custom_message"
@@ -429,7 +486,7 @@ export class ConversationProjection {
       if (eligibleTurn?.userMessage) {
         this.#replaceTurnAtEnd({
           ...eligibleTurn,
-          userMessage: { ...eligibleTurn.userMessage, sourceEntryId: entry.id, timestamp },
+          userMessage: { ...withoutForkEligibility(eligibleTurn.userMessage), sourceEntryId: entry.id, timestamp },
           startedAt: timestamp,
         });
         this.#persistedTurn = { turnId: eligibleTurn.id, phase: "active" };
@@ -895,6 +952,31 @@ export class ConversationProjection {
     this.#eligibleLiveTurnIds.push(turnId);
   }
 
+  #finishLiveForkDelivery(message: Record<string, unknown>): void {
+    this.#userDeliveryVersion += 1;
+    const turn = this.#activeTurn();
+    const pendingTurnId = this.#liveForkPendingTurnId;
+    this.#liveForkPendingTurnId = undefined;
+    if (!this.#liveForkTracking) return;
+    if (this.#recoveringQueueContent || !turn?.userMessage || turn.id !== pendingTurnId || turn.userMessage.sourceEntryId
+      || !matchesDisplayedUserContent(turn.userMessage, message)) {
+      this.#disarmLiveForkTracking();
+      return;
+    }
+    this.#replaceTurn({ ...turn, userMessage: { ...turn.userMessage, forkEligible: true } });
+  }
+
+  #disarmLiveForkTracking(): void {
+    if (this.#liveForkTracking) {
+      for (const id of this.#eligibleLiveTurnIds) {
+        const turn = this.#findTurn(id);
+        if (!turn?.userMessage?.forkEligible) continue;
+        this.#replaceTurn({ ...turn, userMessage: withoutForkEligibility(turn.userMessage) });
+      }
+    }
+    this.#liveForkTracking = false;
+  }
+
   #takeEligibleLiveTurnId(): string | undefined {
     while (this.#eligibleLiveTurnIds.length > 0) {
       const turnId = this.#eligibleLiveTurnIds.shift();
@@ -1109,6 +1191,23 @@ export class ConversationProjection {
   #markContentChanged(): void {
     this.#contentRevision += 1;
   }
+}
+
+function withoutForkEligibility(message: ConversationMessageView): ConversationMessageView {
+  const copy = { ...message };
+  delete copy.forkEligible;
+  return copy;
+}
+
+/** Reject mismatched optimistic content; never use it to locate a slot or an entry. */
+function matchesDisplayedUserContent(view: ConversationMessageView, delivery: Record<string, unknown>): boolean {
+  const delivered = contentToBlocks(delivery.content, delivery.attachments, view.id);
+  return view.blocks.length === delivered.length && view.blocks.every((block, index) => {
+    const other = delivered[index];
+    if (block.type === "text") return other?.type === "text" && block.text === other.text;
+    return block.type === "images" && other?.type === "images" && block.images.length === other.images.length
+      && block.images.every((image, i) => image.dataUrl === other.images[i]?.dataUrl);
+  });
 }
 
 function estimateOutputTokens(parts: readonly AdaptedAssistantPart[]): number {

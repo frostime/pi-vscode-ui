@@ -287,7 +287,7 @@ export class WebviewActionDispatcher {
         await this.#registry.abort(message.sessionId);
         return;
       case "cancelFork":
-        await this.#registry.cancelFork(message.sessionId);
+        await this.#registry.cancelFork(message.sessionId, message.operationId);
         return;
       case "branchHere":
         await this.#registry.branchHere(message.sessionId, message.entryId, message.hasDraft);
@@ -299,7 +299,8 @@ export class WebviewActionDispatcher {
         let result: Awaited<ReturnType<SessionRegistry["forkMessage"]>>;
         try {
           const selection = connection.surface.kind === "sidebar" ? "select-result" : "preserve-sidebar-selection";
-          result = await this.#registry.forkMessage(message.sessionId, message.entryId, selection);
+          const target = message.entryId ?? { messageId: message.messageId! };
+          result = await this.#registry.forkMessage(message.sessionId, target, selection);
         } catch (error) {
           connection.post({
             type: "forkResult",
@@ -332,7 +333,7 @@ export class WebviewActionDispatcher {
         await this.#registry.setThinkingLevel(message.sessionId, message.level);
         return;
       case "respondExtensionUi":
-        await this.#registry.respondExtensionUi(message.sessionId, message.requestId, message.response);
+        await this.#registry.respondExtensionUi(message.sessionId, message.requestId, message.response, message.operationId);
         return;
       case "respondQuestion":
         await this.#registry.respondQuestion(message.sessionId, message.requestId, message.response);

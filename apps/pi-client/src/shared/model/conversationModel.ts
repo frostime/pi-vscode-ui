@@ -22,6 +22,8 @@ export type MessageBlockView =
 export interface ConversationMessageView {
   id: string;
   sourceEntryId?: string;
+  /** Pi delivered this live user message; Fork still requires a read-only entry lookup. */
+  forkEligible?: true;
   role: MessageRole;
   blocks: MessageBlockView[];
   status: MessageStatus;

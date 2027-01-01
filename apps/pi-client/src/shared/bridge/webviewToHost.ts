@@ -9,6 +9,7 @@ import { BRIDGE_VERSION } from "./bridgeVersion.js";
 
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_ENCODED_IMAGE_CHARS = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 8;
+const forkOperationIdSchema = z.string().min(1).max(128);
 
 const imageSchema = z.object({
   id: z.string().min(1).max(128),
@@ -128,7 +129,7 @@ const payloadSchema = z.discriminatedUnion("type", [
     draftImageCount: z.number().int().min(0).max(12),
   }),
   z.object({ type: z.literal("abort"), sessionId: z.string().min(1).max(128) }),
-  z.object({ type: z.literal("cancelFork"), sessionId: z.string().min(1).max(128) }),
+  z.object({ type: z.literal("cancelFork"), sessionId: z.string().min(1).max(128), operationId: forkOperationIdSchema }),
   z.object({
     type: z.literal("branchHere"),
     sessionId: z.string().min(1).max(128),
@@ -145,8 +146,10 @@ const payloadSchema = z.discriminatedUnion("type", [
     type: z.literal("forkMessage"),
     requestId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128),
-    entryId: z.string().min(1).max(128),
-  }),
+    entryId: z.string().min(1).max(128).optional(),
+    messageId: z.string().min(1).max(128).optional(),
+  }).refine(({ entryId, messageId }) => (entryId === undefined) !== (messageId === undefined),
+    "Fork needs exactly one of entryId and messageId"),
   z.object({
     type: z.literal("setModel"),
     sessionId: z.string().min(1).max(128),
@@ -161,6 +164,7 @@ const payloadSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("respondExtensionUi"),
     sessionId: z.string().min(1).max(128),
+    operationId: forkOperationIdSchema.optional(),
     requestId: z.string().min(1).max(256),
     response: z.union([
       z.object({ value: z.string().max(2_000_000) }),

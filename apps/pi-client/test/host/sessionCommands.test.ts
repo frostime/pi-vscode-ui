@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { PiRpcConnection } from "@frostime/pi-rpc";
@@ -344,6 +344,60 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source]);
       expect(view(source)).toMatchObject({ status: "ready", sessionFile: sourceFile });
     });
+
+    it("surfaces a blocking model_select prompt on the originating idle Session Tab without exposing B or mutating A", async () => {
+      const fixture = await host(["--confirm-fork", "--confirm-fork-model"]);
+      const { registry, view, waitFor } = fixture;
+      const source = await fixture.startSession();
+      await registry.rename(source, "Source tab");
+      await fixture.converse(source, "retry this");
+      await registry.setModel(source, "fake", "other");
+      await registry.setThinkingLevel(source, "high");
+      const sourceFile = view(source).sessionFile!;
+      const entry = view(source).conversationItems.find((item) => item.type === "turn")?.userMessage?.sourceEntryId;
+      expect(entry).toBeDefined();
+      const sidebarSession = await fixture.startSession();
+      expect(registry.activeSessionId).toBe(sidebarSession);
+
+      const fork = registry.forkMessage(source, entry!, "preserve-sidebar-selection");
+      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "before-fork"));
+      const operationId = view(source).forkOperationId!;
+      expect(operationId).toEqual(expect.any(String));
+      await registry.respondExtensionUi(source, "before-fork", { confirmed: true });
+      await waitFor(() => view(source).pendingExtensionUi.some((request) => request.id === "fork-model-select"));
+
+      // While model_select waits, the prompt is answerable on the originating tab (source),
+      // B is not yet registered, A's persisted record stays untouched, and prompts stay blocked.
+      expect(registry.snapshot().sessions.map(({ id }) => id)).toEqual([source, sidebarSession]);
+      expect(view(source).isForking).toBe(true);
+      // Pi has now committed B. An old Cancel button must not undo that switch.
+      expect(view(source).forkOperationId).toBeUndefined();
+      await expect(registry.cancelFork(source, operationId)).rejects.toThrow();
+      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
+        title: "Source tab",
+        sessionFile: sourceFile,
+      });
+      await expect(registry.sendPrompt(source, "too early", [])).rejects.toThrow("Wait for the current session Fork");
+
+      await registry.respondExtensionUi(source, "fork-model-select", { confirmed: true });
+      const result = await fork;
+      expect(result).toEqual({ cancelled: false, forkSessionId: expect.any(String) as string });
+      expect(registry.activeSessionId).toBe(sidebarSession);
+      expect(view(result.forkSessionId!)).toMatchObject({
+        title: "Fork: Source tab",
+        status: "ready",
+        isForking: false,
+        model: { provider: "fake", id: "other" },
+        thinkingLevel: "high",
+        composerSeed: { text: "retry this" },
+      });
+      expect(view(result.forkSessionId!).sessionFile).not.toBe(sourceFile);
+      expect(view(source)).toMatchObject({ status: "stopped", title: "Source tab" });
+      expect(fixture.persistedSessions().find((record) => record.id === source)).toMatchObject({
+        title: "Source tab",
+        sessionFile: sourceFile,
+      });
+    });
   });
 
   describe("Fork during a reply", () => {
@@ -382,6 +436,44 @@ describe("Host slash commands through the real Registry and child-process path",
       await fixture.waitFor(() => !view(sessionId).isStreaming);
       expect(userPrompts(view(sessionId))).toEqual(["first", "second", "hold"]);
     });
+
+    it("isolates a helper's questions, identity and file even after the source settles and the user switches away", async () => {
+      const fixture = await host(["--confirm-fork"]);
+      const { registry, view, waitFor } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      const last = view(source).conversationItems.at(-1)!;
+      if (last.type !== "turn") throw new Error("Expected a second turn");
+      const entryId = last.userMessage!.sourceEntryId!;
+      await registry.sendPrompt(source, "hold", []);
+      await waitFor(() => view(source).isStreaming);
+      const fork = registry.forkMessage(source, entryId);
+      const op = view(source).pendingFork!.operationId;
+      await waitFor(() => view(source).pendingFork?.pendingExtensionUi.length === 1);
+      expect(view(source).pendingExtensionUi).toEqual([]);
+      expect(registry.snapshot().sessions[0]!.requiresUserInput).toBe(true);
+      await expect(registry.cancelFork(source, "stale")).rejects.toThrow();
+      await expect(registry.respondExtensionUi(source, "before-fork", { confirmed: true }, "stale")).rejects.toThrow();
+      await registry.abort(source);
+      await waitFor(() => !view(source).isStreaming);
+      await expect(registry.forkMessage(source, entryId)).rejects.toThrow();
+      await expect(registry.closeSession(source)).rejects.toThrow();
+      await expect(registry.startNewConversation(source)).rejects.toThrow();
+      await expect(registry.stopSession(source)).rejects.toThrow();
+      const other = await fixture.startSession();
+      const originalBytes = await readFile(view(source).sessionFile!);
+      await registry.respondExtensionUi(source, "before-fork", { confirmed: true }, op);
+      const result = await fork;
+      const target = view(result.forkSessionId!);
+      expect(registry.activeSessionId).toBe(other);
+      expect(view(source).pendingFork).toBeUndefined();
+      expect(target.sessionId).not.toBe(view(source).sessionId);
+      expect(await readFile(view(source).sessionFile!)).toEqual(originalBytes);
+      const header = JSON.parse((await readFile(target.sessionFile!, "utf8")).split("\n")[0]!) as { parentSession: string };
+      expect(header.parentSession).not.toBe(view(source).sessionFile);
+      expect(existsSync(header.parentSession)).toBe(false);
+    }, 20_000);
 
     it("loads a large session's full history in the second process before forking", async () => {
       const fixture = await host();
@@ -457,14 +549,15 @@ describe("Host slash commands through the real Registry and child-process path",
       const { registry, view } = fixture;
       const { sessionId, sourceFile, trashed, fork } = await heldFork(fixture);
 
-      await registry.cancelFork(sessionId);
+      const { operationId } = view(sessionId).pendingFork!;
+      await registry.cancelFork(sessionId, operationId);
 
       await expect(fork).resolves.toEqual({ cancelled: true });
       expect(registry.snapshot().sessions.map((session) => session.id)).toEqual([sessionId]);
       expect(trashed).toEqual([]);
       expect(existsSync(sourceFile)).toBe(true);
       expect(view(sessionId).isStreaming).toBe(true);
-      await expect(registry.cancelFork(sessionId)).rejects.toThrow("No Fork operation is active for this session.");
+      await expect(registry.cancelFork(sessionId, operationId)).rejects.toThrow("No Fork operation is active for this session.");
       await registry.abort(sessionId);
       await fixture.waitFor(() => !view(sessionId).isStreaming);
       expect(userPrompts(view(sessionId))).toEqual(["first", "second", "hold"]);
@@ -483,6 +576,75 @@ describe("Host slash commands through the real Registry and child-process path",
       expect(registry.snapshot().sessions.map((session) => session.id)).toEqual([sessionId]);
       expect(view(sessionId).isStreaming).toBe(true);
       await registry.abort(sessionId);
+    });
+
+    it("publishes session-tree availability on a busy Fork result and supports branching and switching immediately", async () => {
+      const fixture = await host();
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      await fixture.converse(source, "third");
+      const entryOf = (sessionId: string, text: string) => view(sessionId).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === text) ? [item.userMessage.sourceEntryId] : [])[0];
+      const third = entryOf(source, "third")!;
+      await registry.sendPrompt(source, "hold", []);
+      await fixture.waitFor(() => view(source).isStreaming);
+
+      const result = await registry.forkMessage(source, third, "preserve-sidebar-selection");
+      const forkId = result.forkSessionId!;
+
+      expect(view(forkId).sessionTreeAvailable).toBe(true);
+      expect(view(forkId).commands.map((command) => command.name)).toContain("reload");
+      expect(view(forkId).commands.map((command) => command.name)).not.toContain("frostpi.session-tree");
+
+      // Branch from an existing prompt in B without restarting, /reload, or Check Pi Integration.
+      const secondInFork = entryOf(forkId, "second")!;
+      fixture.quickPicks.push((items) => items.find((item) => item.label.includes("No summary")));
+      await expect(registry.branchHere(forkId, secondInFork, false)).resolves.toEqual({ cancelled: false });
+      expect(userPrompts(view(forkId))).toEqual(["first"]);
+      expect(view(forkId).composerSeed).toMatchObject({ text: "second" });
+
+      // Continue on the alternate branch, then switch back to the earlier branch in B.
+      await fixture.converse(forkId, "alternate second");
+      const branchControl = view(forkId).conversationItems.find((item) => item.type === "branchControl");
+      if (branchControl?.type !== "branchControl") throw new Error("Expected a branch control");
+      expect(branchControl.pathCount).toBe(2);
+      fixture.quickPicks.push(
+        (items) => items.find((item) => item.label.includes("$(git-branch)")),
+        (items) => items.find((item) => item.label.includes("No summary")),
+      );
+      await expect(registry.switchBranch(forkId, branchControl.branchPointId, false))
+        .resolves.toEqual({ cancelled: false });
+      expect(userPrompts(view(forkId))).toEqual(["first", "second"]);
+
+      await registry.abort(source);
+    });
+
+    it.each([
+      { label: "without bundled adapter", args: [] as string[], options: { adapters: false } },
+      { label: "when bundled adapter fails to load", args: ["--adapters-not-loaded"], options: undefined },
+    ])("does not report session-tree availability on a busy Fork $label", async ({ args, options }) => {
+      const fixture = await host(args, options);
+      const { registry, view } = fixture;
+      const source = await fixture.startSession();
+      await fixture.converse(source, "first");
+      await fixture.converse(source, "second");
+      const second = view(source).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.blocks.some((block) => block.type === "text" && block.text === "second") ? [item.userMessage.sourceEntryId] : [])[0]!;
+      await registry.sendPrompt(source, "hold", []);
+      await fixture.waitFor(() => view(source).isStreaming);
+
+      const result = await registry.forkMessage(source, second, "preserve-sidebar-selection");
+      const forkId = result.forkSessionId!;
+      const firstInFork = view(forkId).conversationItems.flatMap((item) => item.type === "turn"
+        && item.userMessage?.sourceEntryId ? [item.userMessage.sourceEntryId] : [])[0]!;
+
+      expect(view(forkId).sessionTreeAvailable).toBe(false);
+      fixture.quickPicks.push((items) => items.find((item) => item.label.includes("No summary")));
+      await expect(registry.branchHere(forkId, firstInFork, false)).rejects.toThrow("Session tree navigation is unavailable");
+
+      await registry.abort(source);
     });
   });
 

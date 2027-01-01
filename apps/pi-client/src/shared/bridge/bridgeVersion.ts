@@ -1,1 +1,1 @@
-export const BRIDGE_VERSION = "3.7" as const;
+export const BRIDGE_VERSION = "3.9" as const;

@@ -1,10 +1,16 @@
 <script lang="ts">
+  import type { WebviewToHostPayload } from "$shared/bridge/webviewToHost";
   import type { PendingStandardExtensionUiView } from "$shared/model/extensionUiModel";
   import { postToHost } from "../../bridge/hostBridge";
   import IconButton from "../../primitives/IconButton.svelte";
   import ExtensionUiPrompt from "./ExtensionUiPrompt.svelte";
 
-  let { sessionId, request }: { sessionId: string; request: PendingStandardExtensionUiView } = $props();
+  let { sessionId, request, operationId }: {
+    sessionId: string;
+    request: PendingStandardExtensionUiView;
+    operationId?: string;
+  } = $props();
+  const titleId = $props.id();
   let value = $state("");
   let initializedRequestId = $state("");
   const canCancel = $derived(request.method !== "confirm");
@@ -15,23 +21,23 @@
     value = request.prefill ?? "";
   });
 
-  function cancel(): void {
-    postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response: { cancelled: true } });
+  function respond(response: Extract<WebviewToHostPayload, { type: "respondExtensionUi" }>["response"]): void {
+    postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response, ...(operationId === undefined ? {} : { operationId }) });
   }
 
   function submitValue(): void {
-    postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response: { value } });
+    respond({ value });
   }
 </script>
 
-<section class="extension-ui-card" aria-labelledby={`extension-ui-${request.id}`}>
+<section class="extension-ui-card" aria-labelledby={titleId}>
   <header class="extension-ui-heading">
     <span class="codicon codicon-question" aria-hidden="true"></span>
     {#key request.id}
-      <ExtensionUiPrompt id={`extension-ui-${request.id}`} text={request.title} />
+      <ExtensionUiPrompt id={titleId} text={request.title} />
     {/key}
     {#if canCancel}
-      <IconButton icon="close" label="Cancel" onclick={cancel} />
+      <IconButton icon="close" label="Cancel" onclick={() => respond({ cancelled: true })} />
     {/if}
   </header>
 
@@ -46,7 +52,7 @@
     {#if request.method === "select"}
       <div class="extension-select-options">
         {#each request.options ?? [] as option (option)}
-          <button type="button" onclick={() => postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response: { value: option } })}>{option}</button>
+          <button type="button" onclick={() => respond({ value: option })}>{option}</button>
         {/each}
       </div>
     {:else if request.method === "editor"}
@@ -64,8 +70,8 @@
 
   {#if request.method === "confirm"}
     <div class="extension-ui-actions">
-      <button class="secondary" type="button" onclick={() => postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response: { confirmed: false } })}>No</button>
-      <button class="primary" type="button" onclick={() => postToHost({ type: "respondExtensionUi", sessionId, requestId: request.id, response: { confirmed: true } })}>Yes</button>
+      <button class="secondary" type="button" onclick={() => respond({ confirmed: false })}>No</button>
+      <button class="primary" type="button" onclick={() => respond({ confirmed: true })}>Yes</button>
     </div>
   {:else if request.method !== "select"}
     <div class="extension-ui-actions">

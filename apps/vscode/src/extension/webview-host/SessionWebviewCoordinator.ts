@@ -111,6 +111,8 @@ export class SessionWebviewCoordinator implements vscode.Disposable {
   }
 
   openPanel(sessionId: string, draft?: ComposerDraftView, placement?: PanelPlacement): void {
+    // A delayed Fork stays available in the list if its originating tab was closed.
+    if (placement && !this.#panels.has(placement.sameGroupAs)) return;
     if (this.#panels.has(sessionId)) {
       this.#panels.open(sessionId);
       return;

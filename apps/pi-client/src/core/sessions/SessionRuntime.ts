@@ -75,6 +75,9 @@ export interface SessionRuntimeHooks {
   onExtensionCommandCompletionUnconfirmed?(runtime: SessionRuntime, message: string): void;
 }
 
+/** Only failures after dispatch may have switched the process to another session. */
+export class ForkOutcomeUnknown extends Error {}
+
 export type ForkExecutionResult =
   | { cancelled: true }
   | { cancelled: false; text: string; images: ImageAttachmentView[] };
@@ -109,6 +112,10 @@ export class SessionRuntime {
   #abortRequested = false;
   /** Counts `agent_start` events, so a state read before the latest one is known to be stale. */
   #agentStarts = 0;
+  /** Counts optimistic prompt admissions still awaiting `api.prompt` (e.g., async `input` hooks). */
+  #pendingPromptAdmissions = 0;
+  /** Monotonic counter incremented on each optimistic `appendUserPrompt`. */
+  #promptSubmissions = 0;
   #heldForCompaction: HeldQueuedPrompt[] = [];
   #compactionReason: string | null = null;
   readonly #compactionStartWaiters = new Set<() => void>();
@@ -186,7 +193,11 @@ export class SessionRuntime {
     this.#notifyChange();
   }
 
-  async start(sessionFile?: string, inheritedModel?: SessionModelReference): Promise<void> {
+  async start(
+    sessionFile?: string,
+    inheritedModel?: SessionModelReference,
+    options?: { parallelForkHelper?: boolean },
+  ): Promise<void> {
     if (this.#disposed) throw new Error("Session runtime is disposed");
     if (this.#starting) return this.#starting;
     if (this.#connection?.started) return;
@@ -195,7 +206,7 @@ export class SessionRuntime {
     this.#viewState.setHistoryStatus(sessionFile ? "queued" : "loaded");
     if (sessionFile) this.#entries.reset();
     else this.#entries.replace([], null);
-    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel).finally(() => {
+    this.#starting = this.#startInternal(sessionFile, lifecycleVersion, inheritedModel, options?.parallelForkHelper === true).finally(() => {
       this.#starting = null;
     });
     return this.#starting;
@@ -279,6 +290,7 @@ export class SessionRuntime {
     let requestId: string | undefined;
     const extensionCommand = await this.#resolveImmediateExtensionCommand(message);
     if (api !== this.#api || this.#disposed) throw new Error("The session process changed before submission.");
+    if (this.view.isForking) throw new Error("Wait for the session fork to finish before sending a prompt.");
     const streamingBehavior = options.streamingBehavior ?? configuration.streamingBehavior;
 
     // Pi refuses prompts during a manual compaction, so FrostPi holds them locally until
@@ -326,18 +338,24 @@ export class SessionRuntime {
     }
 
     const startedWhileCompacting = this.view.isCompacting;
+    this.#promptSubmissions += 1;
     const turnId = this.#conversation.appendUserPrompt(message, images);
     this.#notifyChange();
 
     try {
-      await api.prompt(message, {
-        ...(normalizedImages.length ? { images: normalizedImages } : {}),
-        ...(options.attachStreamingBehavior ? { streamingBehavior } : {}),
-        ...(ompPrompts ? { onRequestId: (id: string) => {
-          requestId = id;
-          ompPrompts.track(id, { turnId });
-        } } : {}),
-      });
+      this.#pendingPromptAdmissions += 1;
+      try {
+        await api.prompt(message, {
+          ...(normalizedImages.length ? { images: normalizedImages } : {}),
+          ...(options.attachStreamingBehavior ? { streamingBehavior } : {}),
+          ...(ompPrompts ? { onRequestId: (id: string) => {
+            requestId = id;
+            ompPrompts.track(id, { turnId });
+          } } : {}),
+        });
+      } finally {
+        this.#pendingPromptAdmissions -= 1;
+      }
       if (extensionCommand) await this.#finishImmediateExtensionCommand(turnId, startedWhileCompacting);
     } catch (error) {
       if (requestId) ompPrompts?.forget(requestId);
@@ -507,13 +525,14 @@ export class SessionRuntime {
       const result = await sessionTreeBridge.navigate(api, targetId, summary);
       if (result.status === "cancelled") return { cancelled: true };
       committed = true;
+      const forkCheckpoint = this.#conversation.liveForkCheckpoint;
       const entryData = await api.getEntries();
       const [state, stats] = await Promise.all([
         api.getState(),
         api.getSessionStats().catch(() => undefined),
       ]);
       this.#viewState.applyState(state);
-      this.#replacePersistedEntries(entryData.entries, entryData.leafId);
+      this.#replacePersistedEntries(entryData.entries, entryData.leafId, forkCheckpoint);
       if (stats) this.#viewState.updateStats(stats);
       return seed ? { cancelled: false, seed } : { cancelled: false };
     } catch (error) {
@@ -602,6 +621,7 @@ export class SessionRuntime {
         await api.setThinkingLevel(previousThinkingLevel).catch(() => undefined);
         state = await api.getState();
       }
+      const forkCheckpoint = this.#conversation.liveForkCheckpoint;
       const [entryData, stats, commands] = await Promise.all([
         api.getEntries(),
         api.getSessionStats().catch(() => undefined),
@@ -609,7 +629,7 @@ export class SessionRuntime {
       ]);
       if (this.#disposed || api !== this.#api) throw new Error("The session process changed while starting a new conversation.");
       this.#viewState.applyState(state);
-      this.#replacePersistedEntries(entryData.entries, entryData.leafId);
+      this.#replacePersistedEntries(entryData.entries, entryData.leafId, forkCheckpoint);
       if (stats) this.#viewState.updateStats(stats);
       if (commands) this.#viewState.setCommands(this.#visibleCommands(commands));
       if (hadConversation) {
@@ -633,13 +653,57 @@ export class SessionRuntime {
     return answersHostCommand(name, this.#hostCommandSupport());
   }
 
-  async executeFork(entryId: string): Promise<ForkExecutionResult> {
+  /** Resolve a finalized live bubble without committing any history or changing the projection. */
+  async resolveLiveForkEntry(messageId: string): Promise<string> {
+    const unavailable = "Unable to identify the selected live message. Wait for Pi to save and refresh the conversation, then try again.";
+    if (!this.#canResolveLiveFork()) throw new Error(unavailable);
+    const target = this.#conversation.liveForkTarget(messageId);
+    if (!target) throw new Error(unavailable);
+    const api = this.#requireApi();
+    const lifecycle = this.#lifecycleVersion;
+    const { sessionFile, sessionId } = this.view;
+    // The index identity covers both the base leaf and the incremental cursor, even on replacement.
+    const checkpoint = this.#entries.index;
+    const { entries, leafId } = await api.getEntries(this.#entries.cursor ?? undefined);
+    const current = this.#conversation.liveForkTarget(messageId);
+    if (!this.#canResolveLiveFork() || api !== this.#api || lifecycle !== this.#lifecycleVersion
+      || sessionId !== this.view.sessionId || sessionFile !== this.view.sessionFile
+      || checkpoint !== this.#entries.index || current?.version !== target.version
+      || current.slot !== target.slot || current.count !== target.count) throw new Error(unavailable);
+
+    const userEntries = this.#entries.liveForkUserEntries(entries, leafId);
+    if (userEntries?.length !== target.count) throw new Error(unavailable);
+    return userEntries[target.slot]!;
+  }
+
+  #canResolveLiveFork(): boolean {
+    const view = this.view;
+    return !this.#disposed && !this.isEphemeral && this.#runtimeCapabilities().fork && this.#entries.initialized
+      && (view.status === "running" || view.status === "ready") && view.historyStatus === "loaded"
+      && !this.#startingNewConversation && !view.isForking && !view.isCompacting && !view.isNavigatingTree;
+  }
+
+  assertForkSource(): void {
     if (!this.#runtimeCapabilities().fork) throw new Error("Fork is not supported by the selected runtime.");
     this.#assertNotStartingNewConversation();
-    if (this.view.status !== "ready" || this.view.isStreaming || this.view.isCompacting) {
+    const view = this.view;
+    if ((view.status !== "ready" && view.status !== "running") || view.isCompacting || view.isNavigatingTree) {
       throw new Error("Wait for the current Pi operation to finish before forking.");
     }
-    if (this.view.historyStatus !== "loaded") throw new Error("Load conversation history before forking a message.");
+    if (view.historyStatus !== "loaded") throw new Error("Load conversation history before forking a message.");
+  }
+
+  /** The cached view still identifies the snapshot until reconciliation. Never rename it. */
+  async readForkTarget() {
+    const { sessionFile, sessionId } = await this.#requireApi().getState();
+    return { sessionFile, sessionId };
+  }
+
+  async executeFork(entryId: string): Promise<ForkExecutionResult> {
+    this.assertForkSource();
+    if (this.view.status !== "ready" || this.view.isStreaming) {
+      throw new Error("Wait for the current Pi operation to finish before forking.");
+    }
     if (this.view.pendingExtensionUi.length > 0) throw new Error("Answer the pending Pi request before forking.");
     if (this.view.queuedSteers.length > 0 || this.view.queuedFollowUps.length > 0) throw new Error("Wait for queued prompts to settle before forking.");
     const selectedMessage = this.#conversation.userMessage(entryId);
@@ -657,6 +721,7 @@ export class SessionRuntime {
     this.#notifyChange();
     try {
       const result = await this.#requireApi().fork(entryId);
+      if (typeof result?.cancelled !== "boolean") throw new Error("Pi did not confirm the Fork outcome.");
       if (result.cancelled) {
         if (previousExtensionUi) this.#restoreForkDecorations(previousExtensionUi);
         this.#viewState.setForking(false);
@@ -668,23 +733,34 @@ export class SessionRuntime {
       if (previousExtensionUi) this.#restoreForkDecorations(previousExtensionUi);
       this.#viewState.setForking(false);
       this.#notifyChange();
-      throw error;
+      throw new ForkOutcomeUnknown(errorMessage(error), { cause: error });
     }
   }
 
-  async reconcileFork(name: string, composerSeed: ComposerSeedView, modelChoice?: ModelChoice): Promise<void> {
+  async reconcileFork(
+    name: string,
+    composerSeed: ComposerSeedView,
+    modelChoice: ModelChoice,
+    beforePublish?: () => void,
+  ): Promise<void> {
     const api = this.#requireApi();
     await api.setSessionName(name);
-    const state = modelChoice ? await keepForkModelChoice(api, modelChoice) : await api.getState();
+    const state = await keepForkModelChoice(api, modelChoice);
+    const forkCheckpoint = this.#conversation.liveForkCheckpoint;
     const [entryData, stats, commands] = await Promise.all([
       api.getEntries(),
       api.getSessionStats().catch(() => undefined),
-      api.getCommands().catch(() => undefined),
+      this.#runtimeCapabilities().slashCommands ? api.getCommands().catch(() => undefined) : Promise.resolve(undefined),
     ]);
+    // Model hooks can ask for input. Keep the source tab connected until all RPCs
+    // finish, then let the Registry rekey the idle Runtime before publishing B.
+    beforePublish?.();
+    this.#viewState.resetForNewConversation(name);
     this.#viewState.applyState(state);
-    this.#replacePersistedEntries(entryData.entries, entryData.leafId);
-    if (stats) this.#viewState.updateStats(stats);
+    // Discover bundled adapters before #replacePersistedEntries publishes sessionTreeAvailable.
     if (commands) this.#viewState.setCommands(this.#visibleCommands(commands));
+    this.#replacePersistedEntries(entryData.entries, entryData.leafId, forkCheckpoint);
+    if (stats) this.#viewState.updateStats(stats);
     this.#viewState.setComposerSeed(composerSeed);
     this.#viewState.setForking(false);
     this.#notifyChange();
@@ -869,7 +945,8 @@ export class SessionRuntime {
   }
 
   async respondExtensionUi(requestId: string, response: RpcExtensionUiResponse): Promise<void> {
-    await this.#extensionUi?.respond(requestId, response);
+    if (!this.#extensionUi) throw new Error("The extension UI request is no longer pending.");
+    await this.#extensionUi.respond(requestId, response);
   }
 
   async respondQuestion(requestId: string, response: QuestionDraftSubmission | { cancelled: true }): Promise<void> {
@@ -948,6 +1025,7 @@ export class SessionRuntime {
     sessionFile: string | undefined,
     lifecycleVersion: number,
     inheritedModel?: SessionModelReference,
+    parallelForkHelper = false,
   ): Promise<void> {
     this.#resetCompactionState();
     this.#abortRequested = false;
@@ -956,6 +1034,10 @@ export class SessionRuntime {
 
     const configuration = this.#configurationProvider();
     const compatibilityProfile = runtimeCompatibilityProfile(configuration.runtimeCompatibility);
+    if (parallelForkHelper && (!compatibilityProfile.capabilities.fork || configuration.piArguments.some((arg) =>
+      /^(?:--(?:session|session-id|fork|continue|resume|no-session)|-[cr])(?:=|$)/.test(arg)))) {
+      throw new Error("Parallel Fork requires Pi without session-selection arguments.");
+    }
     const invocation = configuredPiInvocation(configuration.piExecutable, compatibilityProfile.id);
     this.#adaptersDiscovered = false;
     if (compatibilityProfile.capabilities.sessionTree) {
@@ -1090,7 +1172,14 @@ export class SessionRuntime {
       this.#conversation.setCacheModels(state.model ? [state.model] : []);
       this.#logger.info(`Started Pi session ${this.id} in ${this.cwd}`);
       this.#notifyChange();
-      void this.#loadSessionInformation(api);
+      // Never let an asynchronous stats/history refresh from the snapshot race
+      // reconciliation of the real Fork or publish the snapshot's temporary path.
+      if (parallelForkHelper) {
+        const models = await this.refreshModels().catch(() => []);
+        this.#conversation.setCacheModels(models.length ? models : state.model ? [state.model] : []);
+      } else {
+        void this.#loadSessionInformation(api);
+      }
     } catch (error) {
       if (this.#disposed || lifecycleVersion !== this.#lifecycleVersion) return;
       await connection.stop();
@@ -1153,6 +1242,7 @@ export class SessionRuntime {
       this.#viewState.setHistoryStatus("loading");
       this.#historyEventBuffer = [];
       this.#notifyChange();
+      const forkCheckpoint = this.#conversation.liveForkCheckpoint;
       let entryData = await api.getEntries();
       let snapshotEventCount = 0;
       // Custom events have no shared persisted ID. If any arrived during the
@@ -1164,7 +1254,10 @@ export class SessionRuntime {
       }
       const bufferedEvents = this.#takeHistoryEvents();
       if (this.#disposed || api !== this.#api) return;
-      this.#replacePersistedEntries(entryData.entries, entryData.leafId);
+      // A replayed user delivery might already be in the new persisted checkpoint.
+      const replaysUser = bufferedEvents.some((event) => (event.type === "message_start" || event.type === "message_end")
+        && isRecord(event.message) && event.message.role === "user");
+      this.#replacePersistedEntries(entryData.entries, entryData.leafId, replaysUser ? undefined : forkCheckpoint);
       // The quiet capture covers these custom deliveries; replay would duplicate them.
       // Other buffered events still need their normal lifecycle/projection handling.
       for (const event of bufferedEvents) {
@@ -1334,30 +1427,54 @@ export class SessionRuntime {
 
   async #refreshPersistedEntries(api: PiRpcApi): Promise<void> {
     if (!this.#entries.initialized) return;
-    const incremental = await api.getEntries(this.#entries.cursor ?? undefined);
-    if (this.#disposed || api !== this.#api) return;
+    if (!this.#conversation.requiresUserEntryReload) {
+      const checkpoint = this.#entries.index;
+      const forkCheckpoint = this.#conversation.liveForkCheckpoint;
+      const incremental = await api.getEntries(this.#entries.cursor ?? undefined);
+      if (this.#disposed || api !== this.#api) return;
 
-    const update = this.#entries.applyIncrement(incremental.entries, incremental.leafId);
-    if (update.kind === "append") {
-      const edges = projectActiveBranchEdges(update.index);
-      if (this.#conversation.reconcileEntries(this.#ompPrompts?.projectEntries(update.activePathAppend) ?? update.activePathAppend, edges) === "applied") {
-        const cacheHit = latestAssistantCacheHit(update.activePathAppend);
-        if (cacheHit.found) this.#viewState.setCacheHitPercent(cacheHit.percent);
-        return;
+      const sameCheckpoint = checkpoint === this.#entries.index;
+      const update = this.#entries.applyIncrement(incremental.entries, incremental.leafId);
+      if (update.kind === "append") {
+        const edges = projectActiveBranchEdges(update.index);
+        if (this.#conversation.reconcileEntries(
+          this.#ompPrompts?.projectEntries(update.activePathAppend) ?? update.activePathAppend,
+          edges,
+          sameCheckpoint ? forkCheckpoint : undefined,
+        ) === "applied") {
+          const cacheHit = latestAssistantCacheHit(update.activePathAppend);
+          if (cacheHit.found) this.#viewState.setCacheHitPercent(cacheHit.percent);
+          return;
+        }
       }
     }
 
+    const fullForkCheckpoint = this.#conversation.liveForkCheckpoint;
+    const submissionsBefore = this.#promptSubmissions;
     const complete = await api.getEntries();
     if (this.#disposed || api !== this.#api) return;
-    this.#replacePersistedEntries(complete.entries, complete.leafId);
+    // A stale repair snapshot must not erase a newer delivery or clear its lost
+    // alignment. Keep the live view and retry through the next normal settlement.
+    if (this.#conversation.requiresUserEntryReload) {
+      if (this.view.isStreaming || this.#pendingPromptAdmissions > 0
+        || submissionsBefore !== this.#promptSubmissions
+        || fullForkCheckpoint === undefined
+        || fullForkCheckpoint !== this.#conversation.liveForkCheckpoint) return;
+    }
+    this.#replacePersistedEntries(complete.entries, complete.leafId, fullForkCheckpoint);
   }
 
   #replacePersistedEntries(
     entries: Awaited<ReturnType<PiRpcApi["getEntries"]>>["entries"],
     leafId: string | null,
+    forkCheckpoint?: number,
   ): void {
     const replacement = this.#entries.replace(entries, leafId);
-    this.#conversation.replaceEntries(this.#ompPrompts?.projectEntries(replacement.activePath) ?? replacement.activePath, projectActiveBranchEdges(replacement.index));
+    this.#conversation.replaceEntries(
+      this.#ompPrompts?.projectEntries(replacement.activePath) ?? replacement.activePath,
+      projectActiveBranchEdges(replacement.index),
+      forkCheckpoint,
+    );
     this.#viewState.setCacheHitPercent(latestAssistantCacheHit(replacement.activePath).percent);
     this.#viewState.setHistoryStatus("loaded");
     this.#viewState.setSessionTreeAvailable(this.#runtimeCapabilities().sessionTree && (this.#sessionTreeBridge?.available ?? false));

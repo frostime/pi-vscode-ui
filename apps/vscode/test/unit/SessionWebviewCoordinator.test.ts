@@ -349,10 +349,16 @@ describe("Session Webview coordination", () => {
     }));
     expect(createWebviewPanel.mock.calls.at(-1)?.[2]).toEqual({ viewColumn: 2, preserveFocus: false });
 
-    // A Fork still opens beside its source when the source tab is not the active editor.
+    // A Fork opens beside its source tab even if focus moved elsewhere, unless the source tab closed.
     sessions.set("fork", { id: "fork", title: "Fork: Source", cwd: "/worktree" });
     coordinator.openPanel("fork", undefined, { sameGroupAs: "source" });
     expect(createWebviewPanel.mock.calls.at(-1)?.[2]).toEqual({ viewColumn: 2, preserveFocus: false });
+
+    sourcePanel.dispose();
+    sessions.set("fork-after-close", { id: "fork-after-close", title: "Fork: Source", cwd: "/worktree" });
+    const beforeClosedFork = createWebviewPanel.mock.calls.length;
+    coordinator.openPanel("fork-after-close", undefined, { sameGroupAs: "source" });
+    expect(createWebviewPanel).toHaveBeenCalledTimes(beforeClosedFork);
     coordinator.dispose();
   });
 

@@ -10,11 +10,13 @@ import type { SessionContextSnapshot } from "../shared/model/sessionContextModel
 import type { SessionRuntimeStatus, SessionSummaryView, SessionViewModel, WorkspaceViewModel } from "../shared/model/sessionViewModel.js";
 import { sameCanonicalPath } from "../core/_shared/canonicalPath.js";
 import { parseHostCommand } from "../core/sessions/hostCommands.js";
-import { SessionRuntime, type ModelChoice, type SessionModelReference } from "../core/sessions/SessionRuntime.js";
+import { ForkOutcomeUnknown, SessionRuntime, type ModelChoice, type SessionModelReference } from "../core/sessions/SessionRuntime.js";
 import type { RuntimeLogger } from "../core/diagnostics/RuntimeLogger.js";
 import { readConfiguration, readHostProxy } from "./readConfiguration.js";
 import type { ClientHost, HostEventEmitter, HostQuickPickItem } from "./clientHost.js";
-import { readPiSessionMetadata, type PiSessionCatalogEntry } from "./catalog/SessionCatalog.js";
+import { ParallelFork, type ForkTarget } from "./ParallelFork.js";
+import { isForkSnapshotPath, sweepForkSnapshots } from "./forkSnapshot.js";
+import { readPiSessionMetadata, readSessionParent, type PiSessionCatalogEntry } from "./catalog/SessionCatalog.js";
 import { pickPiSession } from "./catalog/SessionCatalogPicker.js";
 import { parseLaunchArguments } from "./sessions/parseLaunchArguments.js";
 import { SessionPersistence } from "./sessions/SessionPersistence.js";
@@ -57,17 +59,6 @@ interface ForkOperation {
   forkId: string;
   runtime: SessionRuntime;
   resultSelection: ForkResultSelection;
-  cancelRequested: boolean;
-  stopPromise?: Promise<void>;
-}
-
-/** A Fork from a busy Session, running in a second Pi process that is not yet a Session. */
-interface ProcessForkOperation {
-  sourceId: string;
-  forkId: string;
-  runtime: SessionRuntime;
-  /** Pi has forked; from here the Fork is completed rather than cancelled. */
-  committed: boolean;
   cancelRequested: boolean;
   stopPromise?: Promise<void>;
 }
@@ -116,12 +107,9 @@ export class SessionRegistry {
 
   #activeSessionId: string | null = null;
   #forkOperation: ForkOperation | null = null;
-  /**
-   * Forks running in a second Pi process, by Fork id. Until Pi has written the Fork's own
-   * file they are not Sessions: they are in neither `#runtimes` nor `#records`, so the
-   * collection, its menus and commands cannot select, stop or delete them.
-   */
-  readonly #processForks = new Map<string, ProcessForkOperation>();
+  /** At most one hidden helper. Unlike idle Fork, it does not lock the collection. */
+  #parallelFork: ParallelFork | null = null;
+  #parallelJob: Promise<string | undefined> | undefined;
   #sessionCreationInProgress = 0;
   #startQueue: Promise<void> = Promise.resolve();
   #historyQueue: Promise<void> = Promise.resolve();
@@ -166,6 +154,7 @@ export class SessionRegistry {
 
   async ensureInitialSession(): Promise<void> {
     this.#assertOpen();
+    void sweepForkSnapshots().catch(() => this.#logger.error("Failed to sweep private Fork snapshots."));
     if (!this.#host.workspace.getWorkspaceFolders().length) return;
     await this.#reconcilePersistedWorkingDirectories();
     this.#assertOpen();
@@ -185,7 +174,7 @@ export class SessionRegistry {
 
   sessionView(sessionId: string): SessionViewModel | null {
     const runtime = this.#runtimes.get(sessionId);
-    return runtime ? this.#withWorkingDirectoryLabel(runtime.view) : null;
+    return runtime ? this.#presentSession(runtime) : null;
   }
 
   toolImage(sessionId: string, toolCallId: string, imageId: string) {
@@ -206,7 +195,7 @@ export class SessionRegistry {
   snapshot(): WorkspaceViewModel {
     const folder = this.#host.workspace.activeWorkspaceFolder();
     const active = this.#activeSessionId ? this.#runtimes.get(this.#activeSessionId) : undefined;
-    const activeView = active ? this.#withWorkingDirectoryLabel(active.view) : null;
+    const activeView = active ? this.#presentSession(active) : null;
     const sessions: SessionSummaryView[] = [...this.#runtimes.values()]
       .map((runtime) => {
         const view = runtime.view;
@@ -221,7 +210,7 @@ export class SessionRegistry {
           ...(view.model ? { modelLabel: view.model.name ?? `${view.model.provider}/${view.model.id}` } : {}),
           thinkingLevel: view.thinkingLevel,
           historyStatus: view.historyStatus,
-          requiresUserInput: view.pendingExtensionUi.length > 0,
+          requiresUserInput: view.pendingExtensionUi.length > 0 || Boolean(this.#parallelForkOf(runtime.id)?.view.pendingExtensionUi.length),
         };
       });
     const piError = activeView?.status === "failed" ? activeView.error : undefined;
@@ -306,6 +295,17 @@ export class SessionRegistry {
   ): Promise<string> {
     this.#assertOpen();
     this.#assertNoForkOperation();
+    // Pi can write B before its session_start hook returns. It is not in #records yet.
+    if (isForkSnapshotPath(entry.path)) throw new Error("Private Fork snapshots cannot be resumed.");
+    const snapshot = this.#parallelFork?.snapshotFile;
+    if (snapshot) {
+      const parent = await readSessionParent(entry.path);
+      if (sameCanonicalPath(snapshot, entry.path) || (parent && sameCanonicalPath(snapshot, parent))) {
+        throw new Error("Wait for the Fork to finish before opening its session.");
+      }
+      this.#assertOpen();
+      this.#assertNoForkOperation();
+    }
     const existing = [...this.#records.values()].find((record) => record.sessionFile && samePath(record.sessionFile, entry.path));
     if (existing) {
       this.#onSessionOpened?.(existing.id);
@@ -418,9 +418,10 @@ export class SessionRegistry {
   }
 
   async closeSession(sessionId: string): Promise<void> {
-    this.#assertSessionOutsideFork(sessionId);
+    this.#assertCanReplace(sessionId);
     const runtime = this.#requireRuntime(sessionId);
     if (!await confirmClose(this.#host, runtime)) return;
+    this.#assertCanReplace(sessionId, runtime);
     await runtime.dispose();
     this.#removeSession(sessionId);
     if (this.#activeSessionId === sessionId) {
@@ -437,7 +438,7 @@ export class SessionRegistry {
    * file to start from, so it can only be closed.
    */
   async stopSession(sessionId: string): Promise<void> {
-    this.#assertSessionOutsideFork(sessionId);
+    this.#assertCanReplace(sessionId);
     const runtime = this.#requireRuntime(sessionId);
     if (runtime.isEphemeral) throw new Error("A temporary session cannot start again once stopped. Close it instead.");
     // A start already under way finishes first, so it cannot bring the process back afterwards.
@@ -445,6 +446,7 @@ export class SessionRegistry {
     const status = runtime.view.status;
     if (status === "stopped" || status === "stopping") return;
     if (!await confirmStop(this.#host, runtime)) return;
+    this.#assertCanReplace(sessionId, runtime);
     await runtime.stop();
     this.#emitChange();
   }
@@ -456,9 +458,7 @@ export class SessionRegistry {
    * Session stays listed, stopped.
    */
   async deleteSession(sessionId: string): Promise<void> {
-    this.#assertSessionOutsideFork(sessionId);
-    // The Fork's process reads this file; it must outlive the Fork.
-    if (this.#processForkOf(sessionId)) throw new Error("Wait for the Fork of this session to finish or cancel it first.");
+    this.#assertCanReplace(sessionId);
     const runtime = this.#requireRuntime(sessionId);
     if (runtime.isEphemeral) throw new Error("A temporary session is never saved, so there is nothing to delete. Close it instead.");
     const sessionTitle = runtime.view.title;
@@ -473,6 +473,7 @@ export class SessionRegistry {
     );
     if (choice !== "Delete session") return;
     await this.#startJobs.get(sessionId)?.catch(() => undefined);
+    this.#assertCanReplace(sessionId, runtime);
     await runtime.stop();
     this.#emitChange();
     if (sessionFile) await this.#removeSessionFile(sessionFile, sessionTitle);
@@ -510,7 +511,7 @@ export class SessionRegistry {
 
   async retrySession(sessionId?: string): Promise<void> {
     const targetId = sessionId ?? this.#requireActiveId();
-    this.#assertSessionOutsideFork(targetId);
+    this.#assertCanReplace(targetId);
     const runtime = this.#requireRuntime(targetId);
     if (runtime.isEphemeral) throw new Error("Temporary sessions cannot be restarted.");
     if (!await confirmRestart(this.#host, [runtime])) return;
@@ -519,6 +520,7 @@ export class SessionRegistry {
 
   async restartAllSessions(): Promise<void> {
     this.#assertNoForkOperation();
+    if (this.#parallelFork) throw new Error("Wait for the Fork to finish or cancel it before restarting all sessions.");
     const runtimes = [...this.#runtimes.values()];
     const restartable = runtimes.filter((runtime) => !runtime.isEphemeral);
     const skipped = runtimes.length - restartable.length;
@@ -527,6 +529,7 @@ export class SessionRegistry {
       return;
     }
     if (!await confirmRestart(this.#host, restartable)) return;
+    for (const runtime of restartable) this.#assertCanReplace(runtime.id, runtime);
     for (const runtime of restartable) await this.#restartRuntime(runtime);
     if (skipped > 0) {
       this.#toastEmitter.fire({
@@ -545,6 +548,7 @@ export class SessionRegistry {
     if (!text.trim() && images.length === 0) return;
     const runtime = this.#requireRuntime(sessionId);
     await this.#ensureRunning(runtime);
+    this.#assertSessionOutsideFork(sessionId);
     if (runtime.view.historyStatus === "queued" || runtime.view.historyStatus === "loading") {
       throw new Error("Wait for conversation history to finish loading before sending a prompt.");
     }
@@ -631,17 +635,11 @@ export class SessionRegistry {
     await this.#requireRuntime(sessionId).abort();
   }
 
-  async cancelFork(sessionId: string): Promise<void> {
-    const processFork = this.#processForkOf(sessionId);
-    if (processFork) {
-      if (processFork.committed) throw new Error("Pi has already created the Fork; it opens in a moment.");
-      processFork.cancelRequested = true;
-      processFork.stopPromise ??= processFork.runtime.stop();
-      await processFork.stopPromise;
-      return;
-    }
+  async cancelFork(sessionId: string, operationId: string): Promise<void> {
+    const parallel = this.#parallelForkOf(sessionId);
+    if (parallel && parallel.runtime.id === operationId) return parallel.cancel();
     const operation = this.#forkOperation;
-    if (!operation || (sessionId !== operation.sourceId && sessionId !== operation.forkId)) {
+    if (!operation || operation.sourceId !== sessionId || operation.forkId !== operationId || operation.phase !== "waiting-for-pi") {
       throw new Error("No Fork operation is active for this session.");
     }
     operation.cancelRequested = true;
@@ -651,10 +649,12 @@ export class SessionRegistry {
 
   async forkMessage(
     sessionId: string,
-    entryId: string,
+    target: ForkTarget,
     resultSelection: ForkResultSelection = "select-result",
   ): Promise<{ cancelled: boolean; forkSessionId?: string }> {
     this.#assertNoForkOperation();
+    if (this.#parallelFork) throw new Error("Wait for the parallel Fork to finish or cancel it first.");
+    if (this.#treeInteractionSessions.has(sessionId)) throw new Error("Finish the current session-tree interaction first.");
     this.#assertNoSessionCreation();
     if (resultSelection === "select-result" && sessionId !== this.#activeSessionId) {
       throw new Error("Activate the session before forking one of its messages.");
@@ -663,14 +663,13 @@ export class SessionRegistry {
     const original = this.#records.get(sessionId);
     if (original?.ephemeral) throw new Error("Temporary sessions do not support Fork.");
     if (!original?.sessionFile) throw new Error("Wait for Pi to save this session before forking.");
-    await access(original.sessionFile).catch(() => {
-      throw new Error("Wait for Pi to finish saving this session before forking.");
-    });
+    runtime.assertForkSource();
     const { model, thinkingLevel } = runtime.view;
     const modelChoice = { model, thinkingLevel };
     if (forkNeedsOwnProcess(runtime)) {
-      return this.#withSessionCreation(() => this.#forkInNewProcess(runtime, original, original.sessionFile!, entryId, resultSelection, modelChoice));
+      return this.#forkInNewProcess(runtime, original.sessionFile, target, resultSelection, modelChoice);
     }
+    if (typeof target !== "string") throw new Error("The live turn has finished. Retry Fork on the saved message.");
     const operation: ForkOperation = {
       phase: "waiting-for-pi",
       sourceId: sessionId,
@@ -679,14 +678,30 @@ export class SessionRegistry {
       resultSelection,
       cancelRequested: false,
     };
-    this.#assertNoSessionCreation();
     this.#forkOperation = operation;
+    try {
+      await access(original.sessionFile);
+    } catch {
+      this.#finishForkOperation(operation);
+      throw new Error("Wait for Pi to finish saving this session before forking.");
+    }
+    if (operation.cancelRequested || this.#disposed) {
+      this.#finishForkOperation(operation);
+      return { cancelled: true };
+    }
     const forkName = forkSessionName(runtime.view.title);
 
     let result: Awaited<ReturnType<SessionRuntime["executeFork"]>>;
     try {
-      result = await runtime.executeFork(entryId);
+      // A prompt already admitted before the file check may now be starting.
+      if (forkNeedsOwnProcess(runtime)) throw new Error("The session became busy. Try Fork again.");
+      result = await runtime.executeFork(target);
     } catch (error) {
+      if (!(error instanceof ForkOutcomeUnknown) && !operation.cancelRequested) {
+        this.#finishForkOperation(operation);
+        this.#emitChange();
+        throw error;
+      }
       await this.#restoreOriginalAfterFork(operation);
       if (operation.cancelRequested) return { cancelled: true };
       throw error;
@@ -701,20 +716,21 @@ export class SessionRegistry {
       return { cancelled: true };
     }
 
+    // Pi committed B. Stop accepting cancellation, but route extension questions
+    // through the original tab until the new view is ready to publish.
+    operation.phase = "reconciling";
+    this.#scheduleChange();
     try {
       if (this.#startJobs.has(operation.sourceId) || this.#historyJobs.has(operation.sourceId)) {
         throw new Error("Session lifecycle work was still pending when Pi committed the Fork.");
       }
-      operation.phase = "reconciling";
-      this.#replaceRuntimeWithFork(operation, original, forkName);
       await runtime.reconcileFork(forkName, {
         id: operation.forkId,
         text: result.text,
         images: result.images,
-      }, modelChoice);
+      }, modelChoice, () => this.#replaceRuntimeWithFork(operation, original, forkName));
     } catch (error) {
       await this.#restoreOriginalAfterFork(operation);
-      if (operation.cancelRequested) return { cancelled: true };
       throw error;
     }
 
@@ -732,88 +748,65 @@ export class SessionRegistry {
     return { cancelled: false, forkSessionId: operation.forkId };
   }
 
-  /**
-   * Fork while the source is busy. Pi's fork replaces the conversation of the process
-   * that runs it, which would end the running reply, so a second Pi process opens the
-   * same session file and forks there. The source process is never touched.
-   *
-   * Until Pi has written the Fork's own file and its history has loaded, the second
-   * process belongs to this operation alone (`#processForks`): it is not a Session, so
-   * nothing can select, stop or delete it, and in particular nothing can mistake the
-   * source's file, which that process has open, for the Fork's. Only then does the Fork
-   * join the collection. A failed or cancelled Fork disposes its process and touches no
-   * file.
-   */
   async #forkInNewProcess(
     source: SessionRuntime,
-    original: PersistedSessionRecord,
-    sourceFile: string,
-    entryId: string,
+    sessionFile: string,
+    target: ForkTarget,
     resultSelection: ForkResultSelection,
     modelChoice: ModelChoice,
   ): Promise<{ cancelled: boolean; forkSessionId?: string }> {
-    const forkId = randomUUID();
-    const forkName = forkSessionName(source.view.title);
-    const runtime = this.#createRuntime({ id: forkId, title: forkName, cwd: original.cwd, updatedAt: Date.now() });
-    const operation: ProcessForkOperation = { sourceId: source.id, forkId, runtime, committed: false, cancelRequested: false };
-    this.#processForks.set(forkId, operation);
-    let listed = false;
+    if (source.customLaunchArguments.length) throw new Error("Wait for the session to become idle before forking with custom launch arguments.");
+    const sessionId = source.view.sessionId;
+    if (!sessionId) throw new Error("Wait for Pi to confirm this session's identity before forking.");
+    const id = randomUUID();
+    const title = forkSessionName(source.view.title);
+    const runtime = this.#createRuntime({ id, title, cwd: source.cwd, updatedAt: Date.now() });
+    const fork = new ParallelFork({ runtime: source, sessionId, sessionFile, modelChoice }, runtime, target, {
+      logger: this.#logger,
+      changed: () => {
+        if (this.#disposed || this.#parallelFork !== fork) return;
+        this.#updatePendingInput(source);
+        this.#scheduleChange();
+      },
+      enqueue: (queue, work) => {
+        const job = (queue === "start" ? this.#startQueue : this.#historyQueue).then(work);
+        if (queue === "start") this.#startQueue = job.catch(() => undefined);
+        else this.#historyQueue = job.catch(() => undefined);
+        return job;
+      },
+    });
+    this.#parallelFork = fork;
+    this.#parallelJob = fork.run(title);
+    this.#emitChange();
+    let file: string | undefined;
     try {
-      await this.#startProcessFork(runtime, sourceFile);
-      if (operation.cancelRequested) return { cancelled: true };
-      if (runtime.view.status !== "ready") throw new Error(runtime.view.error ?? "The Pi process for the Fork did not start.");
-      // The target may lie anywhere in the source's history: load all of it.
-      await this.#loadProcessForkHistory(runtime);
-      if (operation.cancelRequested) return { cancelled: true };
-      if (runtime.view.historyStatus !== "loaded") throw new Error("Unable to load the session history for the Fork.");
-      const result = await runtime.executeFork(entryId);
-      if (result.cancelled || operation.cancelRequested) return { cancelled: true };
-      operation.committed = true;
-      await runtime.reconcileFork(forkName, { id: forkId, text: result.text, images: result.images }, modelChoice);
-      const forkFile = runtime.view.sessionFile;
-      if (!forkFile || samePath(forkFile, sourceFile)) throw new Error("Pi did not create a separate file for the Fork.");
-      // The Fork joins the collection as Provisional, like a Fork from an idle Session.
-      this.#processForks.delete(forkId);
-      this.#records.set(forkId, { id: forkId, title: runtime.view.title, cwd: runtime.view.cwd, sessionFile: forkFile, updatedAt: Date.now() });
-      this.#runtimes.set(forkId, runtime);
-      this.#lastStatuses.set(forkId, runtime.view.status);
-      this.#temporarySessionIds.add(forkId);
-      listed = true;
-      this.#onSessionOpened?.(forkId, source.id);
-      if (resultSelection === "select-result") this.#activeSessionId = forkId;
-      await Promise.resolve(this.#persist()).catch((error: unknown) => this.#logger.error("Failed to persist session collection after Fork", error));
-      this.#emitChange();
-      return { cancelled: false, forkSessionId: forkId };
-    } catch (error) {
-      // Stopping the process to cancel makes whatever step was under way fail.
-      if (operation.cancelRequested && !operation.committed) return { cancelled: true };
-      throw error;
+      file = await this.#parallelJob;
     } finally {
-      this.#processForks.delete(forkId);
-      if (!listed) await runtime.dispose().catch(() => undefined);
+      this.#parallelFork = null;
+      this.#parallelJob = undefined;
+      if (!this.#disposed) {
+        this.#updatePendingInput(source);
+        this.#scheduleChange();
+      }
     }
+    if (!file) return { cancelled: true };
+    if (this.#disposed || this.#runtimes.get(source.id) !== source) {
+      await runtime.dispose();
+      throw new Error("Pi created the Fork but the original session was closed.");
+    }
+    this.#records.set(id, { id, title: runtime.view.title, cwd: runtime.cwd, sessionFile: file, updatedAt: Date.now() });
+    this.#runtimes.set(id, runtime);
+    this.#lastStatuses.set(id, runtime.view.status);
+    this.#temporarySessionIds.add(id);
+    if (resultSelection === "select-result" && this.#activeSessionId === source.id) this.#activeSessionId = id;
+    this.#onSessionOpened?.(id, source.id);
+    await Promise.resolve(this.#persist()).catch((error: unknown) => this.#logger.error("Failed to persist session collection after Fork", error));
+    this.#emitChange();
+    return { cancelled: false, forkSessionId: id };
   }
 
-  /** Starts a Fork's own process from the source's file, in turn with every other start. */
-  async #startProcessFork(runtime: SessionRuntime, sourceFile: string): Promise<void> {
-    this.#assertOpen();
-    runtime.markWaitingToStart();
-    const job = this.#startQueue.catch(() => undefined).then(() => runtime.start(sourceFile));
-    this.#startQueue = job.catch(() => undefined);
-    await job;
-  }
-
-  /** Loads a Fork process's full history, in turn with every other history load. */
-  async #loadProcessForkHistory(runtime: SessionRuntime): Promise<void> {
-    runtime.markHistoryWaiting();
-    const job = this.#historyQueue.catch(() => undefined).then(() => runtime.loadHistory(true));
-    this.#historyQueue = job.catch(() => undefined);
-    await job;
-  }
-
-  /** The Fork running in a second process for this source Session, if any. */
-  #processForkOf(sourceId: string): ProcessForkOperation | undefined {
-    return [...this.#processForks.values()].find((operation) => operation.sourceId === sourceId);
+  #parallelForkOf(sourceId: string): ParallelFork | undefined {
+    return this.#parallelFork?.source.runtime.id === sourceId ? this.#parallelFork : undefined;
   }
 
   async branchHere(sessionId: string, entryId: string, hasDraft: boolean): Promise<{ cancelled: boolean }> {
@@ -932,7 +925,12 @@ export class SessionRegistry {
     return this.#requireRuntime(sessionId).inspectContext();
   }
 
-  async respondExtensionUi(sessionId: string, requestId: string, response: RpcExtensionUiResponse): Promise<void> {
+  async respondExtensionUi(sessionId: string, requestId: string, response: RpcExtensionUiResponse, operationId?: string): Promise<void> {
+    if (operationId !== undefined) {
+      const parallel = this.#parallelForkOf(sessionId);
+      if (!parallel || parallel.runtime.id !== operationId) throw new Error("This Fork request has expired.");
+      return parallel.runtime.respondExtensionUi(requestId, response);
+    }
     await this.#requireRuntime(sessionId).respondExtensionUi(requestId, response);
   }
 
@@ -947,7 +945,7 @@ export class SessionRegistry {
       `Registry active session: ${this.#activeSessionId ?? "<none>"}`,
       `Registry session count: ${sessions.length}`,
       `Fork operation: ${operation ? `${operation.phase} source=${operation.sourceId} target=${operation.forkId}` : "<none>"}`,
-      `Forks in a second process: ${this.#processForks.size === 0 ? "<none>" : [...this.#processForks.values()].map((fork) => `source=${fork.sourceId} target=${fork.forkId}${fork.committed ? " committed" : ""}`).join(", ")}`,
+      `Parallel Fork: ${this.#parallelFork?.view.phase ?? "<none>"}`,
       "",
       ...sessions.flatMap((runtime) => [runtime.diagnosticsSummary(), ""]),
     ].join("\n");
@@ -962,7 +960,10 @@ export class SessionRegistry {
     if (this.#disposed) return;
     this.#disposed = true;
     if (this.#emitTimer) clearTimeout(this.#emitTimer);
-    await Promise.allSettled([...this.#runtimes.values(), ...[...this.#processForks.values()].map((operation) => operation.runtime)].map((runtime) => runtime.dispose()));
+    await Promise.allSettled([
+      ...[...this.#runtimes.values()].map((runtime) => runtime.dispose()),
+      this.#parallelFork?.cancel(true), this.#parallelJob,
+    ]);
     this.#changeEmitter.dispose();
     this.#toastEmitter.dispose();
     this.#setComposerTextEmitter.dispose();
@@ -1060,13 +1061,21 @@ export class SessionRegistry {
       record.title,
       () => readConfiguration(this.#host, this.#configurationScopeCwd(record.cwd)),
       this.#host.proxyCredentials,
-      this.#logger,
       {
-        // A Fork still running in its own process is not a Session yet; nothing it reports reaches the collection.
-        onChange: (runtime) => { if (!this.#processForks.has(runtime.id)) this.#handleRuntimeChange(runtime); },
-        onAgentRunSettled: (runtime, outcome) => { if (!this.#processForks.has(runtime.id)) void this.#showSystemNotification(runtime, outcome); },
-        onExtensionCommandCompletionUnconfirmed: (runtime, message) => { if (!this.#processForks.has(runtime.id)) this.#toastEmitter.fire({ level: "warning", message }); },
-        onEditorText: (runtime, text) => { if (!this.#processForks.has(runtime.id)) this.#setComposerTextEmitter.fire({ sessionId: runtime.id, text }); },
+        // A helper error can contain paths, stderr and extension data. Never log it.
+        error: (message, error) => {
+          if (this.#parallelFork?.runtime.id !== record.id) this.#logger.error(message, error);
+        },
+        info: (message) => this.#logger.info(message),
+      },
+      {
+        onChange: (runtime) => {
+          if (this.#parallelFork?.runtime === runtime) this.#parallelFork.runtimeChanged();
+          else if (this.#runtimes.get(runtime.id) === runtime) this.#handleRuntimeChange(runtime);
+        },
+        onAgentRunSettled: (runtime, outcome) => { if (this.#runtimes.get(runtime.id) === runtime) void this.#showSystemNotification(runtime, outcome); },
+        onExtensionCommandCompletionUnconfirmed: (runtime, message) => { if (this.#runtimes.get(runtime.id) === runtime) this.#toastEmitter.fire({ level: "warning", message }); },
+        onEditorText: (runtime, text) => { if (this.#runtimes.get(runtime.id) === runtime) this.#setComposerTextEmitter.fire({ sessionId: runtime.id, text }); },
       },
       {
         clientVersion: this.#host.clientVersion(),
@@ -1151,7 +1160,7 @@ export class SessionRegistry {
     operation.stopPromise ??= operation.runtime.stop();
     await operation.stopPromise.catch(() => undefined);
 
-    if (operation.phase === "reconciling") {
+    if (operation.runtime.id === operation.forkId) {
       await operation.runtime.dispose().catch(() => undefined);
       this.#removeSession(operation.forkId);
     }
@@ -1159,6 +1168,10 @@ export class SessionRegistry {
     else this.#ensureValidActiveSelection();
 
     const originalRuntime = this.#requireRuntime(operation.sourceId);
+    if (originalRuntime === operation.runtime) {
+      const originalRecord = this.#records.get(operation.sourceId);
+      if (originalRecord) originalRuntime.setDisplayTitle(originalRecord.title);
+    }
     let restartError: unknown;
     try {
       await this.#startRuntime(originalRuntime);
@@ -1176,6 +1189,7 @@ export class SessionRegistry {
   }
 
   async #withTreeInteraction<T>(sessionId: string, operation: () => Promise<T>): Promise<T> {
+    this.#assertCanReplace(sessionId);
     if (this.#treeInteractionSessions.has(sessionId)) throw new Error("Finish the current session-tree interaction first.");
     this.#treeInteractionSessions.add(sessionId);
     try {
@@ -1205,6 +1219,13 @@ export class SessionRegistry {
     }
   }
 
+  /** Unlike abort/send, replacing the source would invalidate the helper's ownership. */
+  #assertCanReplace(sessionId: string, expected?: SessionRuntime): void {
+    this.#assertSessionOutsideFork(sessionId);
+    if (this.#parallelForkOf(sessionId)) throw new Error("Wait for the Fork of this session to finish or cancel it first.");
+    if (expected && this.#runtimes.get(sessionId) !== expected) throw new Error("The session changed during confirmation.");
+  }
+
   #assertSessionOutsideFork(sessionId: string): void {
     const operation = this.#forkOperation;
     if (operation && (sessionId === operation.sourceId || sessionId === operation.forkId)) {
@@ -1214,7 +1235,9 @@ export class SessionRegistry {
 
   async #restartRuntime(runtime: SessionRuntime): Promise<void> {
     if (runtime.isEphemeral) throw new Error("Temporary sessions cannot be restarted.");
+    this.#assertCanReplace(runtime.id, runtime);
     if (!await this.#validateRuntimeWorkingDirectory(runtime)) return;
+    this.#assertCanReplace(runtime.id, runtime);
     await runtime.stop().catch(() => undefined);
     await this.#startRuntime(runtime, true);
   }
@@ -1249,20 +1272,25 @@ export class SessionRegistry {
     }
   }
 
+  #updatePendingInput(runtime: SessionRuntime, ownCount = runtime.view.pendingExtensionUi.length): void {
+    const count = ownCount + (this.#parallelForkOf(runtime.id)?.view.pendingExtensionUi.length ?? 0);
+    const previousPendingUiCount = this.#lastPendingUiCounts.get(runtime.id) ?? 0;
+    this.#lastPendingUiCounts.set(runtime.id, count);
+    // Notify on entering input-required/failed state, not on every subsequent view update.
+    const inputRequired = previousPendingUiCount === 0 && count > 0;
+    if (runtime.id !== this.#activeSessionId && inputRequired) {
+      this.#toastEmitter.fire({ level: "info", message: "A background FrostPi session is waiting for input." });
+    }
+    if (inputRequired) void this.#showSystemNotification(runtime, "inputRequired");
+  }
+
   #handleRuntimeChange(runtime: SessionRuntime): void {
     if (this.#disposed) return;
     const view = runtime.view;
     const previous = this.#records.get(runtime.id);
     const previousStatus = this.#lastStatuses.get(runtime.id);
     this.#lastStatuses.set(runtime.id, view.status);
-    const previousPendingUiCount = this.#lastPendingUiCounts.get(runtime.id) ?? 0;
-    this.#lastPendingUiCounts.set(runtime.id, view.pendingExtensionUi.length);
-    // Notify on entering input-required/failed state, not on every subsequent view update.
-    const inputRequired = previousPendingUiCount === 0 && view.pendingExtensionUi.length > 0;
-    if (runtime.id !== this.#activeSessionId && inputRequired) {
-      this.#toastEmitter.fire({ level: "info", message: "A background FrostPi session is waiting for input." });
-    }
-    if (inputRequired) void this.#showSystemNotification(runtime, "inputRequired");
+    this.#updatePendingInput(runtime, view.pendingExtensionUi.length);
     if (previousStatus && previousStatus !== "failed" && view.status === "failed") {
       void this.#showSystemNotification(runtime, "sessionFailed");
     }
@@ -1275,7 +1303,9 @@ export class SessionRegistry {
       previousStatus && ["starting", "running", "stopping"].includes(previousStatus)
       && ["ready", "failed", "stopped"].includes(view.status),
     );
-    if (previous && (metadataChanged || runSettled)) {
+    // Never write post-fork hook changes (e.g. setTitle during model_select) back to A's record.
+    const switchingSource = this.#forkOperation?.sourceId === runtime.id && this.#forkOperation.runtime === runtime;
+    if (previous && !switchingSource && (metadataChanged || runSettled)) {
       const sessionFile = view.sessionFile ?? previous.sessionFile;
       this.#records.set(runtime.id, {
         id: runtime.id,
@@ -1344,6 +1374,7 @@ export class SessionRegistry {
       !sessionId
       || !this.#temporarySessionIds.has(sessionId)
       || this.#retainedProvisionalSessionIds.has(sessionId)
+      || this.#parallelForkOf(sessionId)
     ) return;
     const runtime = this.#runtimes.get(sessionId);
     if (runtime) await runtime.dispose();
@@ -1372,9 +1403,16 @@ export class SessionRegistry {
     return this.#workingDirectoriesByCwd.get(normalizedPath(cwd))?.workspaceFolderCwd ?? cwd;
   }
 
-  #withWorkingDirectoryLabel(view: SessionRuntime["view"]): SessionRuntime["view"] {
-    const label = this.#workingDirectoryLabel(view.cwd);
-    return label.workingDirectoryLabel ? { ...view, ...label } : view;
+  #presentSession(runtime: SessionRuntime): SessionViewModel {
+    const view = runtime.view;
+    const parallel = this.#parallelForkOf(runtime.id);
+    const idle = this.#forkOperation;
+    return {
+      ...view,
+      ...this.#workingDirectoryLabel(view.cwd),
+      ...(parallel ? { pendingFork: parallel.view } : {}),
+      ...(idle?.sourceId === view.id && idle.phase === "waiting-for-pi" ? { forkOperationId: idle.forkId } : {}),
+    };
   }
 
   #workingDirectoryLabel(cwd: string): { workingDirectoryLabel?: string } {
@@ -1439,6 +1477,7 @@ const MAX_SESSION_NAME_LENGTH = 160;
 function forkNeedsOwnProcess(runtime: SessionRuntime): boolean {
   const view = runtime.view;
   return view.isStreaming || view.status === "running" || view.pendingExtensionUi.length > 0
+    || view.conversationItems.some((item) => item.type === "turn" && item.status === "running")
     || view.queuedSteers.length > 0 || view.queuedFollowUps.length > 0;
 }
 

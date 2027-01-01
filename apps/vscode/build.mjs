@@ -16,6 +16,8 @@ await Promise.all([
     format: "cjs",
     target: "node20",
     outfile: "dist/extension/extension.cjs",
+    // Node reads JS as UTF-8. Escaping bundled locale strings needlessly bloats startup code.
+    charset: "utf8",
     minify: !sourcemap,
     external: ["vscode"],
     sourcemap,

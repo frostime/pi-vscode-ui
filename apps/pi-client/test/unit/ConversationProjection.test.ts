@@ -6,6 +6,62 @@ import type { AgentTurnView, SessionNoticeView } from "../../src/shared/model/co
 import type { BoundToolCallView } from "../../src/shared/model/toolCallModel.js";
 
 describe("ConversationProjection", () => {
+  it.each(["unaligned extension delivery", "optimistic queue overflow"])("reloads authoritative user identities after an %s", (scenario) => {
+    const projection = new ConversationProjection();
+    projection.appendUserPrompt("initial", [], 1);
+    const initial = { role: "user", content: "initial", timestamp: 1 };
+    projection.applyEvent({ type: "message_start", message: initial });
+    projection.applyEvent({ type: "message_end", message: initial });
+    const before = turns(projection.read().items)[0]!.userMessage!;
+    expect(before.forkEligible).toBe(true);
+
+    if (scenario === "optimistic queue overflow") projection.enqueueSteer("queued", [], 1);
+    const injected = { role: "user", content: "injected", timestamp: 1 };
+    projection.applyEvent({ type: "message_start", message: injected });
+    projection.applyEvent({ type: "message_end", message: injected });
+
+    const visible = turns(projection.read().items);
+    expect(visible.map(userText)).toEqual(scenario === "optimistic queue overflow" ? ["initial", "queued"] : ["initial"]);
+    expect(visible.every((turn) => turn.userMessage?.forkEligible === undefined)).toBe(true);
+    expect(projection.liveForkTarget(before.id)).toBeUndefined();
+
+    if (scenario === "optimistic queue overflow") {
+      const queued = { role: "user", content: "queued", timestamp: 2 };
+      projection.applyEvent({ type: "message_start", message: queued });
+      projection.applyEvent({ type: "message_end", message: queued });
+    }
+    projection.enqueueSteer("later steer", [], 3);
+    const later = { role: "user", content: "later steer", timestamp: 3 };
+    projection.applyEvent({ type: "message_start", message: later });
+    projection.applyEvent({ type: "message_end", message: later });
+    projection.applyEvent({ type: "agent_settled" });
+    const entries = [
+      userEntry("initial-entry", null, "initial", 1),
+      userEntry("injected-entry", "initial-entry", "injected", 1),
+      ...(scenario === "optimistic queue overflow" ? [userEntry("queued-entry", "injected-entry", "queued", 2)] : []),
+      userEntry("steer-entry", scenario === "optimistic queue overflow" ? "queued-entry" : "injected-entry", "later steer", 3),
+    ];
+    const snapshot = projection.read();
+    expect(projection.reconcileEntries(entries, [], projection.liveForkCheckpoint)).toBe("reload");
+    expect(projection.read().items).toBe(snapshot.items);
+    expect(projection.read().contentRevision).toBe(snapshot.contentRevision);
+    expect(turns(projection.read().items).every((turn) => turn.userMessage?.sourceEntryId === undefined)).toBe(true);
+
+    projection.replaceEntries(entries, [], projection.liveForkCheckpoint);
+    expect(turns(projection.read().items).map((turn) => [userText(turn), turn.userMessage?.sourceEntryId])).toEqual([
+      ["initial", "initial-entry"], ["injected", "injected-entry"],
+      ...(scenario === "optimistic queue overflow" ? [["queued", "queued-entry"]] : []),
+      ["later steer", "steer-entry"],
+    ]);
+
+    projection.appendUserPrompt("next run", [], 4);
+    const next = { role: "user", content: "next run", timestamp: 4 };
+    projection.applyEvent({ type: "message_start", message: next });
+    projection.applyEvent({ type: "message_end", message: next });
+    expect(projection.reconcileEntries([userEntry("next-entry", "steer-entry", "next run", 4)], [], projection.liveForkCheckpoint)).toBe("applied");
+    expect(turns(projection.read().items).at(-1)?.userMessage?.sourceEntryId).toBe("next-entry");
+  });
+
   it("shows Pi’s persisted AbortError as stopped and preserves other errors", () => {
     const projection = new ConversationProjection();
     const message = { role: "assistant", timestamp: 2, content: [], stopReason: "error", errorMessage: "This operation was aborted" };

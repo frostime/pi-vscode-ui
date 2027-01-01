@@ -22,12 +22,19 @@ const adaptersNotLoaded = args.includes("--adapters-not-loaded");
 const holdFork = args.includes("--hold-fork");
 const rejectForkModel = args.includes("--reject-fork-model");
 const timeoutForkModel = args.includes("--timeout-fork-model");
+const confirmForkModel = args.includes("--confirm-fork-model");
 
 const MODELS = [
   { provider: "fake", id: "default", name: "Default", reasoning: true },
   { provider: "fake", id: "other", name: "Other", reasoning: true },
 ];
 let generation = 1;
+let header = newHeader();
+let pendingFork;
+let pendingForkModel;
+function newHeader(parentSession) {
+  return { type: "session", version: 3, id: require("node:crypto").randomUUID(), cwd: process.cwd(), parentSession };
+}
 let model = MODELS[0];
 let thinkingLevel = "medium";
 let sessionName;
@@ -67,19 +74,31 @@ function event(value) {
 // Like Pi, the session file holds the entries, so a second process can open it.
 function save() {
   const file = sessionFile();
-  if (file) fs.writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + (entries.length ? "\n" : ""));
+  if (file) fs.writeFileSync(file, [header, ...entries].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+}
+
+function appendToFile(entry) {
+  const file = sessionFile();
+  if (!file) return;
+  // As in Pi, initialize an empty file with its header, then append without
+  // truncating the history while a parallel Fork may be reading it.
+  if (fs.statSync(file, { throwIfNoEntry: false })?.size) fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  else save();
 }
 
 if (resumedFile && fs.existsSync(resumedFile)) {
-  entries = fs.readFileSync(resumedFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  // Pi initializes a new session at an explicitly opened empty path.
+  const saved = fs.readFileSync(resumedFile, "utf8");
+  if (saved.length) [header, ...entries] = saved.trimEnd().split("\n").map((line) => JSON.parse(line));
   leafId = entries.at(-1)?.id ?? null;
 }
 
 function append(message) {
   const id = `entry-${process.pid}-${generation}-${++sequence}`;
-  entries.push({ type: "message", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), message });
+  const entry = { type: "message", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), message };
+  entries.push(entry);
   leafId = id;
-  save();
+  appendToFile(entry);
   return id;
 }
 
@@ -106,7 +125,7 @@ function handle(command) {
       }
       respond(id, {
         model, thinkingLevel, isStreaming: streaming, isCompacting: false, pendingMessageCount: pendingMessages.length,
-        sessionFile: sessionFile(), sessionId: `fake-${generation}`, ...(sessionName ? { sessionName } : {}),
+        sessionFile: sessionFile(), sessionId: header.id, ...(sessionName ? { sessionName } : {}),
       });
       return;
     case "get_entries": {
@@ -127,7 +146,7 @@ function handle(command) {
       return;
     case "get_session_stats":
       respond(id, {
-        sessionFile: sessionFile(), sessionId: `fake-${generation}`, userMessages: 0, assistantMessages: 0, toolCalls: 0,
+        sessionFile: sessionFile(), sessionId: header.id, userMessages: 0, assistantMessages: 0, toolCalls: 0,
         toolResults: 0, totalMessages: entries.length, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }, cost: 0,
       });
       return;
@@ -137,6 +156,12 @@ function handle(command) {
         return;
       }
       if (forked && timeoutForkModel) return;
+      if (forked && confirmForkModel && !command.confirmed) {
+        pendingForkModel = command;
+        event({ type: "extension_ui_request", id: "fork-model-title", method: "setTitle", title: "Model hook title" });
+        event({ type: "extension_ui_request", id: "fork-model-select", method: "confirm", title: "Confirm forked model?" });
+        return;
+      }
       model = MODELS.find((candidate) => candidate.provider === command.provider && candidate.id === command.modelId) ?? model;
       // Like Pi, a model switch falls back to that model's default thinking level.
       thinkingLevel = "medium";
@@ -157,6 +182,7 @@ function handle(command) {
           return;
         }
         generation += 1;
+        header = newHeader();
         pendingMessages = [];
         entries = [];
         leafId = null;
@@ -171,7 +197,24 @@ function handle(command) {
       else finish();
       return;
     }
+    case "extension_ui_response":
+      if (pendingFork && command.id === "before-fork") {
+        const held = pendingFork;
+        pendingFork = undefined;
+        if (command.confirmed) handle({ ...held, confirmed: true });
+        else respond(held.id, { cancelled: true });
+      } else if (pendingForkModel && command.id === "fork-model-select") {
+        const held = pendingForkModel;
+        pendingForkModel = undefined;
+        handle({ ...held, confirmed: true });
+      }
+      return;
     case "fork": {
+      if (args.includes("--confirm-fork") && !command.confirmed) {
+        pendingFork = command;
+        event({ type: "extension_ui_request", id: "before-fork", method: "confirm", title: "Fork?" });
+        return;
+      }
       // Pi's fork from a user message: a new session with the path before it, the prompt's text returned.
       const target = entries.find((entry) => entry.id === command.entryId);
       if (!target || target.message.role !== "user") {
@@ -191,6 +234,7 @@ function handle(command) {
       for (let entryId = target.parentId; entryId; entryId = entries.find((entry) => entry.id === entryId)?.parentId ?? null) {
         kept.unshift(entries.find((entry) => entry.id === entryId));
       }
+      header = newHeader(sessionFile());
       generation += 1;
       entries = kept;
       leafId = kept.at(-1)?.id ?? null;
@@ -206,9 +250,10 @@ function handle(command) {
     case "compact": {
       // Pi records a compaction as an entry on the active path.
       const id = `entry-${process.pid}-${generation}-${++sequence}`;
-      entries.push({ type: "compaction", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 });
+      const entry = { type: "compaction", id, parentId: leafId, timestamp: new Date(sequence * 1000).toISOString(), summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 };
+      entries.push(entry);
       leafId = id;
-      save();
+      appendToFile(entry);
       respond(id === undefined ? command.id : command.id, { summary: "Earlier work", firstKeptEntryId: leafId, tokensBefore: 1000 });
       return;
     }
@@ -253,9 +298,10 @@ function prompt(command) {
   const userMessage = { role: "user", content: text, timestamp: (sequence + 1) * 1000 };
   event({ type: "agent_start" });
   event({ type: "message_start", message: userMessage });
+  event({ type: "message_end", message: userMessage });
+  append(userMessage);
   const finish = () => {
     finishHeldTurn = undefined;
-    append(userMessage);
     // A "bulk" prompt gets a long reply, to make the session file large. It stays below
     // the 1 MiB RPC frame, which this fake does not split the way Pi does.
     const reply = text.startsWith("bulk") ? `Reply to ${text} ${"x".repeat(700 * 1024)}` : `Reply to ${text}`;

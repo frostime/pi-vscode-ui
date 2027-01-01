@@ -4,6 +4,21 @@ import { describe, expect, it } from "vitest";
 import { SessionEntryPathError, SessionEntryState } from "../../src/core/sessions/SessionEntryState.js";
 
 describe("SessionEntryState", () => {
+  it("reads only an ordered, uninterrupted Fork delta and never advances its checkpoint", () => {
+    const state = new SessionEntryState();
+    const { index } = state.replace([message("base", null, "user", "start")], "base");
+    const first = message("first", "base", "user", "same");
+    const answer = message("answer", "first", "assistant", "answer");
+    const steer = message("steer", "answer", "user", "same");
+    const extension = message("extension", "base", "user", "off-path user");
+
+    expect(state.liveForkUserEntries([first, answer, steer], "steer")).toEqual(["first", "steer"]);
+    expect(state.liveForkUserEntries([extension, first, answer, steer], "steer")).toBeUndefined();
+    expect(state.liveForkUserEntries([answer, first, steer], "steer")).toBeUndefined();
+    expect(state.index).toBe(index);
+    expect(state.cursor).toBe("base");
+  });
+
   it("selects the complete active path and retains only content-free tree nodes", () => {
     const state = new SessionEntryState();
     const update = state.replace([

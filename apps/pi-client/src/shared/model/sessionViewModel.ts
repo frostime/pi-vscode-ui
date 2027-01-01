@@ -56,6 +56,14 @@ export interface ResponseMetricsView {
   durationMs?: number;
 }
 
+export interface PendingProcessForkView {
+  operationId: string;
+  phase: "preparing" | "starting" | "loading" | "forking" | "finishing";
+  /** Pi entry id or live message id supplied by the initiating view. */
+  targetKey: string;
+  pendingExtensionUi: PendingExtensionUiView[];
+}
+
 export interface SessionViewModel {
   id: string;
   title: string;
@@ -66,6 +74,10 @@ export interface SessionViewModel {
   isStreaming: boolean;
   isCompacting: boolean;
   isForking: boolean;
+  /** Cancellable native Fork running in this session's Pi process. */
+  forkOperationId?: string;
+  /** Fork running in a separate Pi process, without locking this session's Composer. */
+  pendingFork?: PendingProcessForkView;
   historyStatus: SessionHistoryStatus;
   sessionFile?: string;
   sessionId?: string;

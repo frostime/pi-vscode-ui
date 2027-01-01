@@ -46,7 +46,6 @@ describe("Webview bridge validation", () => {
     }).success).toBe(true);
     expect(webviewToHostSchema.safeParse({ bridgeVersion: BRIDGE_VERSION, type: "copyText", text: "raw **Markdown**" }).success).toBe(true);
     expect(webviewToHostSchema.safeParse({ bridgeVersion: BRIDGE_VERSION, type: "loadHistory", sessionId: "session-1" }).success).toBe(true);
-    expect(webviewToHostSchema.safeParse({ bridgeVersion: BRIDGE_VERSION, type: "cancelFork", sessionId: "session-1" }).success).toBe(true);
     expect(webviewToHostSchema.safeParse({
       bridgeVersion: BRIDGE_VERSION,
       type: "forkMessage",
@@ -54,6 +53,31 @@ describe("Webview bridge validation", () => {
       sessionId: "session-1",
       entryId: "entry-1",
     }).success).toBe(true);
+  });
+
+  it("accepts exactly one saved entry or delivered message for Fork", () => {
+    const base = { bridgeVersion: BRIDGE_VERSION, type: "forkMessage", sessionId: "s", requestId: "fork" };
+    expect(webviewToHostSchema.safeParse(base).success).toBe(false);
+    expect(webviewToHostSchema.parse({ ...base, messageId: "live" })).toMatchObject({ messageId: "live" });
+    expect(webviewToHostSchema.safeParse({ ...base, messageId: "live", entryId: "saved" }).success).toBe(false);
+  });
+
+  it("requires fork cancellation to carry a bounded operation id", () => {
+    const cancel = { bridgeVersion: BRIDGE_VERSION, type: "cancelFork", sessionId: "session-1" };
+    expect(webviewToHostSchema.safeParse(cancel).success).toBe(false);
+    expect(webviewToHostSchema.safeParse({ ...cancel, operationId: "fork-1" }).success).toBe(true);
+    expect(webviewToHostSchema.safeParse({ ...cancel, operationId: "" }).success).toBe(false);
+    expect(webviewToHostSchema.safeParse({ ...cancel, operationId: "x".repeat(129) }).success).toBe(false);
+  });
+
+  it("preserves the operation id only when supplied for an extension UI reply", () => {
+    const reply = {
+      bridgeVersion: BRIDGE_VERSION, type: "respondExtensionUi", sessionId: "session-1", requestId: "request-1", response: { confirmed: true },
+    };
+    expect(webviewToHostSchema.parse(reply)).toEqual(reply);
+    const helperReply = { ...reply, operationId: "fork-1" };
+    expect(webviewToHostSchema.parse(helperReply)).toEqual(helperReply);
+    expect(webviewToHostSchema.safeParse({ ...reply, operationId: null }).success).toBe(false);
   });
 
   it("accepts bounded Markdown image requests", () => {
