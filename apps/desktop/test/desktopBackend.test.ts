@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +26,9 @@ afterEach(async () => {
   if (fd.spawner) fd.spawner.processes.length = 0;
 });
 async function fixture(overrides: Partial<DesktopBackendOptions> = {}, firstRun = false) {
-  const directory = await mkdtemp(join(tmpdir(), "frostpi-backend-test-"));
+  // Production canonicalizes session/project cwds via realpath; match it here so
+  // macOS (/var -> /private/var) and Windows 8.3 TEMP aliases do not diverge.
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "frostpi-backend-test-")));
   disposals.push(() => rm(directory, { recursive: true, force: true }));
   const project = join(directory, "project"); await mkdir(project);
   const executable = join(directory, "pi.cjs");
