@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-31
+
+### Changed
+
+- The slash command menu now groups commands by source. Select a group to jump to its first command without leaving the editor. ([#58](https://github.com/frostime/pi-vscode-ui/pull/58))
+- Desktop no longer shows New and Resume in the top bar when the sidebar is hidden. Open Projects to find both actions in the Sessions header. ([#60](https://github.com/frostime/pi-vscode-ui/pull/60))
+
 ## [0.19.1] - 2026-12-25
 
 ### Fixed
@@ -752,7 +759,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add editor context capture, file navigation, Git-base diffs, diagnostics export, CSP, and trusted-workspace constraints.
 - Add production builds, tests, VSIX verification, release scripts, and maintenance documentation.
 
-[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/frostime/pi-vscode-ui/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/frostime/pi-vscode-ui/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/frostime/pi-vscode-ui/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/frostime/pi-vscode-ui/compare/v0.18.1...v0.18.2

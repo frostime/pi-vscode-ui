@@ -6,6 +6,8 @@ import {
 } from "@codemirror/autocomplete";
 import type { RpcCommandDescriptor } from "@frostime/pi-rpc";
 
+import { slashCommandSection } from "./slashCommandMenu";
+
 export function commandCompletion(commands: readonly RpcCommandDescriptor[]): CompletionSource {
   let previousOptions = new Map<string, Completion>();
 
@@ -22,6 +24,7 @@ export function commandCompletion(commands: readonly RpcCommandDescriptor[]): Co
         label: `/${command.name}`,
         detail: command.source,
         apply: `/${command.name} `,
+        section: slashCommandSection(command),
       };
       nextOptions.set(key, option);
       return option;

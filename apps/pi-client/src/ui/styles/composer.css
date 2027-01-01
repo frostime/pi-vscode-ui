@@ -129,8 +129,81 @@
   height: auto;
   overflow-x: hidden;
   overflow-y: auto;
+  /* The webview inherits a standard scrollbar-color from its host theme, which
+     disables ::-webkit-scrollbar sizing; reset it so this compact list can use
+     the narrow scrollbar like the shared scroll surfaces. */
+  scrollbar-color: auto;
+  scrollbar-width: auto;
   font-family: var(--font-ui);
   padding: 3px;
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul::-webkit-scrollbar { width: 8px; height: 8px; }
+.cm-tooltip.cm-tooltip-autocomplete > ul::-webkit-scrollbar-thumb {
+  background: var(--frost-scrollbar);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 99px;
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul::-webkit-scrollbar-track { background: transparent; }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-switch {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 5px 4px;
+  border-bottom: 1px solid var(--frost-border-soft);
+  background: color-mix(in srgb, var(--frost-bg) 24%, var(--frost-surface-raised));
+}
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-switch[hidden] { display: none; }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--frost-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-detail);
+  line-height: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-chip:hover { background: var(--frost-hover); color: var(--frost-text); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-chip[aria-pressed="true"] {
+  border-color: var(--frost-border);
+  background: var(--frost-hover);
+  color: var(--frost-text);
+}
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-chip:focus-visible { outline: 1px solid var(--frost-focus); outline-offset: -1px; }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-count { color: var(--frost-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-frostpi { --frostpi-command-group-color: var(--vscode-charts-blue, var(--frost-link)); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-prompt { --frostpi-command-group-color: var(--vscode-charts-yellow, var(--frost-warning)); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-extension { --frostpi-command-group-color: var(--vscode-charts-green, var(--frost-success)); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-skill { --frostpi-command-group-color: var(--vscode-charts-purple, var(--frost-muted)); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-other { --frostpi-command-group-color: var(--frost-muted); }
+.cm-tooltip.cm-tooltip-autocomplete .frostpi-command-group-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--frostpi-command-group-color, var(--frost-muted));
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul > .frostpi-command-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px 4px;
+  color: var(--frost-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-detail);
+  font-weight: 600;
+  user-select: none;
 }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li { min-height: 28px; padding: 3px 7px; color: var(--frost-text); display: flex; align-items: center; border-radius: 4px; }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--frost-hover); }
