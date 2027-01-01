@@ -1,5 +1,7 @@
 import type { RpcCommandDescriptor } from "@frostime/pi-rpc";
 
+import { slashCommandLinePattern } from "./slashCommandToken";
+
 export function promptCompletionConfigurationKey(
   sessionId: string,
   commands: readonly RpcCommandDescriptor[],
@@ -14,5 +16,5 @@ export function shouldStartPromptCompletion(document: string, cursor: number): b
   const boundedCursor = Math.max(0, Math.min(cursor, document.length));
   const lineStart = document.lastIndexOf("\n", boundedCursor - 1) + 1;
   const before = document.slice(lineStart, boundedCursor);
-  return /^\s*\/[\w:#.-]*$/.test(before) || /(?:^|\s)@(?:"[^"\n]*|[^\s@]*)$/.test(before);
+  return slashCommandLinePattern.test(before) || /(?:^|\s)@(?:"[^"\n]*|[^\s@]*)$/.test(before);
 }

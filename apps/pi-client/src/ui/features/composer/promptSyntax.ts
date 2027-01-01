@@ -2,6 +2,8 @@ import { RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from "@codemirror/view";
 import type { RpcCommandDescriptor } from "@frostime/pi-rpc";
 
+import { leadingSlashCommandPattern } from "./slashCommandToken";
+
 export function promptSyntax(commands: readonly RpcCommandDescriptor[]): Extension {
   const known = new Set(commands.map((command) => command.name));
   return ViewPlugin.fromClass(class {
@@ -39,7 +41,7 @@ export interface PromptToken {
 
 export function findPromptTokens(text: string, commands: ReadonlySet<string>): PromptToken[] {
   const tokens: PromptToken[] = [];
-  const commandMatch = text.match(/^\s*\/([\w:.-]+)/);
+  const commandMatch = text.match(leadingSlashCommandPattern);
   if (commandMatch?.index !== undefined) {
     const token = commandMatch[0];
     const slashOffset = token.indexOf("/");
