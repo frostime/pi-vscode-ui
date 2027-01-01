@@ -6,13 +6,14 @@ import {
 } from "@codemirror/autocomplete";
 import type { RpcCommandDescriptor } from "@frostime/pi-rpc";
 
+import { slashCommandLinePattern, slashCommandTokenPattern } from "./slashCommandToken";
 import { slashCommandSection } from "./slashCommandMenu";
 
 export function commandCompletion(commands: readonly RpcCommandDescriptor[]): CompletionSource {
   let previousOptions = new Map<string, Completion>();
 
   return (context: CompletionContext): CompletionResult | null => {
-    const match = context.matchBefore(/\/[\w:#.-]*/);
+    const match = context.matchBefore(slashCommandTokenPattern);
     if (!match) return null;
     const line = context.state.doc.lineAt(match.from);
     if (line.text.slice(0, match.from - line.from).trim().length > 0) return null;
@@ -30,6 +31,6 @@ export function commandCompletion(commands: readonly RpcCommandDescriptor[]): Co
       return option;
     });
     previousOptions = nextOptions;
-    return { from: match.from, options, validFor: /^\/[\w:#.-]*$/ };
+    return { from: match.from, options, validFor: slashCommandLinePattern };
   };
 }
